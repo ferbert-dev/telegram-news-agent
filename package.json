@@ -19,7 +19,7 @@
     "test:e2e:up": "./ops/e2e.sh up",
     "test:e2e:run": "./ops/e2e.sh run",
     "test:e2e:down": "./ops/e2e.sh down",
-    "test:integration:drizzle": "RUN_DATABASE_INTEGRATION=1 tsx --test checks/integration/*.ts",
+    "test:integration:drizzle": "RUN_DATABASE_INTEGRATION=1 tsx --test --test-concurrency=1 checks/integration/*.ts",
     "test:integration": "RUN_DATABASE_INTEGRATION=1 node --test test/integration/*.test.js",
     "typecheck": "tsc --noEmit",
     "database:migrate": "node scripts/migrate.mjs",
@@ -55,13 +55,13 @@
     "@nestjs/core": "^11.1.28",
     "cheerio": "^1.1.2",
     "drizzle-orm": "^0.45.2",
-    "exa-js": "^2.18.1",
-    "fast-xml-parser": "^5.10.1",
+    "exa-js": "^2.30.0",
+    "fast-xml-parser": "^5.12.1",
     "openai": "^7.4.0",
     "pg": "^8.22.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@nestjs/testing": "^11.1.28",

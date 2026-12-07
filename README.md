@@ -13,7 +13,7 @@ hours, in production.**
   </a>
 </p>
 
-**v2.0.0 in production since 2026-09-10** · TypeScript · NestJS · PostgreSQL ·
+**v2.0.1 in production** · TypeScript · NestJS · PostgreSQL ·
 OpenAI / Gemini / Exa · Oracle Cloud ·
 [live channel](https://t.me/HonestAINews) · [current status](docs/current-status.md)
 
@@ -48,6 +48,17 @@ The whole desk is operated from Telegram: `/news`, `/settings`, `/stats`,
   sent 1,005 requests in six minutes.
 - **Structured output, validated.** Model responses are parsed against schemas;
   an invalid one is a recorded failure with an error code, not a crash.
+- **Failure visibility.** The typed provider layer emits sanitized incident
+  records for failed requests, including whether it will retry, move to the
+  next provider, or leave the application to use its baseline. The NestJS
+  composition routes those records to the private operator chat.
+- **Bounded curation recovery.** Feed-candidate curation sends at most 40
+  candidates with 400-character summaries. OpenAI gets one shared 120-second
+  retry window for this operation while fallback providers retain 60 seconds;
+  exhaustion emits a correlated outcome and applies a deterministic,
+  publisher-diverse ranking before the normal story-deduplication gate.
+  Inspection links that trace to the selected article, draft and persisted
+  Telegram receipt. Integration uses OpenAI before Gemini with high reasoning.
 - **An editorial loop, not a single prompt.** Length and shape rules are checked
   after generation, and a draft that breaks them goes back to the model with
   exact feedback — *cut about twenty words, starting with the last sentence of
@@ -88,6 +99,9 @@ The whole desk is operated from Telegram: `/news`, `/settings`, `/stats`,
   the AI, the feeds and Telegram faked — so a full run costs nothing.
 - **Differential tests** run the legacy and the new publication code on the same
   fixture and compare every Telegram call and every database write.
+- **Database test isolation.** PostgreSQL integration files run sequentially
+  because job claims span the whole queue. Concurrency assertions within each
+  file still race real workers against the database.
 - **Guards are proven by mutation.** Each important check is shown to go red
   when the behaviour it protects is removed.
 - **Immutable, health-gated releases.** A version tag retags the image that
@@ -105,7 +119,7 @@ The whole desk is operated from Telegram: `/news`, `/settings`, `/stats`,
 | Tests | 900+ test cases · 18 end-to-end scenarios · 17 compiled-build checks |
 | Database | PostgreSQL 17 · 37 migrations |
 | History | 157 merged pull requests since June 2026 |
-| In production | v2.0.0 on the NestJS runtime since 2026-09-10 |
+| In production | v2.0.1 on the NestJS runtime |
 
 ## The cutover to v2.0.0
 
