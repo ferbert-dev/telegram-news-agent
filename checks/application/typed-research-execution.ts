@@ -960,6 +960,8 @@ test("arXiv never supplies a story, whichever way the paper was found", () => {
   const ranked = rankCandidates([
     candidate("https://arxiv.org/abs/2612.36156"),
     candidate("https://export.arxiv.org/abs/2612.36156", "exa_web_search"),
+    candidate("https://arxiv.org./abs/2612.36156"),
+    candidate("https://export.arxiv.org./abs/2612.36156"),
     candidate("https://notarxiv.org/story"),
     candidate("https://phys.org/news/arxiv.org"),
   ] as never);
@@ -979,13 +981,15 @@ test("a link that redirects to arXiv is skipped, and its summary is not used eit
   const redirected = { ...FEED_ENTRY, title: "AI agent paper", canonicalUrl: "https://short.example/paper" };
   const other = { ...FEED_ENTRY, title: "Rare owl returns", canonicalUrl: "https://example.com/owl", publishedAt: "2026-06-25T18:00:00Z" };
   let entries = [redirected, other];
+  let arxivAnswer = "page";
+  const reasons: unknown[] = [];
   const research = {
     async startSearchRun() { return { id: "run-redirect" }; },
     async createOrResumeArticleCandidate(input: { canonical_url: string }) { return { id: input.canonical_url, metadata: {}, ...input }; },
     async saveRawContent() { return {}; },
     async transitionArticle() { throw new Error("must not transition"); },
-    async finishSearchRun() { return {}; },
-    async failSearchRun() { return {}; },
+    async finishSearchRun(_id: string, details: { metadata: Record<string, unknown> }) { reasons.push(details.metadata.reason); return {}; },
+    async failSearchRun() { throw new Error("must not fail"); },
   } as unknown as ResearchIngestionPersistence;
   const gateway = buildGateway({
     acquisition,
@@ -996,12 +1000,18 @@ test("a link that redirects to arXiv is skipped, and its summary is not used eit
       async recordStoryDedupDecision() { return {} as never; },
     } as StoryDeduplicationPersistence,
     usage: fakeUsage(),
-    fetchPinned: async (url) =>
-      url.hostname === "short.example"
-        ? new Response(null, { status: 302, headers: { location: "https://arxiv.org/abs/2612.36156" } })
-        : new Response(`<article><p>${"Readable article text that is long enough to be extracted. ".repeat(6)}</p></article>`, {
-          status: 200, headers: { "content-type": "text/html" },
-        }),
+    fetchPinned: async (url) => {
+      if (url.hostname === "short.example") {
+        return new Response(null, { status: 302, headers: { location: "https://arxiv.org/abs/2612.36156" } });
+      }
+      if (url.hostname === "arxiv.org" && arxivAnswer === "pdf") {
+        return new Response("%PDF", { status: 200, headers: { "content-type": "application/pdf" } });
+      }
+      if (url.hostname === "arxiv.org" && arxivAnswer === "blocked") return new Response("", { status: 403 });
+      return new Response(`<article><p>${"Readable article text that is long enough to be extracted. ".repeat(6)}</p></article>`, {
+        status: 200, headers: { "content-type": "text/html" },
+      });
+    },
   });
 
   const result = await gateway.execute({ input: { query: "news" } });
@@ -1009,5 +1019,9 @@ test("a link that redirects to arXiv is skipped, and its summary is not used eit
   assert.equal(result.extractionErrors[0]?.error, "excluded story host");
 
   entries = [redirected];
-  await assert.rejects(gateway.execute({ input: { query: "news" } }), /No ranked news evidence could be extracted/);
+  for (const answer of ["page", "pdf", "blocked"]) {
+    arxivAnswer = answer;
+    await assert.rejects(gateway.execute({ input: { query: "news" } }), NoResearchCandidatesError);
+    assert.equal(reasons.at(-1), "excluded_story_host");
+  }
 });

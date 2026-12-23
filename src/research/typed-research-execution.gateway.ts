@@ -217,7 +217,8 @@ const EXCLUDED_STORY_HOSTS = ["arxiv.org"];
 
 function isExcludedStoryHost(canonicalUrl: string): boolean {
   try {
-    const host = new URL(canonicalUrl).hostname.toLowerCase();
+    // A fully qualified name may end in a dot and still reach the same host.
+    const host = new URL(canonicalUrl).hostname.toLowerCase().replace(/\.+$/, "");
     return EXCLUDED_STORY_HOSTS.some((excluded) => host === excluded || host.endsWith(`.${excluded}`));
   } catch {
     return false;
@@ -388,13 +389,16 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
         };
       };
 
-      const finishPolicyFilteredSearchRun = async (terminalStage: string) => {
+      const finishPolicyFilteredSearchRun = async (
+        terminalStage: string,
+        reason: "excluded_topic_policy" | "excluded_story_host" = "excluded_topic_policy",
+      ) => {
         throwIfAborted(signal);
         await this.research.finishSearchRun(run.id, {
           resultCount: 0,
           metadata: {
             status: "no_candidates",
-            reason: "excluded_topic_policy",
+            reason,
             terminal_stage: terminalStage,
             excluded_topic_policy: excludedTopicPolicySummary(),
             news_settings: settingsSnapshot,
@@ -967,10 +971,15 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
         if (!extracted || extracted.text.length < THIN_ARTICLE_CHARACTERS) {
           try {
             const fetched = await this.curation.withRetry(
-              () => this.curation.fetchArticle(candidate.canonicalUrl),
-              { attempts: 3, baseDelayMs: 300 },
+              () => this.curation.fetchArticle(candidate.canonicalUrl, {
+                onRequestUrl: (url) => resolvedUrls.push(url),
+              }),
+              {
+                attempts: 3,
+                baseDelayMs: 300,
+                shouldRetry: () => !resolvedUrls.some(isExcludedStoryHost),
+              },
             );
-            resolvedUrls.push(fetched.finalUrl);
             if (!extracted || fetched.text.length > extracted.text.length) {
               extracted = { ...fetched, retrievedBy: "html-extractor" };
             }
@@ -1082,8 +1091,17 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
         const remainingAfterDeduplication = articles.filter((candidate) => !deduplicationRejectedArticleIds.has(candidate.article.id));
         if (
           remainingAfterDeduplication.length > 0
-          && remainingAfterDeduplication.every((candidate) => exclusionRejectedArticleIds.has(candidate.article.id))
+          && remainingAfterDeduplication.every(
+            (candidate) =>
+              exclusionRejectedArticleIds.has(candidate.article.id)
+              || excludedHostArticleIds.has(candidate.article.id),
+          )
         ) {
+          // An empty tier, not a failure: callers widen the window on this error.
+          if (excludedHostArticleIds.size > 0) {
+            await finishPolicyFilteredSearchRun("selected_evidence", "excluded_story_host");
+            throw new NoResearchCandidatesError("Only excluded hosts remained among the ranked news");
+          }
           await finishPolicyFilteredSearchRun("selected_evidence");
           throw new NoResearchCandidatesError("No ranked news evidence remained after excluded-topic policy");
         }
