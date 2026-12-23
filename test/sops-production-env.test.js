@@ -136,8 +136,17 @@ test("production deploys from a release tag and never from a branch push", () =>
 
   // Retag, never rebuild.
   assert.match(workflow, /docker buildx imagetools create --tag "\$RELEASE" "\$BUILT"/);
-  // latest is moved by a release, not by whatever merged most recently.
+  // latest is moved once, by the deploy job and only after the health gate: a
+  // refused deploy must not leave it naming a version production never ran.
   assert.doesNotMatch(workflow, /\$\{\{ env\.IMAGE_NAME \}\}:latest/);
+  const moves = workflow.match(/--tag "\$\{IMAGE_NAME\}:latest"/g) ?? [];
+  assert.equal(moves.length, 1);
+  const deployJob = workflow.slice(workflow.search(/^ {2}deploy:$/m));
+  const gate = deployJob.indexOf('ops/deploy.sh "$DEPLOY_IMAGE"');
+  assert.ok(gate > 0 && gate < deployJob.indexOf(moves[0]));
+
+  // A rollback target must carry the files the deploy job installs from it.
+  assert.match(workflow, /which this deployment needs/);
 });
 
 test("deploy rollback restores environment, database credential, and image", () => {

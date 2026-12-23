@@ -1842,8 +1842,7 @@ jobs:
           # imagetools copies the manifest list, so both architectures come
           # across and no layer is rebuilt.
           docker buildx imagetools create --tag "$RELEASE" "$BUILT"
-          docker buildx imagetools create --tag "${IMAGE_NAME}:latest" "$BUILT"
-          echo "Released ${RELEASE} (and moved latest) from ${BUILT}"
+          echo "Released ${RELEASE} from ${BUILT}"
 
   # Chooses an image that was already released. It builds and retags nothing.
   rollback:
@@ -1868,6 +1867,7 @@ jobs:
         id: resolve
         env:
           VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "refusing: version must be vMAJOR.MINOR.PATCH" >&2
@@ -1877,6 +1877,14 @@ jobs:
             echo "refusing: no released image ${IMAGE_NAME}:${VERSION}" >&2
             exit 1
           fi
+          # The deploy job installs these from the tag itself. Versions before
+          # v2.0.0 have neither, and would fail halfway instead of here.
+          for file in ops/lib/deploy-gate.sh ops/production-runtime.env; do
+            if ! gh api "repos/${GITHUB_REPOSITORY}/contents/${file}?ref=refs/tags/${VERSION}" --silent; then
+              echo "refusing: cannot read ${file} in ${VERSION}, which this deployment needs." >&2
+              exit 1
+            fi
+          done
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "image=${IMAGE_NAME}:${VERSION}" >> "$GITHUB_OUTPUT"
 
@@ -1895,7 +1903,8 @@ jobs:
     environment: production
     permissions:
       contents: read
-      packages: read
+      # Write, for the one step that moves `latest`.
+      packages: write
     steps:
       - name: Check out the version being deployed
         uses: actions/checkout@v7
@@ -2028,6 +2037,17 @@ jobs:
           ssh "${ORACLE_USER}@${ORACLE_HOST}" \
             /opt/telegram-news-agent/ops/deploy.sh "$DEPLOY_IMAGE"
 
+      # `latest` means what production is running. It moves here, after the
+      # health gate, so a refused deploy leaves it alone -- and inside this job,
+      # so the deploy's concurrency group keeps two runs from interleaving.
+      - name: Point latest at the version now running
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPLOY_IMAGE: ${{ needs.release.outputs.image || needs.rollback.outputs.image }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create --tag "${IMAGE_NAME}:latest" "$DEPLOY_IMAGE"
+
       - name: Log Oracle host out of GHCR
         if: always()
         env:
@@ -2044,25 +2064,3 @@ jobs:
             "$RUNNER_TEMP/sops" \
             deployment \
             deployment.tar.gz
-
-  # `latest` means what production is running, so a rollback moves it too --
-  # after the deploy, because a refused rollback leaves production where it was.
-  latest-after-rollback:
-    if: ${{ !cancelled() && needs.rollback.result == 'success' && needs.deploy.result == 'success' }}
-    needs: [rollback, deploy]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      packages: write
-    steps:
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Point latest at the version now running
-        env:
-          IMAGE: ${{ needs.rollback.outputs.image }}
-        run: docker buildx imagetools create --tag "${IMAGE_NAME}:latest" "$IMAGE"

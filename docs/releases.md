@@ -74,8 +74,9 @@ A tag reaches production, so each is asserted rather than assumed.
 ## `latest` changed meaning
 
 It used to be moved by every merge to `main` — so it pointed at code that had
-never been in production, and nothing consumed it. It is now moved only by a
-release, and means *what production is running*.
+never been in production, and nothing consumed it. It is now moved only by
+the deploy job, after the health gate, for a release and a rollback alike, and
+means *what production is running*. A refused deploy leaves it alone.
 
 ## Releasing without a local machine
 
@@ -101,8 +102,9 @@ gh workflow run deploy.yml -f operation=rollback-production -f version=vX.Y.Z --
 
 It deploys the released image with that version's own compose file, scripts and
 encrypted environment, through the same gate, and then moves `latest` to it.
-Three limits:
+Four limits:
 
+- Versions before v2.0.0 are refused: they lack files this deployment installs.
 - The database is not rolled back. The old code runs on the newer schema, so a
   migration that removes or renames something needs a plan of its own.
 - A secret rotated since that version is old in it. The credential check then
