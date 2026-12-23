@@ -53,6 +53,59 @@ test("a request no provider answered is one incident, however many attempts it t
   assert.equal(event.stack, null);
 });
 
+test("a planned retry that never runs still ends in one incident", async () => {
+  const { recorded, notifier } = journal();
+  let clock = 0;
+  const provider = createFallbackAiProvider([
+    { name: "openai", generateStructured: overloaded },
+  ], {
+    log: { warn() {} },
+    now: () => new Date(clock),
+    // The delay before the retry uses up everything that is left.
+    sleep: async () => { clock += 60_000; },
+    providerDeadlineMs: 1_000,
+    failureNotifier: notifier,
+  });
+
+  await assert.rejects(provider.generateStructured({ usageOperation: "fact_plan" }));
+
+  assert.equal(recorded.length, 1);
+  assert.equal(recorded[0]?.code, "upstream_unavailable");
+});
+
+test("a next provider that turns out to be throttled does not hide the failure", async () => {
+  const { recorded, notifier } = journal();
+  const provider = createFallbackAiProvider([
+    { name: "openai", generateStructured: overloaded },
+    { name: "gemini", async generateStructured() {
+      throw Object.assign(new Error("rate"), { status: 429 });
+    } },
+  ], { log: { warn() {} }, sleep: async () => {}, failureNotifier: notifier });
+
+  for (let call = 0; call < 7; call += 1) {
+    await assert.rejects(provider.generateStructured({ usageOperation: "fact_plan" }));
+  }
+
+  assert.equal(recorded.length, 7);
+});
+
+test("a rejected schema is its own cause, not a generic provider failure", async () => {
+  for (const rejection of [
+    { status: 400, code: "invalid_json_schema" },
+    { status: 400, param: "text.format.schema" },
+    { status: 400, error: { param: "text.format.schema" } },
+  ]) {
+    const { recorded, notifier } = journal();
+    const provider = createFallbackAiProvider([
+      { name: "openai", async generateStructured() {
+        throw Object.assign(new Error("Invalid schema"), rejection);
+      } },
+    ], { log: { warn() {} }, failureNotifier: notifier });
+    await assert.rejects(provider.generateStructured({ usageOperation: "fact_plan" }));
+    assert.equal(prepareErrorJournalEvent(recorded[0]!).code, "invalid_schema");
+  }
+});
+
 test("repeats share a fingerprint, another cause or operation does not", async () => {
   const { recorded, notifier } = journal();
   const alert = {

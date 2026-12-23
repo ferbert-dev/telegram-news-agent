@@ -17,6 +17,7 @@ const TRANSIENT_ERROR_CODES = new Set([
 const SAFE_ERROR_CODES = new Set([
   "authentication_failed",
   "quota_exhausted",
+  "invalid_schema",
   "timeout",
   "rate_limited",
   "network_error",
@@ -37,6 +38,7 @@ const QUOTA_ERROR_CODES = new Set([
 export type KnownProviderErrorCode =
   | "authentication_failed"
   | "quota_exhausted"
+  | "invalid_schema"
   | "timeout"
   | "rate_limited"
   | "network_error"
@@ -145,6 +147,7 @@ export function classifySafeProviderError(
   const explicit = getProviderErrorCode(error);
   const normalized = normalizeCode(explicit);
   if (normalized && QUOTA_ERROR_CODES.has(normalized)) return "quota_exhausted";
+  if (normalized === "invalid_json_schema") return "invalid_schema";
   if (
     normalized &&
     SAFE_ERROR_CODES.has(normalized as KnownProviderErrorCode)
@@ -155,6 +158,10 @@ export function classifySafeProviderError(
     (error as { status?: unknown; statusCode?: unknown })?.status ??
       (error as { status?: unknown; statusCode?: unknown })?.statusCode,
   );
+  if (status === 400) {
+    const { param, error: body } = error as { param?: unknown; error?: { param?: unknown } };
+    if ((body?.param ?? param) === "text.format.schema") return "invalid_schema";
+  }
   if (status === 401 || status === 403) return "authentication_failed";
   if (status === 402) return "quota_exhausted";
   if (status === 408) return "timeout";
