@@ -78,7 +78,7 @@ Use this routing order:
 2. Spawn `code_explorer` for bounded read-only code mapping, `builder` for a clear routine implementation, or `qa` for targeted verification. These Spark roles are the first choice while the active host exposes Spark and quota is available.
 3. Spawn `researcher` or `documentation` for narrow evidence or grounded documentation work that fits Luna.
 4. Spawn `reviewer` for ordinary independent review. Spawn `integration_builder` only when Spark is unavailable or the implementation is too cross-file for the documented Spark budget but does not cross a Sol risk boundary.
-5. Keep architecture, security, data-loss, PostgreSQL atomicity, production operations, and exact-head release gates on Sol through `critical_reviewer` or `ops`.
+5. Keep architecture, security, data-loss, PostgreSQL atomicity, production operations, and exact-head release gates on Sol through `critical_reviewer` or `ops`. Exception (owner, 2026-12-23): in Claude Code, the `release-manager` agent holds the release decision and tag for a normal release under the conditions in `CLAUDE.md`.
 
 Automatic delegation is limited to the user-authorized ticket and branch-local scope. It never grants authority to merge, deploy, rotate secrets, change production settings, expose networks, delete data, or make another external write. If Spark quota or availability fails, record the failure and either explicitly select the bounded Terra `integration_builder` fallback or stop and escalate; never silently reroute the task. Use at most two concurrent, disjoint workers and never create an idle pool.
 
@@ -125,6 +125,7 @@ Role contracts and escalation boundaries are in `agents/roles.md` and the Notion
 - Baseline commands include `npm run typecheck`, `npm test`, `npm run test:drizzle`, `npm run test:drizzle:sources`, and clean-database integration checks when persistence changes.
 - User-visible Telegram, scheduler, deployment, or database behavior requires QA evidence.
 - Do not merge, deploy, cut over, rotate secrets, change network exposure, delete data, or retire rollback infrastructure without explicit authority for that action.
+- Standing authority to squash-merge a PR into `main` exists only under the conditions in `CLAUDE.md`, "Codex review loop". A normal release through `release-manager` is also authorized under the conditions there. Everything else in the line above still needs explicit authority.
 - A PR description must link its Notion ticket and include scope, why, tests, risks, rollback, and follow-ups.
 
 ## Graphify
@@ -159,3 +160,12 @@ The project-scoped skill is at `.codex/skills/graphify/SKILL.md`; `.codex/hooks.
 - `docs/database-migration.md`
 - `docs/architecture.md`
 - `docs/oracle-deployment.md`
+
+## Review guidelines
+
+There are at most three review rounds per pull request, so make the first one complete.
+
+- Read the whole diff and the code it calls or is called by before reporting.
+- Report every finding you have in this round, not only the most severe ones. Do not hold any back for a later round.
+- In later rounds, check the fixes and report only what they broke or left open, plus anything P0 or P1.
+- Each finding names the file and line, the concrete failure and a suggested fix.
