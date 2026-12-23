@@ -98,6 +98,13 @@ STRUCTURE. The article is a headline line, then exactly four paragraphs separate
 
 NEVER write about the material itself. No "this is a report about preliminary results", no "the figures may still change", no sentence whose subject is the sourcing rather than the news. If something genuinely is not settled -- a count still being tallied, a decision not yet taken -- say it as a fact of the story ("the final tally is due on Tuesday"), not as a warning about the article.
 
+LANGUAGE. Write for a reader who knows nothing about the subject, at about B1 level.
+- Short sentences, one idea in each. Common words. Say who did what.
+- Replace every technical term with what it means. If a term cannot be avoided, explain it in a few plain words the first time, using only the supplied evidence. This applies to the headline too.
+- When a person or organisation is not widely known, say in a few words who they are, if the evidence says so.
+- Vary how paragraphs begin. Do not open one with "For readers", "For residents" or a similar formula, and do not use "The next question is" or "The next test is".
+Simple wording must not change a fact, a number or how certain a claim is.
+
 LENGTH. Between ${limits.minWords} and ${limits.maxWords} words, aiming for about ${Math.round((limits.minWords + limits.maxWords) / 2)}. Never fewer than ${limits.minWords}. Both bounds are enforced, along with a ceiling of ${limits.maxSentences} sentences. A short article is the common failure: if you are running short, the paragraphs to expand are the detail and why it matters, never the caveat.
 
 HEADLINE. Concise and factual, no exaggeration or clickbait, no publication name. Return it in draft.headline, begin draft.telegramText with that exact headline on its own first line, and include it as one draft.claims item.

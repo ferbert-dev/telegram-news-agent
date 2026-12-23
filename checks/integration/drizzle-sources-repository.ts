@@ -52,6 +52,12 @@ test(
           (candidate) => candidate.id === source.id,
         ),
       );
+      assert.deepEqual(
+        (await repository.listEnabledSources()).filter(
+          (candidate) => candidate.feed_url?.includes("arxiv.org"),
+        ),
+        [],
+      );
       assert.equal(
         (await repository.setSourceEnabled(source.id, false)).enabled,
         false,

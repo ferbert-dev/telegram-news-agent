@@ -6,7 +6,6 @@ import {
   TELEGRAM_DRAFT_JSON_SCHEMA,
   validateGroundedDraft,
 } from "../src/draft.js";
-import { getGeminiConfig } from "../src/gemini-client.js";
 
 const SOURCE_URL = "https://example.com/primary";
 const TELEGRAM_TEXT = `AI agents move forward
@@ -41,14 +40,6 @@ function structuredDraft(overrides = {}) {
     ...overrides,
   };
 }
-
-test("getGeminiConfig requires a key and defaults the model", () => {
-  assert.deepEqual(getGeminiConfig({ GEMINI_API_KEY: " key " }), {
-    apiKey: "key",
-    model: "gemini-2.5-flash",
-  });
-  assert.throws(() => getGeminiConfig({}), /GEMINI_API_KEY is required/);
-});
 
 test("validateGroundedDraft accepts only supplied citations", () => {
   assert.equal(

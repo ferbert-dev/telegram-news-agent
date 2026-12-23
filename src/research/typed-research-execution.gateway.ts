@@ -206,6 +206,24 @@ type ScorableCandidate = ResearchExecutionCandidate & {
   score?: number;
 };
 
+/**
+ * Hosts that never supply a story, however they were found.
+ *
+ * Disabling the arXiv feeds in the database is not enough: feed discovery can
+ * add a new one and web search can return a paper directly. This only decides
+ * what the channel writes about; a paper may still back up a fact.
+ */
+const EXCLUDED_STORY_HOSTS = ["arxiv.org"];
+
+function isExcludedStoryHost(canonicalUrl: string): boolean {
+  try {
+    const host = new URL(canonicalUrl).hostname.toLowerCase();
+    return EXCLUDED_STORY_HOSTS.some((excluded) => host === excluded || host.endsWith(`.${excluded}`));
+  } catch {
+    return false;
+  }
+}
+
 export function rankCandidates(
   candidates: ScorableCandidate[],
   { now = new Date(), keywords = [] as string[], windowHours = 48 } = {},
@@ -213,6 +231,7 @@ export function rankCandidates(
   const cutoff = now.valueOf() - windowHours * HOUR_MS;
   const unique = new Map<string, ScorableCandidate>();
   for (const candidate of candidates) {
+    if (isExcludedStoryHost(candidate.canonicalUrl)) continue;
     const publishedAt = candidate.publishedAt ? new Date(candidate.publishedAt).valueOf() : Number.NaN;
     if (!Number.isNaN(publishedAt) && publishedAt < cutoff) continue;
     const existing = unique.get(candidate.canonicalUrl);

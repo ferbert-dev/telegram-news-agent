@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { EvidenceCurationService } from "../../src/research/curation/evidence-curation.engine.js";
-import { NoResearchCandidatesError, TypedResearchExecutionGateway } from "../../src/research/typed-research-execution.gateway.js";
+import { NoResearchCandidatesError, rankCandidates, TypedResearchExecutionGateway } from "../../src/research/typed-research-execution.gateway.js";
 
 import type { CatalogPersistence, SourceWithTopics } from "../../src/catalog/catalog-persistence.js";
 import type { ResearchIngestionPersistence } from "../../src/research/research-persistence.contracts.js";
@@ -943,5 +943,26 @@ test("semantic story classification stops at its budget and falls back determini
   assert.equal(
     decisions.filter((decision) => decision.decisionSource === "fallback").length,
     entries.length - MAX,
+  );
+});
+
+test("arXiv never supplies a story, whichever way the paper was found", () => {
+  const candidate = (canonicalUrl: string, discoveryKind?: string) => ({
+    title: "A paper",
+    canonicalUrl,
+    summary: "",
+    publishedAt: null,
+    discoveryKind,
+    source: { is_primary: true, reliability_score: 94 },
+  });
+  const ranked = rankCandidates([
+    candidate("https://arxiv.org/abs/2612.36156"),
+    candidate("https://export.arxiv.org/abs/2612.36156", "exa_web_search"),
+    candidate("https://notarxiv.org/story"),
+    candidate("https://phys.org/news/arxiv.org"),
+  ] as never);
+  assert.deepEqual(
+    ranked.map((item) => item.canonicalUrl).sort(),
+    ["https://notarxiv.org/story", "https://phys.org/news/arxiv.org"],
   );
 });
