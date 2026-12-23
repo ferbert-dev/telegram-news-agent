@@ -12,20 +12,28 @@ These repository instructions apply to every Codex run started inside this proje
 ## Sources of truth
 
 1. Checked-in code, ordered SQL migrations, tests, and Git history define implemented behavior.
-2. Notion defines Epics, executable tickets, status, decisions, and Agent Runs.
-3. GitHub defines review, CI, merge, and deployment evidence.
+2. The private GitHub Project [Telegram News Agent](https://github.com/users/ferbert-dev/projects/1) defines Epics, executable tickets, status, and decisions. See "Task board" below.
+3. GitHub pull requests define review, CI, merge, and deployment evidence, and carry the Agent Run records.
+   Notion holds only a copy of the documentation. Never read task status from it and never write tickets or Agent Runs to it.
 4. Graphify is a derived navigation and impact-analysis aid. Verify critical Graphify claims against source files, SQL, or tests.
 
-Never document assumptions as implemented facts. Never store secrets, tokens, passwords, database URLs, private keys, raw provider responses, or production credentials in Git, Notion, Graphify, prompts, or Agent Runs.
+Never document assumptions as implemented facts. Never store secrets, tokens, passwords, database URLs, private keys, raw provider responses, or production credentials in Git, GitHub, Notion, Graphify, prompts, or Agent Runs.
+
+## Task board
+
+- Tickets are items of the [GitHub Project](https://github.com/users/ferbert-dev/projects/1) with the fields `Status`, `Priority` (P0 to P3) and `Area`. This repository is public and the board is private, so a ticket stays a draft item. Do not convert it to an issue unless its text is safe for the public.
+- Read and change the board with `gh project` on a machine whose GitHub CLI has the `project` scope, currently the owner's Mac. Cloud sessions cannot reach GitHub Projects: they name the ticket title and the needed status in the pull request, and the change is made from the Mac.
+- An Epic is a draft item. Its tickets name it on a `Parent:` line in their body, and dependencies on a `Depends on:` line.
+- If the board and a pull request disagree, the merged code decides, and the board is corrected.
 
 ## Start-of-task gate
 
 Before implementation or any external state change:
 
 1. Inspect `git status`, the active branch, applicable instructions, and current production state. Preserve unrelated user changes.
-2. Find the relevant Notion ticket. Multi-slice work must have an Epic; every executable ticket must link to it through `Parent Ticket`.
+2. Find the relevant ticket on the task board. Multi-slice work must have an Epic; every executable ticket must name it on its `Parent:` line.
 3. Confirm objective, dependencies, acceptance criteria, risks, verification, rollback, and required authority. Move a ticket to `Ready` only when dependencies are satisfied.
-4. Create the Orchestrator Agent Run before work. Create one Agent Run for every delegated agent before spawning it, including read-only, failed, blocked, or cancelled work.
+4. Start the Agent Run record before work, in the format of `agents/runs/README.md`. Add one entry for every delegated agent before spawning it, including read-only, failed, blocked, or cancelled work.
 5. For codebase questions, query Graphify first when `graphify-out/graph.json` exists, then inspect the narrow source paths it returns.
 
 No migration implementation begins from an unreviewed idea or an unbounded ticket.
@@ -38,8 +46,7 @@ No migration implementation begins from an unreviewed idea or an unbounded ticke
 - `Review`: implementation/evidence is complete and an independent review is active.
 - `Blocked`: cannot progress without a named decision or external change.
 - `Done`: acceptance criteria, tests, documentation, Agent Runs, and closure review all pass.
-- `Won't Do`: intentionally abandoned or superseded; record why.
-- `Archive`: obsolete organizational record; preserve it instead of deleting history.
+- Abandoned or superseded work has no status of its own: write the reason in the item and archive it on the board. Do not mark it `Done` and do not delete it.
 
 Prefer tickets that one agent can complete in one or two focused days. One implementation ticket normally maps to one `codex/*` branch and one pull request. Do not mix setup/refactor work with unrelated dirty changes.
 
@@ -49,8 +56,8 @@ Prefer tickets that one agent can complete in one or two focused days. One imple
 - Delegate only independent, bounded subtasks that can run in parallel.
 - Every handoff includes context, objective, inputs, constraints, acceptance criteria, expected evidence, escalation rule, primary role, ticket, branch expectation, and review requirement.
 - Specialists do not recursively spawn other agents under this governance.
-- The Orchestrator owns integration, status transitions, Notion writes, and final authority checks.
-- Finalize every Agent Run with status, timestamps, duration, result, evidence links, and error/blocker details. If Notion is unavailable, use the fallback payload format in `agents/runs/README.md` and backfill before `Done`.
+- The Orchestrator owns integration, status transitions, task board writes, and final authority checks.
+- Finalize every Agent Run with status, timestamps, duration, result, evidence links, and error/blocker details. The record goes into the pull request description before the ticket is `Done`; `agents/runs/README.md` has the format and the case without a pull request.
 
 ### Cost-aware model routing
 
@@ -84,13 +91,13 @@ Automatic delegation is limited to the user-authorized ticket and branch-local s
 
 #### Automatic audit handoff
 
-- When the Orchestrator decides to delegate a bounded subtask, create the delegated Agent Run immediately before spawn and pass both the ticket ID and Agent Run ID in the worker handoff. This audit write is allowed within the already user-authorized ticket; it grants no additional product or release authority.
+- When the Orchestrator decides to delegate a bounded subtask, add the delegated Agent Run entry immediately before spawn and pass both the ticket title and the Agent Run ID (`<role>-<number>`, for example `builder-1`) in the worker handoff. This audit write is allowed within the already user-authorized ticket; it grants no additional product or release authority.
 - Reuse a host-created delegated Agent Run instead of creating a duplicate. Record the actual model and reasoning effort from launcher or spawn metadata, never from worker self-report.
-- If Notion is unavailable, use the fallback payload in `agents/runs/README.md` only when the current write scope permits it. A read-only standalone run without a pre-created Agent Run ID returns `DELEGATION_BLOCKED_AUDIT` instead of absorbing delegated exploration into Sol, unless the task independently qualifies for the small direct-work path.
+- A read-only standalone run without a pre-created Agent Run ID returns `DELEGATION_BLOCKED_AUDIT` instead of absorbing delegated exploration into Sol, unless the task independently qualifies for the small direct-work path.
 - Creating the audit record and passing its ID are part of automatic orchestration and do not require a second user request after the ticket and task are authorized.
 - When a worker returns `NEEDS_NARROWING`, integrate that result directly. Do not let Sol continue the same exploration unless the user authorizes a narrower follow-up.
 
-Role contracts and escalation boundaries are in `agents/roles.md` and the Notion Agent Registry.
+Role contracts and escalation boundaries are in `agents/roles.md`.
 
 ## Closure review and retrospective
 
@@ -102,7 +109,7 @@ Role contracts and escalation boundaries are in `agents/roles.md` and the Notion
 
 ## Durable project memory
 
-- Notion Agent Runs are the activity/audit history; do not duplicate raw activity logs in Git.
+- Agent Run records in pull requests are the activity/audit history; do not commit raw activity logs.
 - Store only reusable, verified lessons in `agents/memory/<role>.md` using the template in `agents/memory/README.md`.
 - Each memory entry needs date, lesson, evidence, applicability, and invalidation condition.
 - Read only the shared memory and the memory relevant to the current role/task to control context size.
@@ -125,7 +132,7 @@ Role contracts and escalation boundaries are in `agents/roles.md` and the Notion
 - Baseline commands include `npm run typecheck`, `npm test`, `npm run test:drizzle`, `npm run test:drizzle:sources`, and clean-database integration checks when persistence changes.
 - User-visible Telegram, scheduler, deployment, or database behavior requires QA evidence.
 - Do not merge, deploy, cut over, rotate secrets, change network exposure, delete data, or retire rollback infrastructure without explicit authority for that action.
-- A PR description must link its Notion ticket and include scope, why, tests, risks, rollback, and follow-ups.
+- A PR description must name its ticket by title and include the Agent Run record, scope, why, tests, risks, rollback, and follow-ups.
 
 ## Graphify
 

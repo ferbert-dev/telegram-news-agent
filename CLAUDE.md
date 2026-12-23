@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Governance
 
-`AGENTS.md` holds the authoritative engineering process (Notion ticket lifecycle, Agent Runs, delegation contract, closure review, release authority). Read it before any state-changing work, plus `docs/current-status.md` for the verified production snapshot. This file covers only the build/test/architecture facts needed to work in the code.
+`AGENTS.md` holds the authoritative engineering process (ticket lifecycle on the GitHub Project, Agent Runs, delegation contract, closure review, release authority). Read it before any state-changing work, plus `docs/current-status.md` for the verified production snapshot. This file covers only the build/test/architecture facts needed to work in the code.
 
-Sources of truth, in order: checked-in code + ordered SQL migrations + tests + git history → Notion (intent/status) → GitHub (review/CI/deploy evidence) → Graphify (derived navigation aid, must be verified against source).
+Sources of truth, in order: checked-in code + ordered SQL migrations + tests + git history → the private [GitHub Project](https://github.com/users/ferbert-dev/projects/1) (intent/status) → GitHub pull requests (review/CI/deploy evidence, Agent Runs) → Graphify (derived navigation aid, must be verified against source). Notion is only a copy of the documentation: no tickets, status or Agent Runs go there.
 
 ## Commands
 
