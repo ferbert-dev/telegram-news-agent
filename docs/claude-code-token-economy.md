@@ -9,6 +9,7 @@
 | `git-runner` | Haiku, low | commit и push рабочей ветки |
 | `server-inspector` | Sonnet, low | проверка сервера, только чтение |
 | `review-responder` | Sonnet, medium | разбирает замечания Codex (цикл описан в `CLAUDE.md`) |
+| `fallback-reviewer` | Opus 5.6, medium | ревьюит вместо Codex, только когда у Codex нет лимита |
 | `release-manager` | Sonnet, medium | сама решает о релизе, выкатывает и сообщает вам |
 
 Почему так: у каждой модели свой кэш промпта. Смена модели в основной сессии заставляет заново обработать всю историю.
