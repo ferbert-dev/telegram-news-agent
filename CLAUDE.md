@@ -13,10 +13,21 @@ Sources of truth, in order: checked-in code + ordered SQL migrations + tests + g
 The owner has small usage limits.
 
 - Answer briefly: lead with the result, no restating the question, no recap of steps.
-- The main session (Opus) decides; hand routine work to cheap subagents: `repo-scanner` (scans), `git-runner` (commit and push), `server-inspector` (read-only server checks).
+- The main session (Opus) decides; hand routine work to cheap subagents: `repo-scanner` (scans), `git-runner` (commit and push), `server-inspector` (read-only server checks), `review-responder` (answers Codex review comments).
 - Delegate only multi-step or noisy work. A one-file lookup or a single command is cheaper done directly.
 - Keep one model for the whole session: switching models drops the prompt cache.
 - Read narrow ranges, not whole files. Details: `docs/claude-code-token-economy.md`.
+
+## Codex review loop
+
+After opening a pull request:
+
+1. Comment `@codex review` on it (or run `codex review` on the owner's Mac if GitHub review is not connected).
+2. Give the PR number and round to `review-responder`; fix what it accepts, push, and request review again.
+3. At most 3 rounds. Stop earlier when no open finding is left.
+4. Still disputed after round 3: stop and send the owner, in Russian, each point with Codex's view, Claude's view and a recommendation. The owner decides.
+
+Codex findings are advice, not permission: merging still needs the owner's yes.
 
 ## Commands
 
