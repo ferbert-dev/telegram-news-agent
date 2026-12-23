@@ -1,8 +1,8 @@
 import type { ErrorJournalNotificationPort } from "../operations/operations-application.contracts.js";
-import type { NewsSettingsPersistence } from "../settings/settings.contracts.js";
+import type { ManagementEventsRepositoryPort } from "../operations/operations.interfaces.js";
 import type { TelegramCall } from "./transport/telegram-call.adapter.js";
 
-type SettingsReader = Pick<NewsSettingsPersistence, "getNewsSettings">;
+type ChatReader = Pick<ManagementEventsRepositoryPort, "findNotificationChat">;
 
 export function renderErrorJournalNotification(input: {
   source: string;
@@ -25,26 +25,26 @@ export class TelegramErrorJournalNotificationAdapter
     private readonly options: {
       token: string;
       channelId: string;
-      settings: SettingsReader;
+      chats: ChatReader;
       callTelegram: TelegramCall;
       deliveryDeadlineMs?: number;
     },
   ) {}
 
-  async notify(input: {
-    source: string;
-    code: string;
-    time: string;
-  }): Promise<boolean> {
-    const settings = await this.options.settings.getNewsSettings(
+  async notify(
+    input: { source: string; code: string; time: string },
+    expired?: AbortSignal,
+  ): Promise<boolean> {
+    const chatId = await this.options.chats.findNotificationChat(
       this.options.channelId,
     );
-    const chatId = settings?.review_chat_id;
     if (!Number.isSafeInteger(chatId) || Number(chatId) <= 0) return false;
 
-    const signal = AbortSignal.timeout(
+    const timeout = AbortSignal.timeout(
       this.options.deliveryDeadlineMs ?? 5_000,
     );
+    const signal = expired ? AbortSignal.any([timeout, expired]) : timeout;
+    signal.throwIfAborted();
     const chat = (await this.options.callTelegram(
       this.options.token,
       "getChat",
@@ -52,6 +52,7 @@ export class TelegramErrorJournalNotificationAdapter
       { signal },
     )) as { type?: unknown };
     if (chat?.type !== "private") return false;
+    signal.throwIfAborted();
 
     await this.options.callTelegram(
       this.options.token,

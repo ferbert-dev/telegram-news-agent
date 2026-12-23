@@ -318,12 +318,6 @@ export class NewsAgentModule {
       settings: legacyPersistence.port,
       callTelegram: callTelegram as unknown as TelegramCall,
     });
-    const errorJournalNotifier = new TelegramErrorJournalNotificationAdapter({
-      token,
-      channelId: identity.channelId,
-      settings: legacyPersistence.port,
-      callTelegram: callTelegram as unknown as TelegramCall,
-    });
     const legacyFeatureArgs = [
       token,
       identity.channelId,
@@ -438,7 +432,15 @@ export class NewsAgentModule {
           provide: ERROR_JOURNAL_RECORDER,
           inject: [MANAGEMENT_EVENTS_REPOSITORY],
           useFactory: (events: ManagementEventsRepositoryPort) =>
-            new ErrorJournalRecorder(events, errorJournalNotifier),
+            new ErrorJournalRecorder(
+              events,
+              new TelegramErrorJournalNotificationAdapter({
+                token,
+                channelId: identity.channelId,
+                chats: events,
+                callTelegram: callTelegram as unknown as TelegramCall,
+              }),
+            ),
         },
         {
           provide: RuntimeBinder,

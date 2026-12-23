@@ -105,6 +105,11 @@ function eventSource(value: string): string {
 function eventCode(error: unknown, explicit: string | undefined): string {
   const fromError = (error as { code?: unknown } | null)?.code;
   const candidate = explicit ?? fromError;
+  return publicErrorCode(candidate);
+}
+
+/** Also applied by ops/error-journal-watchdog.sh to what it is about to publish. */
+export function publicErrorCode(candidate: unknown): string {
   if (typeof candidate !== "string") return UNKNOWN_CODE;
   return PUBLIC_CODES.has(candidate) || SQLSTATE.test(candidate)
     ? candidate
@@ -117,16 +122,28 @@ function errorMessage(error: unknown): string {
   return rendered || "Unknown error";
 }
 
+/**
+ * The frames without the message V8 puts in front of them. A message can span
+ * lines and imitate a frame, so where it cannot be told apart -- it was changed
+ * after the error was created -- there are no frames.
+ */
+function stackFrames(error: unknown): string | null {
+  const { stack, message } = (error ?? {}) as { stack?: unknown; message?: unknown };
+  if (typeof stack !== "string" || typeof message !== "string") return null;
+  const start = message === "" ? 0 : stack.indexOf(message);
+  if (start < 0) return null;
+  const end = stack.indexOf("\n", start + message.length);
+  return end < 0 ? null : stack.slice(end + 1) || null;
+}
+
 function errorStack(error: unknown): string | null {
-  const stack = (error as { stack?: unknown } | null)?.stack;
-  if (typeof stack !== "string" || stack.length === 0) return null;
-  const redacted = redactErrorJournalText(stack, ERROR_JOURNAL_STACK_LIMIT);
-  return redacted || null;
+  const frames = stackFrames(error);
+  return frames && (redactErrorJournalText(frames, ERROR_JOURNAL_STACK_LIMIT) || null);
 }
 
 export function ownErrorStackFrames(error: unknown): string[] {
-  const stack = (error as { stack?: unknown } | null)?.stack;
-  if (typeof stack !== "string") return [];
+  const stack = stackFrames(error);
+  if (stack === null) return [];
   const frames: string[] = [];
   for (const match of stack.matchAll(OWN_FRAME)) {
     const rawPath = match[1];
@@ -167,9 +184,9 @@ export function prepareErrorJournalEvent(
   const originalCode =
     input.code ?? (input.error as { code?: unknown } | null)?.code;
   const detail =
-    code === UNKNOWN_CODE && typeof originalCode === "string"
-      ? `[${originalCode}] ${errorMessage(input.error)}`
-      : errorMessage(input.error);
+    (code === UNKNOWN_CODE && typeof originalCode === "string"
+      ? `[${originalCode}] `
+      : "") + errorMessage(input.error);
   return {
     fingerprint: errorJournalFingerprint({
       source,
@@ -224,12 +241,15 @@ export class ErrorJournalRecorder implements ErrorJournalRecorderPort {
       // later occurrence and two concurrent ones still send a single message.
       if (!(await this.events.claimManagementEventNotification(recorded.id))) return;
       if (expired.aborted) return;
-      const notified = await this.notification.notify({
-        source: event.source,
-        code: event.code,
-        time: recorded.firstSeenAt,
-      });
-      if (notified) {
+      const notified = await this.notification.notify(
+        {
+          source: event.source,
+          code: event.code,
+          time: recorded.firstSeenAt,
+        },
+        expired,
+      );
+      if (notified && !expired.aborted) {
         await this.events.markManagementEventNotified(recorded.id);
       }
     } catch {

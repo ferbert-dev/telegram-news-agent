@@ -112,6 +112,20 @@ test("a schedule that cannot be claimed reaches the error journal", async () => 
   );
 });
 
+test("the worker hands its error journal to the loop", async () => {
+  const recorded: string[] = [];
+  const controller = new AbortController();
+  const worker = new NewsSchedulerWorker({
+    scheduler: { async runOnce() { throw new Error("claim broke"); } } as unknown as SchedulerApplicationPort,
+    sleepImpl: async () => { controller.abort(); },
+    errorJournal: { async record({ source }) { recorded.push(source); } },
+  });
+  await worker.start(controller.signal);
+  await new Promise((resolve) => setImmediate(resolve));
+  await worker.stop();
+  assert.deepEqual(recorded, ["scheduler_iteration"]);
+});
+
 test("the shutdown signal is handed to every occurrence so the use case can cancel", async () => {
   const controller = new AbortController();
   const sleeper = makeSleep(controller, 1);

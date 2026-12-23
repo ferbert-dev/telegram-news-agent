@@ -30,7 +30,10 @@ try {
     // in this image, so words from an error message cannot pass for one.
     const frame = /^\s+at (?:.*\()?(?:file:\/\/)?\/app\/((?:dist|src)\/[A-Za-z0-9_./-]+\.(?:js|ts)):([1-9][0-9]*):[0-9]+\)?$/gm;
     const frames = (stack) => [...new Set([...(stack || '').matchAll(frame)].filter(([, file]) => !file.includes('..') && existsSync(`/app/${file}`)).map(([, file, line]) => `${file}:${line}`))].slice(0, 5);
-    const safe = rows.map(({stack, ...row}) => ({...row, frames: frames(stack)}));
+    // The list of publishable codes lives in the application. Without it, as in
+    // an image from before the journal, no code is published.
+    const {publicErrorCode} = await import(`${process.cwd()}/dist/operations/error-journal.js`).catch(() => ({publicErrorCode: () => 'unexpected_error'}));
+    const safe = rows.map(({stack, code, ...row}) => ({...row, code: publicErrorCode(code), frames: frames(stack)}));
     // A random fifty: with more open, each is still checked sooner or later.
     const {rows: tracked} = await client.query(`select issue_number from management.events where read_at is not null and resolved_at is null group by issue_number order by random() limit 50`);
     console.log(JSON.stringify({events: safe, tracked: tracked.map(row => row.issue_number)}));

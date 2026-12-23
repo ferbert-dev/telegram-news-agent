@@ -324,6 +324,33 @@ test("RuntimeCoordinator stops at once on a fatal error and drains the journal b
   assert.ok(events.indexOf("recorded") < events.indexOf("application.close"));
 });
 
+test("RuntimeCoordinator drains a fatal error reported while it is already stopping", async () => {
+  const events: string[] = [];
+  let report: ((error: unknown) => Promise<void>) | undefined;
+  const coordinator = new RuntimeCoordinator({
+    applicationClose: async () => { events.push("application.close"); },
+    signalSource: createSignalSource().source,
+    stopGracePeriodMs: 25_000,
+    errorRecorder: {
+      async record() {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        events.push("recorded");
+      },
+    },
+    workers: [{
+      name: "late",
+      start: async (_signal, reporter) => { report = reporter; },
+      stop: async () => {
+        await new Promise((resolve) => setImmediate(resolve));
+        void report?.(new Error("failed while stopping"));
+      },
+    }],
+  });
+  await coordinator.start();
+  await coordinator.close();
+  assert.deepEqual(events, ["recorded", "application.close"]);
+});
+
 test("RuntimeCoordinator gives ready workers a bounded background-fatal reporter", async () => {
   const events: string[] = [];
   const recorded: unknown[] = [];

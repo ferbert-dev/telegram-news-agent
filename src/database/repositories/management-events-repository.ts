@@ -99,6 +99,22 @@ export class ManagementEventsRepository
     });
   }
 
+  /**
+   * Read here rather than through the settings repository, whose queries are
+   * unbounded: a journal write must never hold a connection of the shared pool.
+   */
+  findNotificationChat(channelId: string): Promise<number | null> {
+    return this.operation("Find notification chat", async () => {
+      const rows = await this.bounded<{ review_chat_id: number | null }>(
+        `select review_chat_id
+         from public.news_bot_settings
+         where telegram_channel_id = $1`,
+        [channelId],
+      );
+      return rows[0]?.review_chat_id ?? null;
+    });
+  }
+
   claimManagementEventNotification(id: string): Promise<boolean> {
     return this.operation("Claim management event notification", async () => {
       const rows = await this.bounded<{ id: string }>(

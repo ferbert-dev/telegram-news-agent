@@ -28,9 +28,9 @@ export interface ErrorJournalRecorderPort {
 }
 
 export interface ErrorJournalNotificationPort {
-  notify(input: {
-    source: string;
-    code: string;
-    time: string;
-  }): Promise<boolean>;
+  /** `expired` ends the attempt; nothing is sent after it. */
+  notify(
+    input: { source: string; code: string; time: string },
+    expired?: AbortSignal,
+  ): Promise<boolean>;
 }

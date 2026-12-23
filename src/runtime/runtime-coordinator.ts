@@ -240,9 +240,14 @@ export class RuntimeCoordinator {
     const drains = [
       ...(this.startPromise === null ? [] : [this.startPromise]),
       ...stopPromises,
-      ...this.recordings,
     ];
-    const drainResult = Promise.allSettled(drains);
+    const drainResult = Promise.allSettled(drains).then(async (results) => {
+      // Including those started while the workers were stopping.
+      for (let drained = 0; drained < this.recordings.length; drained += 1) {
+        await this.recordings[drained];
+      }
+      return results;
+    });
     const firstPhase = await Promise.race([
       drainResult.then((results) => ({ kind: "drained" as const, results })),
       deadline.expired.then((error) => ({ kind: "timeout" as const, error })),

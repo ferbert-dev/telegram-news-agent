@@ -118,6 +118,8 @@ export interface ManagementEventsRepositoryPort {
   recordManagementEvent(
     input: PersistManagementEventInput,
   ): Promise<RecordManagementEventResult>;
+  /** The channel's private review chat, or null when none is configured. */
+  findNotificationChat(channelId: string): Promise<number | null>;
   /** True for one caller at a time, at most every few minutes until notified. */
   claimManagementEventNotification(id: string): Promise<boolean>;
   markManagementEventNotified(id: string): Promise<boolean>;

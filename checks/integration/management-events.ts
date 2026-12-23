@@ -54,6 +54,7 @@ test(
         ])).sort(),
         [false, true],
       );
+      assert.equal(await repository.findNotificationChat("@no-such-channel"), null);
       assert.equal(await repository.markManagementEventNotified(first.id), true);
       assert.equal(await repository.markManagementEventNotified(first.id), false);
       await pool.query(

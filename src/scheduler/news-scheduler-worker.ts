@@ -261,6 +261,7 @@ export class NewsSchedulerWorker implements RuntimeWorker {
       sleepImpl: this.options.sleepImpl,
       random: this.options.random,
       log: this.options.log ?? console,
+      errorJournal: this.options.errorJournal,
       runInput: this.options.runInput,
       onReady: ready,
     });

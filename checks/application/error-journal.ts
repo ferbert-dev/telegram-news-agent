@@ -24,9 +24,10 @@ function errorWith(message: string, stack: string): Error & { code: string } {
 }
 
 test("error journal redacts credentials and caps message and stack before persistence", () => {
+  const message = `${TELEGRAM_SECRET} ${OPENAI_SECRET} ${EXA_SECRET} ${BEARER_SECRET} ${POSTGRES_SECRET} ${"x".repeat(ERROR_JOURNAL_MESSAGE_LIMIT)}`;
   const error = errorWith(
-    `${TELEGRAM_SECRET} ${OPENAI_SECRET} ${EXA_SECRET} ${BEARER_SECRET} ${POSTGRES_SECRET} ${"x".repeat(ERROR_JOURNAL_MESSAGE_LIMIT)}`,
-    `TypeError: ${TELEGRAM_SECRET}\n    at run (/app/src/research/run.ts:12:34)\n${OPENAI_SECRET} ${EXA_SECRET} ${BEARER_SECRET} ${POSTGRES_SECRET} ${"y".repeat(ERROR_JOURNAL_STACK_LIMIT)}`,
+    message,
+    `TypeError: ${message}\n    at run (/app/src/research/run.ts:12:34)\n${OPENAI_SECRET} ${EXA_SECRET} ${BEARER_SECRET} ${POSTGRES_SECRET} ${"y".repeat(ERROR_JOURNAL_STACK_LIMIT)}`,
   );
 
   const event = prepareErrorJournalEvent({ source: "Scheduled Run", error });
@@ -75,7 +76,7 @@ test("a token inside a Bot API URL is redacted", () => {
   const url = `https://api.telegram.org/bot${TELEGRAM_SECRET}/sendMessage`;
   const event = prepareErrorJournalEvent({
     source: "scheduled_run",
-    error: errorWith(`request to ${url} failed`, `Error: ${url}\n    at x (/app/src/a.ts:1:1)`),
+    error: errorWith(`request to ${url} failed`, `Error: request to ${url} failed\n    at ${url} (/app/src/a.ts:1:1)`),
   });
   assert.doesNotMatch(`${event.message}${event.stack}`, /ABCDEFGHIJKLMNOP/);
 });
@@ -99,10 +100,19 @@ test("only known codes are public; others stay in the private message", () => {
 test("a path quoted in a message is not an own-code frame", () => {
   assert.deepEqual(
     ownErrorStackFrames(
-      errorWith("x", "Error: see /app/dist/private-detail.js:12:1 now\n    at pg (/app/node_modules/pg/dist/x.js:3:1)\n    at /app/dist/real.js:4:2"),
+      errorWith(
+        "see\n    at /app/dist/telegram.js:123456:1",
+        "Error: see\n    at /app/dist/telegram.js:123456:1\n    at pg (/app/node_modules/pg/dist/x.js:3:1)\n    at /app/dist/real.js:4:2",
+      ),
     ),
     ["src/real.ts:4"],
   );
+  assert.deepEqual(
+    ownErrorStackFrames(errorWith("changed later", "Error: x\n    at /app/dist/real.js:4:2")),
+    [],
+  );
+  // The shape assumed above is the one V8 really produces.
+  assert.match(prepareErrorJournalEvent({ source: "x", error: new Error("two\nlines") }).stack ?? "", /^ {4}at /);
 });
 
 test("recorder notifies once for a new fingerprint and never throws", async () => {
@@ -120,6 +130,7 @@ test("recorder notifies once for a new fingerprint and never throws", async () =
           firstSeenAt: "2026-12-23T10:00:00.000Z",
         };
       },
+      async findNotificationChat() { return null; },
       async claimManagementEventNotification() { return true; },
       async markManagementEventNotified() {
         marked += 1;
@@ -147,6 +158,7 @@ test("recorder notifies once for a new fingerprint and never throws", async () =
   const failing = new ErrorJournalRecorder(
     {
       async recordManagementEvent() { throw new Error("database unavailable"); },
+      async findNotificationChat() { return null; },
       async claimManagementEventNotification() { throw new Error("unused"); },
       async markManagementEventNotified() { throw new Error("unused"); },
     },
@@ -164,6 +176,7 @@ test("recorder notifies once for a new fingerprint and never throws", async () =
       async recordManagementEvent() {
         return { id: "a", isNew: false, notified, firstSeenAt: "2026-12-23T10:00:00.000Z" };
       },
+      async findNotificationChat() { return null; },
       async claimManagementEventNotification() { return claimable; },
       async markManagementEventNotified() { notified = true; return true; },
     },
@@ -189,6 +202,7 @@ test("recorder notifies once for a new fingerprint and never throws", async () =
   const hanging = new ErrorJournalRecorder(
     {
       recordManagementEvent: () => new Promise((resolve) => { answer = resolve; }),
+      async findNotificationChat() { return null; },
       async claimManagementEventNotification() { claims += 1; return true; },
       async markManagementEventNotified() { return true; },
     },
@@ -208,7 +222,7 @@ test("Telegram notification requires a private review chat and exposes no error 
   const adapter = new TelegramErrorJournalNotificationAdapter({
     token: "token",
     channelId: "@channel",
-    settings: { async getNewsSettings() { return { review_chat_id: 123 } as never; } },
+    chats: { async findNotificationChat() { return 123; } },
     async callTelegram(_token, method, body) {
       calls.push([method, body]);
       return method === "getChat" ? { type: "private" } : { message_id: 1 };
@@ -233,7 +247,7 @@ test("Telegram notification requires a private review chat and exposes no error 
   const group = new TelegramErrorJournalNotificationAdapter({
     token: "token",
     channelId: "@channel",
-    settings: { async getNewsSettings() { return { review_chat_id: 123 } as never; } },
+    chats: { async findNotificationChat() { return 123; } },
     async callTelegram(_token, method) {
       if (method === "sendMessage") sentToGroup = true;
       return { type: "supergroup" };
@@ -244,4 +258,10 @@ test("Telegram notification requires a private review chat and exposes no error 
     false,
   );
   assert.equal(sentToGroup, false);
+
+  calls.length = 0;
+  await assert.rejects(
+    adapter.notify({ source: "x", code: "timeout", time: "now" }, AbortSignal.abort()),
+  );
+  assert.deepEqual(calls, [], "nothing is sent once the write has expired");
 });
