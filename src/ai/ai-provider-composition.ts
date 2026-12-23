@@ -480,6 +480,10 @@ export function createFallbackAiProvider(
     const parentSignal = isAbortSignal(input.signal) ? input.signal : null;
     throwIfAborted(parentSignal);
     let attemptNumber = 0;
+    // The last failure announced as recoverable. A planned retry may never run
+    // because its delay uses up the deadline; the request has then failed
+    // without anyone being told.
+    let recoverable: { error: unknown; failure: Omit<AiProviderFailureAlert, "continuation"> } | null = null;
     for (let providerIndex = 0; providerIndex < available.length; providerIndex += 1) {
       const provider = available[providerIndex];
       if (!provider) continue;
@@ -538,14 +542,14 @@ export function createFallbackAiProvider(
             const hasNextProvider = !haltCascade && available
               .slice(providerIndex + 1)
               .some((candidate) => Boolean(candidate[operation]) && !isThrottleOpen(candidate.name));
-            await notifyFailure(
-              error,
-              canRetry
-                ? "retrying_same_provider"
-                : hasNextProvider
-                  ? "trying_next_provider"
-                  : "request_failed",
-            );
+            const continuation = canRetry
+              ? "retrying_same_provider"
+              : hasNextProvider
+                ? "trying_next_provider"
+                : "request_failed";
+            const failure = failureByError.get(error);
+            recoverable = failure && continuation !== "request_failed" ? { error, failure } : null;
+            await notifyFailure(error, continuation);
             if (haltCascade) throw error;
             if (!isTransientProviderError(error)) throw error;
             if (!canRetry) throw error;
@@ -562,6 +566,10 @@ export function createFallbackAiProvider(
           throw new AiProvidersExhaustedError(typeof input.usageOperation === "string" ? input.usageOperation : operation, errors, correlationId);
         }
       }
+    }
+    if (recoverable) {
+      rememberFailure(recoverable.error, recoverable.failure);
+      await notifyFailure(recoverable.error, "request_failed");
     }
     throw new AiProvidersExhaustedError(typeof input.usageOperation === "string" ? input.usageOperation : operation, errors, correlationId);
   };

@@ -48,12 +48,13 @@ The whole desk is operated from Telegram: `/news`, `/settings`, `/stats`,
   sent 1,005 requests in six minutes.
 - **Structured output, validated.** Model responses are parsed against schemas;
   an invalid one is a recorded failure with an error code, not a crash.
-- **Failure visibility.** The typed provider layer emits sanitized incident
-  records for failed requests, including whether it will retry, move to the
-  next provider, or leave the application to use its baseline. The NestJS
-  composition routes those records to the private operator chat.
+- **Failure visibility.** Every provider attempt is recorded. A request that no
+  provider could answer goes into the error journal: one private message and
+  one GitHub issue per operation and cause, however often it repeats. An
+  attempt that a retry or the next provider made good sends nothing.
 - **Bounded curation recovery.** Feed-candidate curation sends at most 40
-  candidates with 400-character summaries. OpenAI gets one shared 120-second
+  candidates with 400-character summaries, at low reasoning effort because it
+  only picks from a list. OpenAI gets one shared 120-second
   retry window for this operation while fallback providers retain 60 seconds;
   exhaustion emits a correlated outcome and applies a deterministic,
   publisher-diverse ranking before the normal story-deduplication gate.
