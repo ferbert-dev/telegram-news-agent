@@ -6,7 +6,8 @@ The audit log of engineering agents is the `## Agent Runs` section of the pull r
 ## Agent Runs
 
 - **builder-1** (Builder, <model>, <reasoning effort>) — Succeeded
-  - Started / finished (UTC):
+  - Started / finished (UTC), duration:
+  - Model choice: cost/quality rationale (delegated runs)
   - Objective:
   - Result:
   - Evidence:

@@ -170,6 +170,8 @@ The project is developed with AI coding agents under a strict, human-owned
 process: every change starts as a ticket, lands as a small pull request with its
 own tests, and merges only on a green CI gate. Anything that touches production
 — a release, a backup, a secret — needs an explicit decision from the owner.
+Tickets live on a private GitHub Project, and each pull request records the agent
+runs behind it; this is separate from the application's own run log above.
 The process is written down in [docs/engineering-workflow.md](docs/engineering-workflow.md).
 
 ## Run it locally
