@@ -63,6 +63,11 @@ case "$1" in
 esac
 FAKE
 chmod +x "$work/docker"
+# The script runs on the Linux host. macOS has no `timeout`, and without it the
+# database probe would look failed here for a reason that is not the script's.
+printf '#!/usr/bin/env bash\nshift\nexec "$@"\n' > "$work/timeout"
+chmod +x "$work/timeout"
+export PATH="$work:$PATH"
 
 # run <allow_restart> <id> <running> <health> <health after restart> <facts>
 run() {

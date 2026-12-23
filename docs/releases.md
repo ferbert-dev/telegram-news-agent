@@ -20,6 +20,8 @@ git switch -c release/v1.0.0 main
 
 # 2. Make the snapshot describe itself.
 npm version 1.0.0 --no-git-tag-version
+# Write release-notes/v1.0.0.txt: plain Russian, what changes for the owner.
+git add release-notes/v1.0.0.txt
 git commit -am "Release v1.0.0"
 git push -u origin release/v1.0.0        # runs the full gate, builds :<sha>
 
@@ -57,7 +59,7 @@ That is also why the tag does not re-run the test gate. The per-commit image
 exists *only* because the push that produced it passed; requiring the same proof
 twice adds six minutes between the tag and production and no certainty.
 
-## Four refusals
+## Five refusals
 
 A tag reaches production, so each is asserted rather than assumed.
 
@@ -66,6 +68,7 @@ A tag reaches production, so each is asserted rather than assumed.
 | the tag is not `vMAJOR.MINOR.PATCH` | two-part tags sort unpredictably and break "latest release" |
 | the commit is on no `release/*` branch | production would be running code no snapshot ever recorded |
 | no `:<sha>` image exists | that commit never finished CI, so it has never been tested |
+| `release-notes/<version>.txt` is missing or empty | the owner would receive a bare version number |
 | `package.json` disagrees with the tag | the tag, the image and `/status` must not disagree about what is running |
 
 ## `latest` changed meaning
@@ -84,8 +87,7 @@ gh workflow run deploy.yml -f operation=release --ref release/vX.Y.Z
 ```
 
 The run applies the same refusals, creates the tag, and deploys. It also refuses
-when the notes are missing or the version was already released from another
-commit. After the health gate the owner gets the version and the notes in the
+a version that was already released from another commit. After the health gate the owner gets the version and the notes in the
 bot's private chat.
 
 ## Rolling back
@@ -98,9 +100,12 @@ gh workflow run deploy.yml -f operation=rollback-production -f version=vX.Y.Z --
 ```
 
 It deploys the released image with that version's own compose file, scripts and
-encrypted environment, through the same gate. Two limits:
+encrypted environment, through the same gate, and then moves `latest` to it.
+Three limits:
 
 - The database is not rolled back. The old code runs on the newer schema, so a
   migration that removes or renames something needs a plan of its own.
 - A secret rotated since that version is old in it. The credential check then
   refuses the rollback and the current version stays.
+- A version from before the Russian notifier announces itself with its own
+  "Bot deployment complete" message, which does not say that it is a rollback.

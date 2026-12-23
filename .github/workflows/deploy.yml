@@ -1766,10 +1766,6 @@ jobs:
               echo "refusing: ${version} is already released from another commit." >&2
               exit 1
             fi
-            if [[ ! -s "release-notes/${version}.txt" ]]; then
-              echo "refusing: release-notes/${version}.txt is missing or empty." >&2
-              exit 1
-            fi
           fi
 
           # 1. Shape. The trigger already filters, but a tag is the thing that
@@ -1809,6 +1805,13 @@ jobs:
           if [[ "$declared" != "$version" ]]; then
             echo "refusing: package.json says ${declared}, the tag says ${version}." >&2
             echo "Bump it on the release branch, then move the tag." >&2
+            exit 1
+          fi
+
+          # 5. The owner is told what changed. Either way in, a release without
+          #    notes would arrive as a bare version number.
+          if [[ ! -s "release-notes/${version}.txt" ]]; then
+            echo "refusing: release-notes/${version}.txt is missing or empty." >&2
             exit 1
           fi
 
@@ -2041,3 +2044,25 @@ jobs:
             "$RUNNER_TEMP/sops" \
             deployment \
             deployment.tar.gz
+
+  # `latest` means what production is running, so a rollback moves it too --
+  # after the deploy, because a refused rollback leaves production where it was.
+  latest-after-rollback:
+    if: ${{ !cancelled() && needs.rollback.result == 'success' && needs.deploy.result == 'success' }}
+    needs: [rollback, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    steps:
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Point latest at the version now running
+        env:
+          IMAGE: ${{ needs.rollback.outputs.image }}
+        run: docker buildx imagetools create --tag "${IMAGE_NAME}:latest" "$IMAGE"
