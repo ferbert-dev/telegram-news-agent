@@ -125,6 +125,7 @@ Role contracts and escalation boundaries are in `agents/roles.md` and the Notion
 - Baseline commands include `npm run typecheck`, `npm test`, `npm run test:drizzle`, `npm run test:drizzle:sources`, and clean-database integration checks when persistence changes.
 - User-visible Telegram, scheduler, deployment, or database behavior requires QA evidence.
 - Do not merge, deploy, cut over, rotate secrets, change network exposure, delete data, or retire rollback infrastructure without explicit authority for that action.
+- Standing authority to squash-merge a PR into `main` exists only under the conditions in `CLAUDE.md`, "Codex review loop". It covers no release or deploy.
 - A PR description must link its Notion ticket and include scope, why, tests, risks, rollback, and follow-ups.
 
 ## Graphify

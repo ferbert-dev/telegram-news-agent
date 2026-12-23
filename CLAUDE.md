@@ -13,7 +13,7 @@ Sources of truth, in order: checked-in code + ordered SQL migrations + tests + g
 The owner has small usage limits.
 
 - Answer briefly: lead with the result, no restating the question, no recap of steps.
-- The main session (Opus) decides; hand routine work to cheap subagents: `repo-scanner` (scans), `git-runner` (commit and push), `server-inspector` (read-only server checks), `review-responder` (answers Codex review comments).
+- The main session (Opus) decides; hand routine work to cheap subagents: `repo-scanner` (scans), `git-runner` (commit and push), `server-inspector` (read-only server checks), `review-responder` (answers Codex review comments), `release-manager` (prepares releases).
 - Delegate only multi-step or noisy work. A one-file lookup or a single command is cheaper done directly.
 - Keep one model for the whole session: switching models drops the prompt cache.
 - Read narrow ranges, not whole files. Details: `docs/claude-code-token-economy.md`.
@@ -27,7 +27,12 @@ After opening a pull request:
 3. At most 3 rounds. Stop earlier when no open finding is left.
 4. Still disputed after round 3: stop and send the owner, in Russian, each point with Codex's view, Claude's view and a recommendation. The owner decides.
 
-Codex findings are advice, not permission: merging still needs the owner's yes.
+**Merging (owner's standing permission, 2026-12-23).** Squash-merge into `main` without asking when all of these hold:
+
+- Codex reviewed the current head commit and no finding is open or disputed. A review that hit a limit or was cut off does not count.
+- CI is green on that commit and there is no conflict.
+
+Otherwise do not merge. A release is separate: `release-manager` prepares it, and the `v*` tag needs the owner's yes for that version.
 
 ## Commands
 
