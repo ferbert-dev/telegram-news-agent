@@ -38,6 +38,7 @@ import type {
   ErrorJournalRecorderPort,
   PipelineLeaseApplicationPort,
 } from "../operations/operations-application.contracts.js";
+import { AiProviderFailureJournalAdapter } from "../operations/ai-provider-failure-journal.adapter.js";
 import { ErrorJournalRecorder } from "../operations/error-journal.js";
 import { OperationsPersistenceModule } from "../operations/operations-persistence.module.js";
 import type {
@@ -78,7 +79,6 @@ import type { TelegramCall } from "../telegram/transport/telegram-call.adapter.j
 import { TelegramNewsJobWorker } from "../telegram/telegram-news-job-worker.js";
 import { TypedNewsJobWorkflowAdapter } from "../telegram/typed-news-job-workflow.adapter.js";
 import { TypedNewsJobDeliveryAdapter } from "../telegram/typed-news-job-delivery.adapter.js";
-import { TelegramAiProviderFailureNotificationAdapter } from "../telegram/telegram-ai-provider-failure-notification.adapter.js";
 import { TelegramErrorJournalNotificationAdapter } from "../telegram/telegram-error-journal-notification.adapter.js";
 import {
   TELEGRAM_CONTROL_POLLER_LEASE_NAME,
@@ -312,12 +312,7 @@ export class NewsAgentModule {
       token,
       callTelegram as unknown as TelegramBotApiCall,
     );
-    const aiFailureNotifier = new TelegramAiProviderFailureNotificationAdapter({
-      token,
-      channelId: identity.channelId,
-      settings: legacyPersistence.port,
-      callTelegram: callTelegram as unknown as TelegramCall,
-    });
+    const aiFailureNotifier = new AiProviderFailureJournalAdapter(errorJournal.port);
     const legacyFeatureArgs = [
       token,
       identity.channelId,
