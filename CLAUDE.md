@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Governance
 
-`AGENTS.md` holds the authoritative engineering process (Notion ticket lifecycle, Agent Runs, delegation contract, closure review, release authority). Read it before any state-changing work, plus `docs/current-status.md` for the verified production snapshot. This file covers only the build/test/architecture facts needed to work in the code.
+`AGENTS.md` holds the authoritative engineering process (ticket lifecycle on the GitHub Project, Agent Runs, delegation contract, closure review, release authority). Read it before any state-changing work, plus `docs/current-status.md` for the verified production snapshot. This file covers only the build/test/architecture facts needed to work in the code.
 
-Sources of truth, in order: checked-in code + ordered SQL migrations + tests + git history → Notion (intent/status) → GitHub (review/CI/deploy evidence) → Graphify (derived navigation aid, must be verified against source).
+Sources of truth, in order: checked-in code + ordered SQL migrations + tests + git history → the private [GitHub Project](https://github.com/users/ferbert-dev/projects/1) (intent/status) → GitHub pull requests (review/CI/deploy evidence, Agent Runs) → Graphify (derived navigation aid, must be verified against source). Notion is only a copy of the documentation: no tickets, status or Agent Runs go there.
 
 ## Token economy (Claude Code)
 
@@ -24,7 +24,7 @@ Codex has its own limit and should take implementation work, not only reviews. I
 
 On the Mac, before an implementation task that takes several steps, run `node .claude/scripts/delegate.mjs "<task>"`. It answers `codex` only when plan usage is at 50% or more (`CLAUDE_CODEX_THRESHOLD`) and Jev agrees; the task text then goes to OpenRouter, so never put secrets or personal data in it.
 
-On `codex`: first create or reuse the delegated Agent Run (`AGENTS.md`, "Automatic audit handoff"), then pipe a self-contained brief (ticket ID, Agent Run ID, goal, files, tests to run) to `codex exec -s workspace-write -o /tmp/codex-last.md -`, read only that file and the diff, run the tests, then commit and open the PR yourself. Planning and orchestration stay with Claude. A PR that Codex wrote still goes through the review loop below.
+On `codex`: first create or reuse the delegated Agent Run (`AGENTS.md`, "Automatic audit handoff"), then pipe a self-contained brief (ticket title, Agent Run ID, goal, files, tests to run) to `codex exec -s workspace-write -o /tmp/codex-last.md -`, read only that file and the diff, run the tests, then commit and open the PR yourself. Planning and orchestration stay with Claude. A PR that Codex wrote still goes through the review loop below.
 
 ## Codex review loop
 

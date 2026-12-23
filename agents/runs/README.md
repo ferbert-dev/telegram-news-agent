@@ -1,26 +1,26 @@
-# Agent Run fallback outbox
+# Agent Run records
 
-Notion `Agent Runs` is the canonical audit log. Use this folder only when Notion is temporarily unavailable.
-
-Create `agents/runs/pending/<UTC timestamp>-<role>-<slug>.md` with:
+The audit log of engineering agents is the `## Agent Runs` section of the pull request description. Add an entry when a run starts and complete it when the run ends:
 
 ```markdown
-# Run name
+## Agent Runs
 
-- Ticket URL:
-- Agent Registry URL:
-- Role:
-- Started At:
-- Finished At:
-- Status: Running | Succeeded | Failed | Blocked | Cancelled
-- Objective:
-- Result:
-- Evidence:
-- Error or blocker:
+- **builder-1** (Builder, <model>, <reasoning effort>) — Succeeded
+  - Started / finished (UTC), duration:
+  - Model choice: cost/quality rationale (delegated runs)
+  - Objective:
+  - Result:
+  - Evidence:
+  - Error or blocker:
 ```
+
+Status is one of Running, Succeeded, Failed, Blocked or Cancelled.
 
 Rules:
 
-- Never include secrets, credentials, private keys, database URLs, or raw provider payloads.
-- Backfill the entry into Notion and remove the pending file before the ticket becomes `Done`.
-- This is recovery state, not a second permanent activity log.
+- Before the pull request exists, keep the entries in the working notes and put them into the description when it is opened.
+- Work without a pull request is recorded in the body of its ticket on the task board. A session that cannot reach the board reports the entries to the Orchestrator, which adds them.
+- Pull requests here are public. Never include secrets, credentials, private keys, database URLs, raw provider payloads, or details of an unfixed vulnerability.
+- Do not write these records to Notion and do not commit them to this folder.
+
+The bot's own scheduled runs are a different thing: the application records them, and `docs/operations.md` describes where.
