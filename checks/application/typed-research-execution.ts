@@ -975,13 +975,17 @@ test("a link that redirects to arXiv is skipped, and its summary is not used eit
   const unused = async () => { throw new Error("unused"); };
   const acquisition = {
     fetchFeed: unused, fetchSourceFeed: unused, fetchReddit: unused, fetchGdelt: unused,
-    searchNews: unused, discoverFeeds: unused,
-    async fetchSource() { return entries; },
+    async searchNews() { return { items: [], usageEvents: [] }; },
+    async discoverFeeds() { return { status: "unsupported", sources: [], usageEvents: [] }; },
+    async fetchSource(input: { sourceType: string }) {
+      return input.sourceType === "reddit" ? entries.map((entry) => ({ ...entry, discoveryKind: "reddit" })) : entries;
+    },
   } as unknown as SourceAcquisition;
   const redirected = { ...FEED_ENTRY, title: "AI agent paper", canonicalUrl: "https://short.example/paper" };
   const other = { ...FEED_ENTRY, title: "Rare owl returns", canonicalUrl: "https://example.com/owl", publishedAt: "2026-06-25T18:00:00Z" };
   let entries = [redirected, other];
   let arxivAnswer = "page";
+  let source: SourceWithTopics = PRIMARY_SOURCE;
   const reasons: unknown[] = [];
   const research = {
     async startSearchRun() { return { id: "run-redirect" }; },
@@ -993,7 +997,7 @@ test("a link that redirects to arXiv is skipped, and its summary is not used eit
   } as unknown as ResearchIngestionPersistence;
   const gateway = buildGateway({
     acquisition,
-    catalog: { async listEnabledSources() { return [PRIMARY_SOURCE]; } } as unknown as CatalogPersistence,
+    catalog: { async listEnabledSources() { return [source]; } } as unknown as CatalogPersistence,
     research,
     storyDedup: {
       async listRecentPublishedStories() { return []; },
@@ -1024,4 +1028,15 @@ test("a link that redirects to arXiv is skipped, and its summary is not used eit
     await assert.rejects(gateway.execute({ input: { query: "news" } }), NoResearchCandidatesError);
     assert.equal(reasons.at(-1), "excluded_story_host");
   }
+
+  source = { ...PRIMARY_SOURCE, is_primary: false, source_type: "api", feed_url: "https://www.reddit.com/r/science/top.json" };
+  const community = await (entries = [redirected, other], gateway.execute({ input: { query: "news" } }));
+  assert.equal(community.selected.article.id, other.canonicalUrl);
+  assert.equal(community.selected.evidenceText, other.summary);
+
+  source = PRIMARY_SOURCE;
+  reasons.length = 0;
+  entries = [{ ...FEED_ENTRY, canonicalUrl: "https://arxiv.org/abs/2612.36156" }];
+  await assert.rejects(gateway.execute({ input: { query: "news" } }), NoResearchCandidatesError);
+  assert.deepEqual(reasons, ["excluded_story_host"]);
 });

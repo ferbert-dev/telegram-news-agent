@@ -677,6 +677,9 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
           && policySummary.blocked_count === policySummary.input_count;
         if (allAcquiredCandidatesBlocked) {
           await finishPolicyFilteredSearchRun("acquisition");
+        } else if (candidates.some((candidate) => isExcludedStoryHost(candidate.canonicalUrl))) {
+          await finishPolicyFilteredSearchRun("acquisition", "excluded_story_host");
+          throw new NoResearchCandidatesError("Only excluded hosts were found among the recent news");
         }
         throw new NoResearchCandidatesError(
           policySummary.blocked_count > 0
@@ -876,6 +879,24 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
           // than against a snippet it cannot form a question from.
           const isCommunityPost = candidate.discoveryKind === "reddit";
           let evidenceText = candidate.summary || candidate.title;
+          if (isCommunityPost) {
+            // Only to learn where the outbound link leads. The page itself is
+            // not read: the post stays an unverified community summary.
+            const requested: string[] = [];
+            try {
+              const { response } = await this.curation.fetchPublicHttp(candidate.canonicalUrl, {
+                timeoutMs: 5_000,
+                headers: { "user-agent": "telegram-news-agent/0.1" },
+                onRequestUrl: (url) => requested.push(url),
+              });
+              await response.body?.cancel();
+            } catch {
+              // An unreachable link leaves the post as it would have been.
+            }
+            if (requested.some(isExcludedStoryHost)) {
+              excludedHostArticleIds.add(candidate.article.id);
+            }
+          }
           if (!isCommunityPost && this.articleContent) {
             try {
               const content = await this.articleContent.fetch(
