@@ -1,6 +1,6 @@
 # Production watchdog
 
-`.github/workflows/watchdog.yml` checks the production bot every 15 minutes,
+`.github/workflows/watchdog.yml` is scheduled to check the production bot every 15 minutes,
 restarts it once when a restart can help, and keeps one GitHub issue labelled
 `incident` per outage. It uses no AI and no paid service.
 
@@ -38,8 +38,15 @@ again: a restart that did not cure it once would only hide the cause.
 
 - The repository is public, so issues and logs carry states and codes only.
 - Only issues opened by `github-actions[bot]` count as incidents.
-- GitHub can delay scheduled runs, and turns schedules off in a public
-  repository after 60 days without activity.
+- The schedule is best effort. GitHub can delay or drop scheduled runs, and
+  turns schedules off in a public repository after 60 days without activity.
+  On 2026-12-23 it had started none in the first hours after the workflow
+  reached `main`.
+- The backup is the [ticket worker](ticket-autostart.md): each of its runs,
+  every 3 hours from 07:17 to 22:17 Madrid time, starts a check if the last
+  completed one is older than 45 minutes. So without the schedule an outage can
+  go unnoticed for about 3 hours by day and 9 at night. To check at once, run
+  the workflow by hand: `gh workflow run watchdog.yml --ref main`.
 - Before stopping production on purpose, set the repository variable
   `WATCHDOG_DISABLED=true`, or the watchdog will start it again.
 
