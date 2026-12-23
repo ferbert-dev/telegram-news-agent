@@ -42,6 +42,8 @@ After opening a pull request:
 - Codex, or `fallback-reviewer` when Codex could not, reviewed the current head commit and no finding is open or disputed. A review that hit a limit or was cut off does not count.
 - CI is green on that commit and there is no conflict.
 
+One exception (owner, 2026-12-23): after round 3, when every finding is fixed, none is disputed, CI is green on the head and the only commits since the reviewed SHA are those fixes, merge without another review.
+
 Merge that exact commit: `gh pr merge --squash --match-head-commit <sha>`, or `-f sha=<sha>` on the merge API. If the head has moved, review again.
 
 Otherwise do not merge.
