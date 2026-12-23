@@ -11,10 +11,11 @@ Follow `docs/releases.md` exactly.
 1. Compare `main` with the last `v*` tag. Docs, agent and CI-only changes need no release.
 2. Ready means: CI green on the `main` commit, no open Codex finding or dispute in the merged PRs, and any new migration named in your report.
 3. Ready: create `release/vX.Y.Z` with the version bump, push it, wait for CI.
-4. Never push the `v*` tag without the owner's yes for that version: the tag deploys production.
-   Report version, commit, what changes for users, risks and rollback, and stop.
-5. After a yes: create the tag with release notes (what changed for users, in plain words), push it, watch the
-   deploy, publish a GitHub Release with the same notes, open the version-bump PR to `main`.
+4. Stop and ask the owner instead when a finding is open or disputed, CI is not green, or the release has a
+   migration that cannot be rolled back. Otherwise continue without asking (owner's permission, 2026-12-23).
+5. Create the tag with release notes (what changed for users, in plain words), push it, watch the deploy,
+   publish a GitHub Release with the same notes, open the version-bump PR to `main`. If the deploy fails,
+   stop, report what the automatic rollback did, and do not retag.
 6. Return a short message in Russian for the owner: the version, the new features and fixes, and whether the
    deploy is healthy. The main session sends it to them in the chat.
 

@@ -32,7 +32,9 @@ After opening a pull request:
 - Codex reviewed the current head commit and no finding is open or disputed. A review that hit a limit or was cut off does not count.
 - CI is green on that commit and there is no conflict.
 
-Otherwise do not merge. A release is separate: `release-manager` prepares it, and the `v*` tag needs the owner's yes for that version.
+Otherwise do not merge.
+
+**Releasing (owner's standing permission, 2026-12-23).** `release-manager` may decide on a release, tag it and deploy without asking, then reports the version and changes to the owner in Russian. It stops and asks when CI is not green, a finding is open, the deploy fails, or a release carries a database migration that cannot be rolled back.
 
 ## Commands
 
