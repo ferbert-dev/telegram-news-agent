@@ -74,13 +74,33 @@ It used to be moved by every merge to `main` — so it pointed at code that had
 never been in production, and nothing consumed it. It is now moved only by a
 release, and means *what production is running*.
 
+## Releasing without a local machine
+
+Cloud sessions cannot push tags. Add `release-notes/vX.Y.Z.txt` (plain Russian,
+what changes for the owner) to the release branch, wait for its CI, then:
+
+```bash
+gh workflow run deploy.yml -f operation=release --ref release/vX.Y.Z
+```
+
+The run applies the same refusals, creates the tag, and deploys. It also refuses
+when the notes are missing or the version was already released from another
+commit. After the health gate the owner gets the version and the notes in the
+bot's private chat.
+
 ## Rolling back
 
-Not built yet, and deliberately not half-built. Every released image is still in
-the registry — `ghcr.io/ferbert-dev/telegram-news-agent:v0.9.0` does not go
-away — so the artifact side of rollback is already solved. What is missing is a
-one-button path to deploy a named version, and adding it properly means
-factoring the deploy job's SSH sequence into something reusable rather than
-copying a hundred lines into a second job. Until then, the automatic rollback
-inside `ops/deploy.sh` still covers the case that matters most: a deploy that
-fails while it is happening.
+A deploy that fails its health gate is rolled back by `ops/deploy.sh` itself. To
+leave a version that deployed cleanly but works badly, name an earlier one:
+
+```bash
+gh workflow run deploy.yml -f operation=rollback-production -f version=vX.Y.Z --ref main
+```
+
+It deploys the released image with that version's own compose file, scripts and
+encrypted environment, through the same gate. Two limits:
+
+- The database is not rolled back. The old code runs on the newer schema, so a
+  migration that removes or renames something needs a plan of its own.
+- A secret rotated since that version is old in it. The credential check then
+  refuses the rollback and the current version stays.

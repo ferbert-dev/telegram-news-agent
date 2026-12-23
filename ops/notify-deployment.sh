@@ -10,7 +10,19 @@ if [[ -f "$state_file" ]] && [[ "$(cat "$state_file")" == "$image" ]]; then
   exit 0
 fi
 
-if ! output="$(docker exec "$container_id" node src/deployment-notification.js)"; then
+notify() {
+  local notes=release-notes.txt
+  # Images from before the typed notifier, which a rollback can bring back,
+  # still have their own.
+  if docker exec "$container_id" test -f dist/composition/release-notification-cli.js; then
+    [[ -f "$notes" ]] || notes=/dev/null
+    docker exec -i "$container_id" node dist/composition/release-notification-cli.js < "$notes"
+  else
+    docker exec "$container_id" node src/deployment-notification.js
+  fi
+}
+
+if ! output="$(notify)"; then
   printf '%s\n' "$output"
   echo "Deployment notification failed; healthy production remains active." >&2
   exit 1
