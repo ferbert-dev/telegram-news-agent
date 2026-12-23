@@ -32,7 +32,8 @@ After opening a pull request:
 
 1. Comment `@codex review` on it (or, if GitHub review is not connected, run `codex review --base origin/main -c model="gpt-6.3-astra" -c model_reasoning_effort="medium"` on the owner's Mac).
    If Codex cannot review because its limit is used up or it is unavailable, do not wait: run `fallback-reviewer` (Opus 5.6) on the head SHA. It counts as that round's review, within the same limit of three.
-2. Give the PR number and round to `review-responder`; fix what it accepts, push, and request review again. A local review posts nothing on the PR, so pass it the full review output and the reviewed SHA too; those findings are open until each is fixed or answered.
+   A review that was not posted by Codex on the PR is recorded there by the main session: reviewer, round, SHA, findings or "no findings", and later how each finding was closed.
+2. Give the PR number and round to `review-responder`; fix what it accepts, push, and request review again. A local or `fallback-reviewer` review posts nothing on the PR, so pass it the full review output and the reviewed SHA too; those findings are open until each is fixed or answered.
 3. Never more than 3 rounds (owner, 2026-12-23), fixes included: fewer is better, and a clean first round ends it. Never start a fourth.
 4. Still disputed after round 3: stop and send the owner, in Russian, each point with Codex's view, Claude's view and a recommendation. The owner decides.
 
