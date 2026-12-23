@@ -8,6 +8,46 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Sources of truth, in order: checked-in code + ordered SQL migrations + tests + git history → the private [GitHub Project](https://github.com/users/ferbert-dev/projects/1) (intent/status) → GitHub pull requests (review/CI/deploy evidence, Agent Runs) → Graphify (derived navigation aid, must be verified against source). Notion is only a copy of the documentation: no tickets, status or Agent Runs go there.
 
+## Token economy (Claude Code)
+
+The owner has small usage limits.
+
+- Answer briefly: lead with the result, no restating the question, no recap of steps.
+- The main session (Opus) decides; hand routine work to cheap subagents: `repo-scanner` (scans), `git-runner` (commit and push), `server-inspector` (read-only server checks), `review-responder` (answers Codex review comments), `release-manager` (prepares releases).
+- Delegate only multi-step or noisy work. A one-file lookup or a single command is cheaper done directly.
+- Keep one model for the whole session: switching models drops the prompt cache.
+- Read narrow ranges, not whole files. Details: `docs/claude-code-token-economy.md`.
+
+## Delegating to Codex when the limit runs low
+
+Codex has its own limit and should take implementation work, not only reviews. It runs on the owner's Mac: a cloud session reaches it through a Remote Control session there, or does the work itself if the Mac is not available.
+
+On the Mac, before an implementation task that takes several steps, run `node .claude/scripts/delegate.mjs "<task>"`. It answers `codex` only when plan usage is at 50% or more (`CLAUDE_CODEX_THRESHOLD`) and Jev agrees; the task text then goes to OpenRouter, so never put secrets or personal data in it.
+
+On `codex`: first create or reuse the delegated Agent Run (`AGENTS.md`, "Automatic audit handoff"), then pipe a self-contained brief (ticket title, Agent Run ID, goal, files, tests to run) to `codex exec -s workspace-write -o /tmp/codex-last.md -`, read only that file and the diff, run the tests, then commit and open the PR yourself. Planning and orchestration stay with Claude. A PR that Codex wrote still goes through the review loop below.
+
+## Codex review loop
+
+After opening a pull request:
+
+1. Comment `@codex review` on it (or, if GitHub review is not connected, run `codex review --base origin/main -c model="gpt-6.3-astra" -c model_reasoning_effort="medium"` on the owner's Mac).
+2. Give the PR number and round to `review-responder`; fix what it accepts, push, and request review again. A local review posts nothing on the PR, so pass it the full review output and the reviewed SHA too; those findings are open until each is fixed or answered.
+3. Never more than 3 rounds (owner, 2026-12-23), fixes included: fewer is better, and a clean first round ends it. Never start a fourth.
+4. Still disputed after round 3: stop and send the owner, in Russian, each point with Codex's view, Claude's view and a recommendation. The owner decides.
+
+**Merging (owner's standing permission, 2026-12-23).** Squash-merge into `main` without asking when all of these hold:
+
+- Codex reviewed the current head commit and no finding is open or disputed. A review that hit a limit or was cut off does not count.
+- CI is green on that commit and there is no conflict.
+
+Merge that exact commit: `gh pr merge --squash --match-head-commit <sha>`, or `-f sha=<sha>` on the merge API. If the head has moved, review again.
+
+Otherwise do not merge.
+
+**Releasing (owner's standing permission, 2026-12-23).** `release-manager` may decide on a release, tag it and deploy without asking, then reports the version and changes to the owner in Russian. It stops and asks when CI is not green, a finding is open, the deploy fails, or a release carries a database migration that cannot be rolled back.
+
+**Calling the owner.** Work without them. Call them only when: Codex and Claude still disagree after round 3; a deploy fails or production stops publishing and the automatic rollback did not restore it; a step would lose data or cannot be rolled back; or access, a secret or payment is needed. Otherwise report the result and go on.
+
 ## Commands
 
 Node >= 22 (`type: module` throughout; no bundler).

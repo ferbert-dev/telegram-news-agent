@@ -27,3 +27,6 @@ graphify-out/manifest.json
 
 # Claude Code local permission grants — never share these
 .claude/settings.local.json
+
+# Local Jev model router mod (third-party, opt-in per machine)
+.claude/skills/jev-model-router/
