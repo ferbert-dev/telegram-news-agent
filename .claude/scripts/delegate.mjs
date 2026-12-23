@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 export function usedPercent(limits, now = Date.now() / 1000) {
   const values = [limits?.five_hour, limits?.seven_day]
-    .filter((w) => typeof w?.used_percentage === 'number' && !(w.resets_at <= now))
+    .filter((w) => typeof w?.used_percentage === 'number' && Number.isFinite(w.resets_at) && w.resets_at > now)
     .map((w) => w.used_percentage);
   return values.length ? Math.max(...values) : null;
 }

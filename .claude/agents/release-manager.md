@@ -8,7 +8,8 @@ effort: medium
 
 Follow `docs/releases.md` exactly.
 
-1. Compare `main` with the last `v*` tag. Docs, agent and CI-only changes need no release.
+1. Compare `main` with the last release that deployed successfully (its tag's `release` job is green), not
+   simply the last `v*` tag: a failed deploy leaves its tag behind. Docs, agent and CI-only changes need no release.
 2. Ready means: CI green on the `main` commit, no open Codex finding or dispute in the merged PRs, and any new migration named in your report.
 3. Ready: create `release/vX.Y.Z` with the version bump, push it, wait for CI.
 4. Stop and ask the owner instead when a finding is open or disputed, CI is not green, or the release has a

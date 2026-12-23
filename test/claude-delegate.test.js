@@ -2,15 +2,21 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decide, usedPercent } from '../.claude/scripts/delegate.mjs';
 
-const limits = { five_hour: { used_percentage: 20 }, seven_day: { used_percentage: 58 } };
+const later = Date.now() / 1000 + 3600;
+const limits = {
+  five_hour: { used_percentage: 20, resets_at: later },
+  seven_day: { used_percentage: 58, resets_at: later },
+};
 const answer = (choice) => async () => ({
   ok: true,
   json: async () => ({ answers: { executor: { choice, confidence: 0.9 } } }),
 });
 
-test('takes the fuller window and ignores one that has reset', () => {
+test('takes the fuller window and ignores one without a future reset time', () => {
   assert.equal(usedPercent(limits), 58);
-  assert.equal(usedPercent({ five_hour: { used_percentage: 90, resets_at: 1 } }), null);
+  for (const resets_at of [1, undefined, 'soon']) {
+    assert.equal(usedPercent({ five_hour: { used_percentage: 90, resets_at } }), null);
+  }
 });
 
 test('asks Jev only above the threshold', async () => {
