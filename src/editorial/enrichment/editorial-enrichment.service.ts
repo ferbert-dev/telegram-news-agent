@@ -408,9 +408,10 @@ function proseSentenceCount(telegramText: string): number {
   return prose ? (prose.match(/[.!?]+(?=\s|$)/gu) ?? []).length : 0;
 }
 
+/** The text without the one source block this service appends at the end. */
 function proseOf(telegramText: string): string {
   return telegramText
-    .split(/\n\s*(?:Sources?|Quellen?|Джерела):?\s*\n/iu, 1)[0]
+    .replace(/\n\s*(?:Sources?|Quellen?|Джерела):\n\S+\s*$/iu, "")
     .trim();
 }
 
