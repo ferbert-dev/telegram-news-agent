@@ -37,6 +37,13 @@ export type StoryDecision = { fingerprint: string; relation: StoryRelation; dupl
 export type StoryCandidate = Pick<CurationCandidate, "title" | "summary" | "publisher" | "publishedAt">;
 export type NewsSettings = { languageCode?: string; topicCodes?: string[]; customTopics?: string[] };
 export type RetryOptions = { attempts?: number; baseDelayMs?: number; jitterRatio?: number; shouldRetry?: (error: unknown) => boolean };
-export type FetchOptions = { timeoutMs?: number; maxRedirects?: number; headers?: HeadersInit; maxBytes?: number };
+export type FetchOptions = {
+  timeoutMs?: number;
+  maxRedirects?: number;
+  headers?: HeadersInit;
+  maxBytes?: number;
+  /** Called with every address about to be requested, so the caller learns where a link led even when reading it fails. */
+  onRequestUrl?: (url: string) => void;
+};
 export type CurationResult = { candidates: CurationCandidate[]; consideredCount: number; rankedCount?: number; provider: string | null; model: string | null; usageEvents: RecordAiUsageInput[] };
 export type { RecentPublishedStoryRow };

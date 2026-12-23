@@ -40,6 +40,14 @@ sourcing rather than the news. It reads as a warning that the article might not
 be true. Where something genuinely is not settled, say it as a fact of the
 story — "the final tally is due on Tuesday" — not as a disclaimer.
 
+**Plain language, about B1 level.** Written for a reader who knows nothing about
+the subject: short sentences with one idea each, common words, and no technical
+term left unexplained, the headline included. An unfamiliar person or
+organisation gets a few words saying who they are, when the evidence says so.
+Paragraphs do not open with a formula such as "For readers…" or "The next test
+is…"; twenty posts in a row did. Simpler wording never changes a fact, a number
+or how certain a claim is.
+
 **185 to 220 words**, aiming for about 200. Never fewer than 185.
 
 Both bounds are corrective, not fatal. A draft outside the range is **handed

@@ -206,6 +206,25 @@ type ScorableCandidate = ResearchExecutionCandidate & {
   score?: number;
 };
 
+/**
+ * Hosts that never supply a story, however they were found.
+ *
+ * Disabling the arXiv feeds in the database is not enough: feed discovery can
+ * add a new one and web search can return a paper directly. This only decides
+ * what the channel writes about; a paper may still back up a fact.
+ */
+const EXCLUDED_STORY_HOSTS = ["arxiv.org"];
+
+function isExcludedStoryHost(canonicalUrl: string): boolean {
+  try {
+    // A fully qualified name may end in a dot and still reach the same host.
+    const host = new URL(canonicalUrl).hostname.toLowerCase().replace(/\.+$/, "");
+    return EXCLUDED_STORY_HOSTS.some((excluded) => host === excluded || host.endsWith(`.${excluded}`));
+  } catch {
+    return false;
+  }
+}
+
 export function rankCandidates(
   candidates: ScorableCandidate[],
   { now = new Date(), keywords = [] as string[], windowHours = 48 } = {},
@@ -213,6 +232,7 @@ export function rankCandidates(
   const cutoff = now.valueOf() - windowHours * HOUR_MS;
   const unique = new Map<string, ScorableCandidate>();
   for (const candidate of candidates) {
+    if (isExcludedStoryHost(candidate.canonicalUrl)) continue;
     const publishedAt = candidate.publishedAt ? new Date(candidate.publishedAt).valueOf() : Number.NaN;
     if (!Number.isNaN(publishedAt) && publishedAt < cutoff) continue;
     const existing = unique.get(candidate.canonicalUrl);
@@ -369,13 +389,16 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
         };
       };
 
-      const finishPolicyFilteredSearchRun = async (terminalStage: string) => {
+      const finishPolicyFilteredSearchRun = async (
+        terminalStage: string,
+        reason: "excluded_topic_policy" | "excluded_story_host" = "excluded_topic_policy",
+      ) => {
         throwIfAborted(signal);
         await this.research.finishSearchRun(run.id, {
           resultCount: 0,
           metadata: {
             status: "no_candidates",
-            reason: "excluded_topic_policy",
+            reason,
             terminal_stage: terminalStage,
             excluded_topic_policy: excludedTopicPolicySummary(),
             news_settings: settingsSnapshot,
@@ -654,6 +677,9 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
           && policySummary.blocked_count === policySummary.input_count;
         if (allAcquiredCandidatesBlocked) {
           await finishPolicyFilteredSearchRun("acquisition");
+        } else if (candidates.some((candidate) => isExcludedStoryHost(candidate.canonicalUrl))) {
+          await finishPolicyFilteredSearchRun("acquisition", "excluded_story_host");
+          throw new NoResearchCandidatesError("Only excluded hosts were found among the recent news");
         }
         throw new NoResearchCandidatesError(
           policySummary.blocked_count > 0
@@ -711,6 +737,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
       }
 
       const extractionErrors: Array<{ article_id: string; source_url: string; error: string }> = [];
+      const excludedHostArticleIds = new Set<string>();
       const storyDeduplication = { enabled: true, compared: 0, duplicates: 0, followUps: 0, uncertain: 0, aiCalls: 0 };
       const deduplicationRejectedArticleIds = new Set<string>();
       const exclusionRejectedArticleIds = new Set<string>();
@@ -852,18 +879,40 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
           // than against a snippet it cannot form a question from.
           const isCommunityPost = candidate.discoveryKind === "reddit";
           let evidenceText = candidate.summary || candidate.title;
+          if (isCommunityPost) {
+            // Only to learn where the outbound link leads. The page itself is
+            // not read: the post stays an unverified community summary.
+            const requested: string[] = [];
+            try {
+              const { response } = await this.curation.fetchPublicHttp(candidate.canonicalUrl, {
+                timeoutMs: 5_000,
+                headers: { "user-agent": "telegram-news-agent/0.1" },
+                onRequestUrl: (url) => requested.push(url),
+              });
+              await response.body?.cancel();
+            } catch {
+              // An unreachable link leaves the post as it would have been.
+            }
+            if (requested.some(isExcludedStoryHost)) {
+              excludedHostArticleIds.add(candidate.article.id);
+            }
+          }
           if (!isCommunityPost && this.articleContent) {
             try {
               const content = await this.articleContent.fetch(
                 candidate.canonicalUrl,
               );
               if (content?.text) evidenceText = content.text;
+              if (content?.url && isExcludedStoryHost(content.url)) {
+                excludedHostArticleIds.add(candidate.article.id);
+              }
             } catch {
               // Retrieval is an improvement, never a gate. A page that cannot
               // be read leaves the candidate exactly as it would have been --
               // thin, but present.
             }
           }
+          if (excludedHostArticleIds.has(candidate.article.id)) continue;
           if (!(await evidenceAllowed(candidate, evidenceText))) continue;
           selected = { ...candidate, evidenceText };
           break;
@@ -898,12 +947,14 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
             }
           | null = null;
         let extractionFailure = "article content unavailable";
+        const resolvedUrls: string[] = [];
 
         if (this.articleContent) {
           try {
             const content = await this.articleContent.fetch(
               candidate.canonicalUrl,
             );
+            if (content?.url) resolvedUrls.push(content.url);
             if (content?.text) {
               extracted = {
                 text: content.text,
@@ -941,8 +992,14 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
         if (!extracted || extracted.text.length < THIN_ARTICLE_CHARACTERS) {
           try {
             const fetched = await this.curation.withRetry(
-              () => this.curation.fetchArticle(candidate.canonicalUrl),
-              { attempts: 3, baseDelayMs: 300 },
+              () => this.curation.fetchArticle(candidate.canonicalUrl, {
+                onRequestUrl: (url) => resolvedUrls.push(url),
+              }),
+              {
+                attempts: 3,
+                baseDelayMs: 300,
+                shouldRetry: () => !resolvedUrls.some(isExcludedStoryHost),
+              },
             );
             if (!extracted || fetched.text.length > extracted.text.length) {
               extracted = { ...fetched, retrievedBy: "html-extractor" };
@@ -970,6 +1027,17 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
             ...(extracted ? {} : { error: extractionFailure }),
           }),
         );
+
+        // A harmless-looking link can redirect to an excluded host.
+        if (resolvedUrls.some(isExcludedStoryHost)) {
+          excludedHostArticleIds.add(candidate.article.id);
+          extractionErrors.push({
+            article_id: candidate.article.id,
+            source_url: candidate.canonicalUrl,
+            error: "excluded story host",
+          });
+          continue;
+        }
 
         if (!extracted) {
           extractionErrors.push({
@@ -1014,6 +1082,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
           if (
             deduplicationRejectedArticleIds.has(webSearchFallback.article.id)
             || exclusionRejectedArticleIds.has(webSearchFallback.article.id)
+            || excludedHostArticleIds.has(webSearchFallback.article.id)
             || webSearchFallback.verificationStatus !== "web_source"
             || !evidenceText
           ) continue;
@@ -1029,6 +1098,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
           if (
             deduplicationRejectedArticleIds.has(feedFallback.article.id)
             || exclusionRejectedArticleIds.has(feedFallback.article.id)
+            || excludedHostArticleIds.has(feedFallback.article.id)
             || !feedFallback.source.is_primary
             || !evidenceText
           ) continue;
@@ -1042,8 +1112,17 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
         const remainingAfterDeduplication = articles.filter((candidate) => !deduplicationRejectedArticleIds.has(candidate.article.id));
         if (
           remainingAfterDeduplication.length > 0
-          && remainingAfterDeduplication.every((candidate) => exclusionRejectedArticleIds.has(candidate.article.id))
+          && remainingAfterDeduplication.every(
+            (candidate) =>
+              exclusionRejectedArticleIds.has(candidate.article.id)
+              || excludedHostArticleIds.has(candidate.article.id),
+          )
         ) {
+          // An empty tier, not a failure: callers widen the window on this error.
+          if (excludedHostArticleIds.size > 0) {
+            await finishPolicyFilteredSearchRun("selected_evidence", "excluded_story_host");
+            throw new NoResearchCandidatesError("Only excluded hosts remained among the ranked news");
+          }
           await finishPolicyFilteredSearchRun("selected_evidence");
           throw new NoResearchCandidatesError("No ranked news evidence remained after excluded-topic policy");
         }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { EvidenceCurationService } from "../../src/research/curation/evidence-curation.engine.js";
-import { NoResearchCandidatesError, TypedResearchExecutionGateway } from "../../src/research/typed-research-execution.gateway.js";
+import { NoResearchCandidatesError, rankCandidates, TypedResearchExecutionGateway } from "../../src/research/typed-research-execution.gateway.js";
 
 import type { CatalogPersistence, SourceWithTopics } from "../../src/catalog/catalog-persistence.js";
 import type { ResearchIngestionPersistence } from "../../src/research/research-persistence.contracts.js";
@@ -104,6 +104,7 @@ function buildGateway({
   articleHtml = `<article><p>${"Extracted primary article evidence with enough length to pass extraction. ".repeat(4)}</p></article>`,
   generator = curationGenerator,
   log = { info() {}, warn() {} },
+  fetchPinned = async () => new Response(articleHtml, { status: 200, headers: { "content-type": "text/html" } }),
 }: {
   acquisition: SourceAcquisition;
   catalog: CatalogPersistence;
@@ -114,10 +115,11 @@ function buildGateway({
   articleHtml?: string;
   generator?: typeof curationGenerator;
   log?: Pick<Console, "info" | "warn">;
+  fetchPinned?: (url: URL) => Promise<Response>;
 }) {
   const curation = new EvidenceCurationService(
     publicDns,
-    { fetchPinned: async () => new Response(articleHtml, { status: 200, headers: { "content-type": "text/html" } }) },
+    { fetchPinned },
     noSleep,
     generator,
   );
@@ -944,4 +946,97 @@ test("semantic story classification stops at its budget and falls back determini
     decisions.filter((decision) => decision.decisionSource === "fallback").length,
     entries.length - MAX,
   );
+});
+
+test("arXiv never supplies a story, whichever way the paper was found", () => {
+  const candidate = (canonicalUrl: string, discoveryKind?: string) => ({
+    title: "A paper",
+    canonicalUrl,
+    summary: "",
+    publishedAt: null,
+    discoveryKind,
+    source: { is_primary: true, reliability_score: 94 },
+  });
+  const ranked = rankCandidates([
+    candidate("https://arxiv.org/abs/2612.36156"),
+    candidate("https://export.arxiv.org/abs/2612.36156", "exa_web_search"),
+    candidate("https://arxiv.org./abs/2612.36156"),
+    candidate("https://export.arxiv.org./abs/2612.36156"),
+    candidate("https://notarxiv.org/story"),
+    candidate("https://phys.org/news/arxiv.org"),
+  ] as never);
+  assert.deepEqual(
+    ranked.map((item) => item.canonicalUrl).sort(),
+    ["https://notarxiv.org/story", "https://phys.org/news/arxiv.org"],
+  );
+});
+
+test("a link that redirects to arXiv is skipped, and its summary is not used either", async () => {
+  const unused = async () => { throw new Error("unused"); };
+  const acquisition = {
+    fetchFeed: unused, fetchSourceFeed: unused, fetchReddit: unused, fetchGdelt: unused,
+    async searchNews() { return { items: [], usageEvents: [] }; },
+    async discoverFeeds() { return { status: "unsupported", sources: [], usageEvents: [] }; },
+    async fetchSource(input: { sourceType: string }) {
+      return input.sourceType === "reddit" ? entries.map((entry) => ({ ...entry, discoveryKind: "reddit" })) : entries;
+    },
+  } as unknown as SourceAcquisition;
+  const redirected = { ...FEED_ENTRY, title: "AI agent paper", canonicalUrl: "https://short.example/paper" };
+  const other = { ...FEED_ENTRY, title: "Rare owl returns", canonicalUrl: "https://example.com/owl", publishedAt: "2026-06-25T18:00:00Z" };
+  let entries = [redirected, other];
+  let arxivAnswer = "page";
+  let source: SourceWithTopics = PRIMARY_SOURCE;
+  const reasons: unknown[] = [];
+  const research = {
+    async startSearchRun() { return { id: "run-redirect" }; },
+    async createOrResumeArticleCandidate(input: { canonical_url: string }) { return { id: input.canonical_url, metadata: {}, ...input }; },
+    async saveRawContent() { return {}; },
+    async transitionArticle() { throw new Error("must not transition"); },
+    async finishSearchRun(_id: string, details: { metadata: Record<string, unknown> }) { reasons.push(details.metadata.reason); return {}; },
+    async failSearchRun() { throw new Error("must not fail"); },
+  } as unknown as ResearchIngestionPersistence;
+  const gateway = buildGateway({
+    acquisition,
+    catalog: { async listEnabledSources() { return [source]; } } as unknown as CatalogPersistence,
+    research,
+    storyDedup: {
+      async listRecentPublishedStories() { return []; },
+      async recordStoryDedupDecision() { return {} as never; },
+    } as StoryDeduplicationPersistence,
+    usage: fakeUsage(),
+    fetchPinned: async (url) => {
+      if (url.hostname === "short.example") {
+        return new Response(null, { status: 302, headers: { location: "https://arxiv.org/abs/2612.36156" } });
+      }
+      if (url.hostname === "arxiv.org" && arxivAnswer === "pdf") {
+        return new Response("%PDF", { status: 200, headers: { "content-type": "application/pdf" } });
+      }
+      if (url.hostname === "arxiv.org" && arxivAnswer === "blocked") return new Response("", { status: 403 });
+      return new Response(`<article><p>${"Readable article text that is long enough to be extracted. ".repeat(6)}</p></article>`, {
+        status: 200, headers: { "content-type": "text/html" },
+      });
+    },
+  });
+
+  const result = await gateway.execute({ input: { query: "news" } });
+  assert.equal(result.selected.article.id, other.canonicalUrl);
+  assert.equal(result.extractionErrors[0]?.error, "excluded story host");
+
+  entries = [redirected];
+  for (const answer of ["page", "pdf", "blocked"]) {
+    arxivAnswer = answer;
+    await assert.rejects(gateway.execute({ input: { query: "news" } }), NoResearchCandidatesError);
+    assert.equal(reasons.at(-1), "excluded_story_host");
+  }
+
+  source = { ...PRIMARY_SOURCE, is_primary: false, source_type: "api", feed_url: "https://www.reddit.com/r/science/top.json" };
+  const community = await (entries = [redirected, other], gateway.execute({ input: { query: "news" } }));
+  assert.equal(community.selected.article.id, other.canonicalUrl);
+  assert.equal(community.selected.evidenceText, other.summary);
+
+  source = PRIMARY_SOURCE;
+  reasons.length = 0;
+  entries = [{ ...FEED_ENTRY, canonicalUrl: "https://arxiv.org/abs/2612.36156" }];
+  await assert.rejects(gateway.execute({ input: { query: "news" } }), NoResearchCandidatesError);
+  assert.deepEqual(reasons, ["excluded_story_host"]);
 });

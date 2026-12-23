@@ -205,7 +205,6 @@ Cross-cutting modules that are not persistence slices:
 
 - `src/ai/` — provider-neutral `AiProviderPort` (`generateStructured`, `searchNews`, `searchFeeds`, `searchFact`) plus adapters and fallback composition. Application code depends on the port, never on `openai`/`@google/genai`/Exa SDKs.
 - `src/telemetry/` — adapters translating provider responses into usage-ledger and provider-attempt writes.
-- `src/publication-milestones/` — domain + service for publication milestone messages.
 - `src/runtime/` — `runtime-bootstrap.ts` / `runtime-module.ts` / `runtime-coordinator.ts`: the standalone application context, worker start/stop ordering, signal handling, and graceful shutdown.
 
 ### Boundary rules (enforced by `npm run test:architecture`)

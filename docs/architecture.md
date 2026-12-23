@@ -253,7 +253,6 @@ telegram-control-application -> telegram + editorial persistence, settings-appli
 research-application         -> research + catalog + usage persistence
 persistence-facade           -> all nine persistence modules (the NewsRepository-shaped
                                 compatibility surface; persistence only, never application)
-publication-milestones       -> database, settings-persistence, editorial-integration-events
 ```
 
 Research is composed from four modules rather than one, so the paid path stays
@@ -298,5 +297,5 @@ for, and it is also the measure of how much is left.
 
 Cross-cutting modules that are not persistence slices: `ai-providers` (the
 provider-neutral port and its adapters), `editorial-integration-events`,
-`publication-milestones`, and `src/telemetry/` (usage-ledger and
+and `src/telemetry/` (usage-ledger and
 provider-attempt writes).
