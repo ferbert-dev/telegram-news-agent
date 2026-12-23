@@ -1,0 +1,168 @@
+import { createHash } from "node:crypto";
+
+import type {
+  ErrorJournalNotificationPort,
+  ErrorJournalRecorderPort,
+  RecordErrorJournalEventInput,
+} from "./operations-application.contracts.js";
+import type {
+  ManagementEventsRepositoryPort,
+  PersistManagementEventInput,
+} from "./operations.interfaces.js";
+
+export const ERROR_JOURNAL_MESSAGE_LIMIT = 4_096;
+export const ERROR_JOURNAL_STACK_LIMIT = 16_384;
+export const ERROR_JOURNAL_FRAME_LIMIT = 5;
+
+const TELEGRAM_TOKEN = /\b\d{6,12}:[A-Za-z0-9_-]{20,}\b/gu;
+const API_KEY = /\b(?:sk|exa)[-_][A-Za-z0-9][A-Za-z0-9_-]{15,}\b/giu;
+const BEARER_TOKEN = /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/giu;
+const POSTGRES_PASSWORD = /(\bpostgres(?:ql)?:\/\/[^:\s/@]+:)[^@\s]+(@)/giu;
+const OWN_FRAME = /\b((?:src|dist)\/[A-Za-z0-9._/-]+\.(?:ts|js)):(\d+):\d+\b/gu;
+
+function cap(value: string, maximum: number): string {
+  return value.length <= maximum ? value : value.slice(0, maximum);
+}
+
+export function redactErrorJournalText(value: unknown, maximum: number): string {
+  const redacted = String(value ?? "")
+    .replace(POSTGRES_PASSWORD, "$1[REDACTED_PASSWORD]$2")
+    .replace(TELEGRAM_TOKEN, "[REDACTED_TELEGRAM_TOKEN]")
+    .replace(API_KEY, "[REDACTED_API_KEY]")
+    .replace(BEARER_TOKEN, "Bearer [REDACTED_TOKEN]");
+  return cap(redacted, maximum);
+}
+
+function errorName(error: unknown): string {
+  const candidate = error instanceof Error ? error.name : "UnknownError";
+  const normalized = candidate.replace(/[^A-Za-z0-9_.:-]+/gu, "_").slice(0, 64);
+  return /^[A-Za-z0-9]/u.test(normalized) ? normalized : "UnknownError";
+}
+
+function eventSource(value: string): string {
+  const normalized = value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._:-]+/gu, "_")
+    .replace(/^[^a-z0-9]+/u, "")
+    .slice(0, 64);
+  return normalized || "unknown";
+}
+
+function eventCode(error: unknown, explicit: string | undefined): string {
+  const fromError = (error as { code?: unknown } | null)?.code;
+  const candidate = explicit ?? (typeof fromError === "string" ? fromError : errorName(error));
+  const normalized = candidate
+    .trim()
+    .replace(/[^A-Za-z0-9_.:-]+/gu, "_")
+    .replace(/^[^A-Za-z0-9]+/u, "")
+    .slice(0, 128);
+  return normalized || "unknown";
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message || error.name;
+  const rendered = String(error ?? "Unknown error");
+  return rendered || "Unknown error";
+}
+
+function errorStack(error: unknown): string | null {
+  const stack = (error as { stack?: unknown } | null)?.stack;
+  if (typeof stack !== "string" || stack.length === 0) return null;
+  const redacted = redactErrorJournalText(stack, ERROR_JOURNAL_STACK_LIMIT);
+  return redacted || null;
+}
+
+export function ownErrorStackFrames(error: unknown): string[] {
+  const stack = (error as { stack?: unknown } | null)?.stack;
+  if (typeof stack !== "string") return [];
+  const frames: string[] = [];
+  for (const match of stack.matchAll(OWN_FRAME)) {
+    const rawPath = match[1];
+    const line = match[2];
+    if (!rawPath || !line || rawPath.includes("..")) continue;
+    const path = rawPath
+      .replace(/^dist\//u, "src/")
+      .replace(/\.js$/u, ".ts");
+    const frame = `${path}:${line}`;
+    if (!frames.includes(frame)) frames.push(frame);
+    if (frames.length === ERROR_JOURNAL_FRAME_LIMIT) break;
+  }
+  return frames;
+}
+
+export function errorJournalFingerprint(input: {
+  source: string;
+  error: unknown;
+  code?: string;
+}): string {
+  const source = eventSource(input.source);
+  const code = eventCode(input.error, input.code);
+  const material = JSON.stringify([
+    source,
+    errorName(input.error),
+    code,
+    ownErrorStackFrames(input.error),
+  ]);
+  return createHash("sha256").update(material).digest("hex");
+}
+
+export function prepareErrorJournalEvent(
+  input: RecordErrorJournalEventInput,
+): PersistManagementEventInput {
+  const source = eventSource(input.source);
+  const code = eventCode(input.error, input.code);
+  return {
+    fingerprint: errorJournalFingerprint({
+      source,
+      error: input.error,
+      code,
+    }),
+    kind: input.kind ?? "error",
+    source,
+    code,
+    message:
+      redactErrorJournalText(errorMessage(input.error), ERROR_JOURNAL_MESSAGE_LIMIT) ||
+      "Unknown error",
+    stack: errorStack(input.error),
+  };
+}
+
+export class ErrorJournalRecorder implements ErrorJournalRecorderPort {
+  constructor(
+    private readonly events: ManagementEventsRepositoryPort,
+    private readonly notification: ErrorJournalNotificationPort,
+    private readonly log: { warn?: (message: string) => void } = console,
+  ) {}
+
+  async record(input: RecordErrorJournalEventInput): Promise<void> {
+    try {
+      const event = prepareErrorJournalEvent(input);
+      const recorded = await this.events.recordManagementEvent(event);
+      if (!recorded.isNew) return;
+      const notified = await this.notification.notify({
+        source: event.source,
+        code: event.code,
+        time: recorded.firstSeenAt,
+      });
+      if (notified) {
+        await this.events.markManagementEventNotified(recorded.id);
+      }
+    } catch {
+      // Recording is observability, never a new failure mode. Deliberately do
+      // not include the caught error: database and transport errors can echo
+      // the redacted input or credentials in connection strings.
+      try {
+        this.log.warn?.(
+          JSON.stringify({ event: "error_journal_record_failed" }),
+        );
+      } catch {
+        // Even a hostile logger must not alter the work being observed.
+      }
+    }
+  }
+}
+
+export const NOOP_ERROR_JOURNAL_RECORDER: ErrorJournalRecorderPort = {
+  async record() {},
+};

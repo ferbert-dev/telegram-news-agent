@@ -43,3 +43,15 @@ again: a restart that did not cure it once would only hide the cause.
   `WATCHDOG_DISABLED=true`, or the watchdog will start it again.
 
 `npm run test:ops` drives every verdict and the restart path with a fake docker.
+
+## Error journal issues
+
+After the health check, the workflow reads up to five unresolved unread error
+journal events and creates or reuses one open `bot-error` issue per fingerprint.
+Only the source, code, occurrence count, fingerprint and up to five validated
+repository file locations appear publicly; messages and raw stacks stay in the
+database. The event is marked read only after an issue exists. A later run
+retries unread events, searching for the fingerprint before creating an issue.
+These issues are separate from outage incidents and are not closed by recovery.
+If the host or database is unreachable, the bridge fails and retries on a later
+run. `npm run test:ops` exercises the bridge using fake commands.

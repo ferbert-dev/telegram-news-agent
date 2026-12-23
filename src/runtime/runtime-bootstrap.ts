@@ -20,6 +20,7 @@ export type RuntimeBootstrapOptions = {
   signalSource?: RuntimeSignal;
   stopGracePeriodMs?: number;
   onSecondSignal?: (signalName: string) => Promise<void> | void;
+  errorRecorderToken?: RuntimeWorkerToken;
 };
 
 export type RuntimeBootstrapRun = {
@@ -83,6 +84,7 @@ export async function bootstrapRuntime(
     signalSource: options.signalSource,
     stopGracePeriodMs: options.stopGracePeriodMs,
     onSecondSignal: options.onSecondSignal,
+    errorRecorderToken: options.errorRecorderToken,
   });
   const resolvedApplication = await createRuntimeApplicationContext({
     module: class RuntimeBootstrapModule {},

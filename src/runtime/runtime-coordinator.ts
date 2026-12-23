@@ -19,6 +19,14 @@ export type RuntimeDeadline = {
 
 export type RuntimeDeadlineFactory = (timeoutMs: number) => RuntimeDeadline;
 
+export type RuntimeErrorRecorder = {
+  record(input: {
+    source: string;
+    code: string;
+    error: unknown;
+  }): Promise<void>;
+};
+
 type RuntimeCoordinatorOptions = {
   applicationClose?: () => Promise<void>;
   workers: readonly RuntimeWorker[];
@@ -26,6 +34,7 @@ type RuntimeCoordinatorOptions = {
   stopGracePeriodMs: number;
   onSecondSignal?: (signalName: string) => Promise<void> | void;
   deadlineFactory?: RuntimeDeadlineFactory;
+  errorRecorder?: RuntimeErrorRecorder;
 };
 
 type LifecycleState = "idle" | "starting" | "running" | "stopping" | "stopped";
@@ -73,6 +82,7 @@ export class RuntimeCoordinator {
   private readonly stopGracePeriodMs: number;
   private readonly onSecondSignal: (signalName: string) => Promise<void> | void;
   private readonly deadlineFactory: RuntimeDeadlineFactory;
+  private readonly errorRecorder?: RuntimeErrorRecorder;
 
   private readonly abortController = new AbortController();
   private readonly attemptedWorkers: RuntimeWorker[] = [];
@@ -96,6 +106,7 @@ export class RuntimeCoordinator {
     stopGracePeriodMs,
     onSecondSignal,
     deadlineFactory = createRuntimeDeadline,
+    errorRecorder,
   }: RuntimeCoordinatorOptions) {
     this.applicationClose = applicationClose ?? this.unboundApplicationClose;
     this.workers = workers;
@@ -103,6 +114,7 @@ export class RuntimeCoordinator {
     this.stopGracePeriodMs = stopGracePeriodMs;
     this.onSecondSignal = onSecondSignal ?? (() => {});
     this.deadlineFactory = deadlineFactory;
+    this.errorRecorder = errorRecorder;
     this.applicationCloseBound = applicationClose !== undefined;
   }
 
@@ -149,6 +161,7 @@ export class RuntimeCoordinator {
         this.state = "running";
       }
     } catch (error) {
+      await this.recordRuntimeError("runtime_start", "runtime_start_failed", error);
       try {
         await this.requestStop("startup failure");
       } catch {
@@ -165,8 +178,27 @@ export class RuntimeCoordinator {
   reportFatal(error: unknown): Promise<void> {
     if (this._fatalCause === null) {
       this._fatalCause = error;
+      if (this.errorRecorder) {
+        return this.recordRuntimeError(
+          "runtime_unhandled",
+          "runtime_unhandled_error",
+          error,
+        ).then(() => this.requestStop("worker fatal"));
+      }
     }
     return this.requestStop("worker fatal");
+  }
+
+  private async recordRuntimeError(
+    source: string,
+    code: string,
+    error: unknown,
+  ): Promise<void> {
+    try {
+      await this.errorRecorder?.record({ source, code, error });
+    } catch {
+      // Runtime teardown and exit status are never owned by observability.
+    }
   }
 
   private requestStop(reason: string): Promise<void> {

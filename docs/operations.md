@@ -410,3 +410,7 @@ backup, explicit decrypt/re-encrypt commands, rollback, and the full lifecycle.
 Server bootstrap and GitHub configuration are documented in
 [`docs/oracle-deployment.md`](oracle-deployment.md). Do not open a public
 port for PostgreSQL or the polling bot.
+
+The production watchdog also bridges unread error journal events to separate
+`bot-error` GitHub issues. See [watchdog operations](watchdog.md#error-journal-issues)
+for retry behavior and the fields made public.

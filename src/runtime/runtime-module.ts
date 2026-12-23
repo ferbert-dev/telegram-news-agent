@@ -70,6 +70,8 @@ export type RuntimeModuleOptions = {
   signalSource?: RuntimeSignal;
   stopGracePeriodMs?: number;
   onSecondSignal?: (signalName: string) => Promise<void> | void;
+  /** Application-exported best-effort recorder, resolved before workers start. */
+  errorRecorderToken?: RuntimeWorkerToken;
 };
 
 type RuntimeModuleImport = NonNullable<DynamicModule["imports"]>[number];
@@ -83,6 +85,7 @@ export class RuntimeModule {
     signalSource,
     stopGracePeriodMs = DEFAULT_STOP_GRACE_PERIOD_MS,
     onSecondSignal = createProcessSecondSignalEscalation(),
+    errorRecorderToken,
   }: RuntimeModuleOptions): DynamicModule {
     // Exactly one source of workers. Accepting both would leave the start
     // order ambiguous, and accepting neither would silently start nothing.
@@ -145,18 +148,21 @@ export class RuntimeModule {
             source: RuntimeSignal,
             stopGracePeriod: number,
             onSecond: (signalName: string) => Promise<void> | void,
+            errorRecorder?: import("./runtime-coordinator.js").RuntimeErrorRecorder,
           ): RuntimeCoordinator =>
             new RuntimeCoordinator({
               workers: coordinatorWorkers,
               signalSource: source,
               stopGracePeriodMs: stopGracePeriod,
               onSecondSignal: onSecond,
+              ...(errorRecorder ? { errorRecorder } : {}),
             }),
           inject: [
             RUNTIME_WORKERS,
             RUNTIME_SIGNAL_SOURCE,
             RUNTIME_STOP_GRACE_PERIOD_MS,
             RUNTIME_SECOND_SIGNAL_ESCALATION,
+            ...(errorRecorderToken ? [errorRecorderToken] : []),
           ],
         },
       ],

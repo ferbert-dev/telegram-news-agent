@@ -10,6 +10,7 @@ import type { Pool } from "pg";
 import { PG_POOL } from "../../src/database/database.tokens.js";
 import { createDrizzleDatabase } from "../../src/database/drizzle-client.js";
 import { AgentRunsRepository } from "../../src/database/repositories/agent-runs-repository.js";
+import { ManagementEventsRepository } from "../../src/database/repositories/management-events-repository.js";
 import {
   mapNotionAuditOutboxRow,
   NotionAuditOutboxRepository,
@@ -18,6 +19,7 @@ import { PipelineLeasesRepository } from "../../src/database/repositories/pipeli
 import { OperationsPersistenceModule } from "../../src/operations/operations-persistence.module.js";
 import {
   AGENT_RUNS_REPOSITORY,
+  MANAGEMENT_EVENTS_REPOSITORY,
   NOTION_AUDIT_OUTBOX_REPOSITORY,
   PIPELINE_LEASES_REPOSITORY,
 } from "../../src/operations/operations.tokens.js";
@@ -197,9 +199,75 @@ test("OperationsPersistenceModule exports narrow interface tokens backed by one 
       moduleRef.get(AGENT_RUNS_REPOSITORY),
       moduleRef.get(AgentRunsRepository),
     );
+    assert.equal(
+      moduleRef.get(MANAGEMENT_EVENTS_REPOSITORY),
+      moduleRef.get(ManagementEventsRepository),
+    );
   } finally {
     await moduleRef.close();
   }
+});
+
+test("management event recording parameterizes redacted fields and reports insert versus recurrence", async () => {
+  const calls: RecordedCall[] = [];
+  let occurrences = 0;
+  const pool = {
+    async query(
+      query: string | { text: string; values?: unknown[] },
+      parameters: unknown[] = [],
+    ) {
+      const call = queryParts(query, parameters);
+      calls.push(call);
+      if (/^update management\.events/im.test(call[0])) {
+        return { rows: [{ id: call[1][0] }] };
+      }
+      occurrences += 1;
+      return {
+        rows: [{
+          id: "00000000-0000-4000-8000-000000000001",
+          occurrences,
+          first_seen_at: new Date("2026-12-23T10:00:00.000Z"),
+        }],
+      };
+    },
+  } as unknown as Pool;
+  const repository = new ManagementEventsRepository(
+    pool,
+    createDrizzleDatabase(pool),
+  );
+  const input = {
+    fingerprint: "a".repeat(64),
+    kind: "error" as const,
+    source: "scheduled_run",
+    code: "provider_failed",
+    message: "redacted",
+    stack: "at run (src/scheduler/run.ts:12:3)",
+  };
+
+  assert.deepEqual(await repository.recordManagementEvent(input), {
+    id: "00000000-0000-4000-8000-000000000001",
+    isNew: true,
+    firstSeenAt: "2026-12-23T10:00:00.000Z",
+  });
+  assert.equal((await repository.recordManagementEvent(input)).isNew, false);
+  assert.equal(
+    await repository.markManagementEventNotified(
+      "00000000-0000-4000-8000-000000000001",
+    ),
+    true,
+  );
+
+  assert.match(calls[0]?.[0] ?? "", /on conflict \(fingerprint\) where resolved_at is null/i);
+  assert.deepEqual(calls[0]?.[1], [
+    input.fingerprint,
+    input.kind,
+    input.source,
+    input.code,
+    input.message,
+    input.stack,
+  ]);
+  assert.equal(calls[0]?.[0].includes(input.message), false);
+  assert.deepEqual(calls[2]?.[1], ["00000000-0000-4000-8000-000000000001"]);
 });
 
 test("reading a pipeline lease is a plain select that never mutates the lease it reports on", async () => {

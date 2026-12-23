@@ -4,6 +4,7 @@ import type { EditorialWorkflowApplicationPort } from "../../editorial/editorial
 import type { EditorialPersistence } from "../../editorial/editorial-persistence.contracts.js";
 import { EDITORIAL_PERSISTENCE } from "../../editorial/editorial-persistence.tokens.js";
 import type { PipelineLeaseApplicationPort } from "../../operations/operations-application.contracts.js";
+import type { ErrorJournalRecorderPort } from "../../operations/operations-application.contracts.js";
 import { newsSettingsSnapshot, normalizeNewsSettings } from "../../settings/domain/news-settings.js";
 import { shouldDeferScheduledNews } from "../domain/quiet-hours.js";
 import type { TelegramReviewSessionsPersistence } from "../../telegram/telegram-persistence.contracts.js";
@@ -27,6 +28,7 @@ import {
   SCHEDULER_AUDIT_APPLICATION,
   SCHEDULER_CLOCK,
   SCHEDULER_EDITORIAL_WORKFLOW_APPLICATION,
+  SCHEDULER_ERROR_JOURNAL,
   SCHEDULER_ID_GENERATOR,
   SCHEDULER_NEWS_WORKFLOW_APPLICATION,
   SCHEDULER_NOTIFICATION_APPLICATION,
@@ -380,6 +382,8 @@ export class RunScheduledNewsOnceUseCase {
     private readonly audit: SchedulerAuditApplicationPort,
     @Inject(SCHEDULER_NOTIFICATION_APPLICATION)
     private readonly notification: SchedulerNotificationApplicationPort,
+    @Inject(SCHEDULER_ERROR_JOURNAL)
+    private readonly errorJournal: ErrorJournalRecorderPort,
     @Inject(SCHEDULER_ID_GENERATOR)
     private readonly ids: SchedulerIdGenerator,
     @Inject(SCHEDULER_CLOCK)
@@ -489,6 +493,9 @@ export class RunScheduledNewsOnceUseCase {
           code = "claim_lost";
         }
       }
+      await this.errorJournal
+        .record({ source: "scheduled_run", code, error })
+        .catch(() => undefined);
       return { status: "failed", errorCode: code, errorCause: failureCause(error), settings };
     }
   }

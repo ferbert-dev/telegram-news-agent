@@ -127,6 +127,7 @@ function buildWorker(
     { deliver: gateways.deliver } as never,
     { run: async (_context: unknown, operation: () => Promise<unknown>) => operation() } as never,
     { notify: async () => {} } as never,
+    { record: async () => {} } as never,
     { next: () => randomUUID() } as never,
     { now: gateways.now } as never,
     {

@@ -97,3 +97,25 @@ export interface AgentRunsRepositoryPort {
   startAgentRun(input: StartAgentRunInput): Promise<string>;
   finishAgentRun(input: FinishAgentRunInput): Promise<boolean>;
 }
+
+export type PersistManagementEventInput = {
+  fingerprint: string;
+  kind: "error" | "dispute";
+  source: string;
+  code: string;
+  message: string;
+  stack: string | null;
+};
+
+export type RecordManagementEventResult = {
+  id: string;
+  isNew: boolean;
+  firstSeenAt: string;
+};
+
+export interface ManagementEventsRepositoryPort {
+  recordManagementEvent(
+    input: PersistManagementEventInput,
+  ): Promise<RecordManagementEventResult>;
+  markManagementEventNotified(id: string): Promise<boolean>;
+}

@@ -97,11 +97,26 @@ test("an empty queue is idle, and does not touch the workflow", async () => {
 });
 
 test("research that fails before its outcome is retried with the classified error", async () => {
+  const recorded: unknown[] = [];
   const { worker, calls } = build({
     workflow: { async run() { calls.push("workflow"); throw Object.assign(new Error("boom"), { code: "research_failed" }); } },
+    worker: {
+      errorJournal: {
+        async record(input: unknown) { recorded.push(input); },
+      },
+    },
   });
   assert.equal(await worker.runOnce(), "advanced");
   assert.deepEqual(calls, ["claim", "workflow", "renew", "retryExecution"]);
+  assert.equal(recorded.length, 1);
+  assert.deepEqual(
+    { ...(recorded[0] as Record<string, unknown>), error: undefined },
+    {
+      source: "telegram_news_job_execute",
+      code: "research_failed",
+      error: undefined,
+    },
+  );
 });
 
 test("a failure AFTER the outcome is persisted must not re-run the research", async () => {
@@ -152,13 +167,24 @@ test("losing the claim at the outcome still records a retry rather than dropping
 });
 
 test("a delivery failure retries delivery rather than re-running the research", async () => {
+  const recorded: unknown[] = [];
   const { worker, calls } = build({
     jobs: { async claimNextTelegramNewsJob() { calls.push("claim"); return DELIVER_JOB; } },
     delivery: { async deliver() { calls.push("deliver"); throw new Error("telegram down"); } },
+    worker: {
+      errorJournal: {
+        async record(input: unknown) { recorded.push(input); },
+      },
+    },
   });
   assert.equal(await worker.runOnce(), "advanced");
   assert.deepEqual(calls, ["claim", "deliver", "renew", "retryDelivery"]);
   assert.ok(!calls.includes("workflow"), "delivery failure must not re-run research");
+  assert.equal(recorded.length, 1);
+  assert.equal(
+    (recorded[0] as { source: string }).source,
+    "telegram_news_job_delivery",
+  );
 });
 
 test("an aborted signal stops before claiming anything", async () => {
