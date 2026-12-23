@@ -97,7 +97,8 @@ jobs:
         run: |
           title="Production incident: ${REASON}"
           if [[ "$ACTION" == ok ]]; then
-            if [[ -n "$NUMBER" ]]; then
+            # "starting" is not recovered yet; the next check decides.
+            if [[ -n "$NUMBER" && "$REASON" != starting ]]; then
               gh issue close "$NUMBER" --comment "Recovered (${REASON}). ${RUN_URL}"
             fi
             exit 0

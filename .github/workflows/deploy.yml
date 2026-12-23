@@ -39,7 +39,9 @@ on:
         type: string
 
 concurrency:
-  group: production-${{ github.ref }}
+  # A rollback is dispatched on main and must not queue behind main's CI, where
+  # the next merge would also cancel it. `production-deploy` serializes deploys.
+  group: ${{ inputs.operation == 'rollback-production' && 'production-rollback' || format('production-{0}', github.ref) }}
   cancel-in-progress: false
 
 permissions:

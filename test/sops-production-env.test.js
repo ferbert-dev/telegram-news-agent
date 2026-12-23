@@ -145,6 +145,9 @@ test("production deploys from a release tag and never from a branch push", () =>
   const gate = deployJob.indexOf('ops/deploy.sh "$DEPLOY_IMAGE"');
   assert.ok(gate > 0 && gate < deployJob.indexOf(moves[0]));
 
+  // An emergency rollback does not wait in line behind CI on main.
+  assert.match(workflow, /group: \$\{\{ inputs\.operation == 'rollback-production' && 'production-rollback'/);
+
   // A rollback target must carry the files the deploy job installs from it.
   assert.match(workflow, /which this deployment needs/);
 });

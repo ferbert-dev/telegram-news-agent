@@ -21,7 +21,7 @@ fail() { printf '  FAIL %s\n' "$1" >&2; failures=$((failures + 1)); }
 expect() {
   local want="$1" label="$2" got; shift 2
   got="$(
-    W_STATE=running W_HEALTH=healthy W_DB=ok W_INTERVAL=720 W_APPROVAL=automatic
+    W_STATE=running W_HEALTH=healthy W_RESTARTS=0 W_DB=ok W_INTERVAL=720 W_APPROVAL=automatic
     W_OVERDUE=-60 W_STATUS=published W_POST_AGE=5
     for pair in "$@"; do declare "$pair"; done
     watchdog_verdict
@@ -31,6 +31,8 @@ expect() {
 
 expect "ok healthy" "a healthy bot is left alone"
 expect "ok starting" "a bot that is still starting is left alone" W_HEALTH=starting
+expect "incident container_restarting" "a crash loop is not a bot that is starting" W_HEALTH=starting W_RESTARTS=1
+expect "ok healthy" "a crash it recovered from is over" W_RESTARTS=3
 expect "incident container_missing" "a missing container cannot be restarted" W_STATE=missing
 expect "restart container_stopped" "a stopped bot is restarted" W_STATE=stopped
 expect "restart container_unhealthy" "an unhealthy bot is restarted" W_HEALTH=unhealthy
@@ -58,6 +60,7 @@ case "$1" in
   inspect) case "$3" in
       *Health*) cat "$FAKE/health" ;;
       *Running*) cat "$FAKE/running" ;;
+      *RestartCount*) cat "$FAKE/restarts" ;;
     esac ;;
   *) echo "unexpected docker call: $*" >&2; exit 2 ;;
 esac
@@ -72,7 +75,7 @@ export PATH="$work:$PATH"
 # run <allow_restart> <id> <running> <health> <health after restart> <facts>
 run() {
   echo "$2" > "$work/id"; echo "$3" > "$work/running"; echo "$4" > "$work/health"
-  echo "$5" > "$work/health_after"; echo "$6" > "$work/facts"; : > "$work/calls"
+  echo "$5" > "$work/health_after"; echo "$6" > "$work/facts"; echo "${7:-0}" > "$work/restarts"; : > "$work/calls"
   cat "$repo/ops/lib/watchdog-verdict.sh" "$repo/ops/watchdog.sh" |
     FAKE="$work" DOCKER="$work/docker" WATCHDOG_ALLOW_RESTART="$1" \
       WATCHDOG_CONFIRM_SECONDS=0 WATCHDOG_RECOVER_SECONDS=2 WATCHDOG_POLL_SECONDS=1 bash -s | tail -n 1
@@ -95,8 +98,17 @@ expect_run "an open incident forbids another restart" \
   "action=incident reason=container_unhealthy" 0 false abc true unhealthy healthy "$good"
 expect_run "a missing container is an incident" \
   "action=incident reason=container_missing" 0 true "" true healthy healthy "$good"
+expect_run "a crash loop is an incident, not a recovery" \
+  "action=incident reason=container_restarting" 0 true abc true starting healthy "$good" 4
 expect_run "a malformed database answer is not believed" \
   "action=incident reason=database_probe_failed" 0 true abc true healthy healthy "ok 720 automatic \$(id) published 5"
+
+# An open incident is closed by a bot that is well, not by one still starting.
+if grep -qF '[[ -n "$NUMBER" && "$REASON" != starting ]]' "$repo/.github/workflows/watchdog.yml"; then
+  pass "a starting bot does not close an incident"
+else
+  fail "a starting bot closes an open incident"
+fi
 
 # The workflow must stream both files, verdict first, or none of this runs.
 if grep -qF 'cat ops/lib/watchdog-verdict.sh ops/watchdog.sh |' "$repo/.github/workflows/watchdog.yml"; then

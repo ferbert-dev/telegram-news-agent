@@ -21,7 +21,7 @@ poll_seconds="${WATCHDOG_POLL_SECONDS:-10}"
 
 observe_container() {
   W_CONTAINER="$("$docker" ps -aq --filter "name=^/${name}\$")"
-  W_STATE=missing W_HEALTH=none
+  W_STATE=missing W_HEALTH=none W_RESTARTS=0
   [[ -n "$W_CONTAINER" ]] || return 0
   if [[ "$("$docker" inspect --format '{{.State.Running}}' "$W_CONTAINER")" == true ]]; then
     W_STATE=running
@@ -30,6 +30,7 @@ observe_container() {
   fi
   W_HEALTH="$("$docker" inspect --format \
     '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$W_CONTAINER")"
+  W_RESTARTS="$("$docker" inspect --format '{{.RestartCount}}' "$W_CONTAINER")"
 }
 
 observe() {
@@ -69,7 +70,7 @@ NODE
       W_OVERDUE="${BASH_REMATCH[3]}" W_STATUS="${BASH_REMATCH[4]}" W_POST_AGE="${BASH_REMATCH[5]}"
     fi
   fi
-  echo "Observed state=${W_STATE} health=${W_HEALTH} db=${W_DB} interval_minutes=${W_INTERVAL} approval=${W_APPROVAL} overdue_minutes=${W_OVERDUE} last_run_status=${W_STATUS} last_post_hours=${W_POST_AGE}"
+  echo "Observed state=${W_STATE} health=${W_HEALTH} restarts=${W_RESTARTS} db=${W_DB} interval_minutes=${W_INTERVAL} approval=${W_APPROVAL} overdue_minutes=${W_OVERDUE} last_run_status=${W_STATUS} last_post_hours=${W_POST_AGE}"
 }
 
 finish() { echo "Verdict action=$1 reason=$2"; exit 0; }

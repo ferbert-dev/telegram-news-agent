@@ -12,6 +12,7 @@
 # Inputs:
 #   W_STATE     running | stopped | missing
 #   W_HEALTH    healthy | starting | unhealthy | none
+#   W_RESTARTS  times Docker restarted it by itself since it was last started
 #   W_DB        ok | failed
 #   W_INTERVAL  schedule interval in minutes, or "none" when paused
 #   W_APPROVAL  automatic | manual
@@ -30,7 +31,12 @@ watchdog_verdict() {
   esac
   case "$W_HEALTH" in
     healthy) ;;
-    starting) echo "ok starting"; return ;;
+    starting)
+      # Docker resets health to "starting" on every automatic restart, so a bot
+      # that keeps crashing looks like one that is only just coming up.
+      if (( W_RESTARTS > 0 )); then echo "incident container_restarting"
+      else echo "ok starting"; fi
+      return ;;
     unhealthy) echo "restart container_unhealthy"; return ;;
     *) echo "incident healthcheck_missing"; return ;;
   esac

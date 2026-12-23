@@ -23,6 +23,7 @@ again: a restart that did not cure it once would only hide the cause.
 
 | Reason | What to do |
 |---|---|
+| `container_restarting` | crashes and is restarted by Docker again and again; read the log with `inspect-production` |
 | `container_stopped`, `container_unhealthy`, `schedule_stuck` | restarted once; if it returns, read the log with `inspect-production` |
 | `..._not_recovered`, `..._restart_failed` | the restart did not work: check the last release and roll back if it is the cause |
 | `container_missing` | redeploy the current release |
