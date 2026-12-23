@@ -69,5 +69,10 @@
     "@types/pg": "^8.21.0",
     "tsx": "^4.23.11",
     "typescript": "^7.0.2"
+  },
+  "overrides": {
+    "parse5": "^8.1.1",
+    "parse5-htmlparser2-tree-adapter": "^8.0.0",
+    "parse5-parser-stream": "^8.0.0"
   }
 }
