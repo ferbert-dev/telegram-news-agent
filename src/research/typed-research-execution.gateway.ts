@@ -730,6 +730,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
       }
 
       const extractionErrors: Array<{ article_id: string; source_url: string; error: string }> = [];
+      const excludedHostArticleIds = new Set<string>();
       const storyDeduplication = { enabled: true, compared: 0, duplicates: 0, followUps: 0, uncertain: 0, aiCalls: 0 };
       const deduplicationRejectedArticleIds = new Set<string>();
       const exclusionRejectedArticleIds = new Set<string>();
@@ -877,12 +878,16 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
                 candidate.canonicalUrl,
               );
               if (content?.text) evidenceText = content.text;
+              if (content?.url && isExcludedStoryHost(content.url)) {
+                excludedHostArticleIds.add(candidate.article.id);
+              }
             } catch {
               // Retrieval is an improvement, never a gate. A page that cannot
               // be read leaves the candidate exactly as it would have been --
               // thin, but present.
             }
           }
+          if (excludedHostArticleIds.has(candidate.article.id)) continue;
           if (!(await evidenceAllowed(candidate, evidenceText))) continue;
           selected = { ...candidate, evidenceText };
           break;
@@ -917,12 +922,14 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
             }
           | null = null;
         let extractionFailure = "article content unavailable";
+        const resolvedUrls: string[] = [];
 
         if (this.articleContent) {
           try {
             const content = await this.articleContent.fetch(
               candidate.canonicalUrl,
             );
+            if (content?.url) resolvedUrls.push(content.url);
             if (content?.text) {
               extracted = {
                 text: content.text,
@@ -963,6 +970,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
               () => this.curation.fetchArticle(candidate.canonicalUrl),
               { attempts: 3, baseDelayMs: 300 },
             );
+            resolvedUrls.push(fetched.finalUrl);
             if (!extracted || fetched.text.length > extracted.text.length) {
               extracted = { ...fetched, retrievedBy: "html-extractor" };
             }
@@ -989,6 +997,17 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
             ...(extracted ? {} : { error: extractionFailure }),
           }),
         );
+
+        // A harmless-looking link can redirect to an excluded host.
+        if (resolvedUrls.some(isExcludedStoryHost)) {
+          excludedHostArticleIds.add(candidate.article.id);
+          extractionErrors.push({
+            article_id: candidate.article.id,
+            source_url: candidate.canonicalUrl,
+            error: "excluded story host",
+          });
+          continue;
+        }
 
         if (!extracted) {
           extractionErrors.push({
@@ -1033,6 +1052,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
           if (
             deduplicationRejectedArticleIds.has(webSearchFallback.article.id)
             || exclusionRejectedArticleIds.has(webSearchFallback.article.id)
+            || excludedHostArticleIds.has(webSearchFallback.article.id)
             || webSearchFallback.verificationStatus !== "web_source"
             || !evidenceText
           ) continue;
@@ -1048,6 +1068,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
           if (
             deduplicationRejectedArticleIds.has(feedFallback.article.id)
             || exclusionRejectedArticleIds.has(feedFallback.article.id)
+            || excludedHostArticleIds.has(feedFallback.article.id)
             || !feedFallback.source.is_primary
             || !evidenceText
           ) continue;

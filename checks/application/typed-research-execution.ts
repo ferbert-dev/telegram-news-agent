@@ -104,6 +104,7 @@ function buildGateway({
   articleHtml = `<article><p>${"Extracted primary article evidence with enough length to pass extraction. ".repeat(4)}</p></article>`,
   generator = curationGenerator,
   log = { info() {}, warn() {} },
+  fetchPinned = async () => new Response(articleHtml, { status: 200, headers: { "content-type": "text/html" } }),
 }: {
   acquisition: SourceAcquisition;
   catalog: CatalogPersistence;
@@ -114,10 +115,11 @@ function buildGateway({
   articleHtml?: string;
   generator?: typeof curationGenerator;
   log?: Pick<Console, "info" | "warn">;
+  fetchPinned?: (url: URL) => Promise<Response>;
 }) {
   const curation = new EvidenceCurationService(
     publicDns,
-    { fetchPinned: async () => new Response(articleHtml, { status: 200, headers: { "content-type": "text/html" } }) },
+    { fetchPinned },
     noSleep,
     generator,
   );
@@ -965,4 +967,47 @@ test("arXiv never supplies a story, whichever way the paper was found", () => {
     ranked.map((item) => item.canonicalUrl).sort(),
     ["https://notarxiv.org/story", "https://phys.org/news/arxiv.org"],
   );
+});
+
+test("a link that redirects to arXiv is skipped, and its summary is not used either", async () => {
+  const unused = async () => { throw new Error("unused"); };
+  const acquisition = {
+    fetchFeed: unused, fetchSourceFeed: unused, fetchReddit: unused, fetchGdelt: unused,
+    searchNews: unused, discoverFeeds: unused,
+    async fetchSource() { return entries; },
+  } as unknown as SourceAcquisition;
+  const redirected = { ...FEED_ENTRY, title: "AI agent paper", canonicalUrl: "https://short.example/paper" };
+  const other = { ...FEED_ENTRY, title: "Rare owl returns", canonicalUrl: "https://example.com/owl", publishedAt: "2026-06-25T18:00:00Z" };
+  let entries = [redirected, other];
+  const research = {
+    async startSearchRun() { return { id: "run-redirect" }; },
+    async createOrResumeArticleCandidate(input: { canonical_url: string }) { return { id: input.canonical_url, metadata: {}, ...input }; },
+    async saveRawContent() { return {}; },
+    async transitionArticle() { throw new Error("must not transition"); },
+    async finishSearchRun() { return {}; },
+    async failSearchRun() { return {}; },
+  } as unknown as ResearchIngestionPersistence;
+  const gateway = buildGateway({
+    acquisition,
+    catalog: { async listEnabledSources() { return [PRIMARY_SOURCE]; } } as unknown as CatalogPersistence,
+    research,
+    storyDedup: {
+      async listRecentPublishedStories() { return []; },
+      async recordStoryDedupDecision() { return {} as never; },
+    } as StoryDeduplicationPersistence,
+    usage: fakeUsage(),
+    fetchPinned: async (url) =>
+      url.hostname === "short.example"
+        ? new Response(null, { status: 302, headers: { location: "https://arxiv.org/abs/2612.36156" } })
+        : new Response(`<article><p>${"Readable article text that is long enough to be extracted. ".repeat(6)}</p></article>`, {
+          status: 200, headers: { "content-type": "text/html" },
+        }),
+  });
+
+  const result = await gateway.execute({ input: { query: "news" } });
+  assert.equal(result.selected.article.id, other.canonicalUrl);
+  assert.equal(result.extractionErrors[0]?.error, "excluded story host");
+
+  entries = [redirected];
+  await assert.rejects(gateway.execute({ input: { query: "news" } }), /No ranked news evidence could be extracted/);
 });
