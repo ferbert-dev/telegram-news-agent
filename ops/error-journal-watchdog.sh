@@ -14,7 +14,7 @@ if [[ -z "$container" ]]; then
   echo '{"events":[],"tracked":[]}'; exit 0
 fi
 docker exec -i "$container" node --input-type=module - "$@" 2>/dev/null <<'NODE'
-import { existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import pg from 'pg';
 const client = new pg.Client({connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 10000, query_timeout: 20000});
 await client.connect();
@@ -26,10 +26,12 @@ try {
   } else if (process.argv[2] === 'read') {
     const {rows} = await client.query(`select id, fingerprint, source, code, occurrences, stack from management.events where read_at is null and resolved_at is null order by first_seen_at, id limit 5`);
     // Extract only own-code locations on the host. Never transmit the stack
-    // itself. A location comes from a whole frame line and names a file that is
-    // in this image, so words from an error message cannot pass for one.
+    // itself. A location comes from a whole frame line and names an existing line
+    // of a file in this image. Even a message that imitates a frame can then
+    // publish nothing but a place in code that is public anyway.
     const frame = /^\s+at (?:.*\()?(?:file:\/\/)?\/app\/((?:dist|src)\/[A-Za-z0-9_./-]+\.(?:js|ts)):([1-9][0-9]*):[0-9]+\)?$/gm;
-    const frames = (stack) => [...new Set([...(stack || '').matchAll(frame)].filter(([, file]) => !file.includes('..') && existsSync(`/app/${file}`)).map(([, file, line]) => `${file}:${line}`))].slice(0, 5);
+    const isLine = (file, line) => { try { return Number(line) <= readFileSync(`/app/${file}`, 'utf8').split('\n').length; } catch { return false; } };
+    const frames = (stack) => [...new Set([...(stack || '').matchAll(frame)].filter(([, file, line]) => !file.includes('..') && isLine(file, line)).map(([, file, line]) => `${file}:${line}`))].slice(0, 5);
     // The list of publishable codes lives in the application. Without it, as in
     // an image from before the journal, no code is published.
     const {publicErrorCode} = await import(`${process.cwd()}/dist/operations/error-journal.js`).catch(() => ({publicErrorCode: () => 'unexpected_error'}));

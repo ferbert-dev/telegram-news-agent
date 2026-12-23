@@ -47,9 +47,9 @@ echo '{"events":[],"tracked":[7,8]}' > "$work/rows"
 "$repo/ops/error-journal-watchdog.sh"
 [[ "$(cat "$work/resolved")" == 'bash -s -- resolve 7' ]] || fail
 # The frames come out of a production stack: compiled files under /app.
-code="$(grep -E '^    const frames? = ' "$repo/ops/error-journal-watchdog.sh")"
-found="$(node -e "const existsSync = f => f !== '/app/dist/invented.js'; ${code}
-console.log(frames('Error: see /app/dist/quoted.js:7:1 and\\n    at b (/app/node_modules/pg/dist/x.js:3:1)\\n    at c (/app/dist/invented.js:9:9)\\n    at a (file:///app/dist/telegram/w.js:12:5)').join())")"
+code="$(grep -E '^    const (frames?|isLine) = ' "$repo/ops/error-journal-watchdog.sh")"
+found="$(node -e "const readFileSync = f => { if (f === '/app/dist/invented.js') throw new Error(); return '\\n'.repeat(50); }; ${code}
+console.log(frames('Error: see /app/dist/quoted.js:7:1 and\\n    at b (/app/node_modules/pg/dist/x.js:3:1)\\n    at c (/app/dist/invented.js:9:9)\\n    at /app/dist/telegram.js:123456:1\\n    at a (file:///app/dist/telegram/w.js:12:5)').join())")"
 [[ "$found" == dist/telegram/w.js:12 ]] || fail
 # One unreadable issue does not keep a new error from being reported.
 echo '[[]]' > "$work/issues"
