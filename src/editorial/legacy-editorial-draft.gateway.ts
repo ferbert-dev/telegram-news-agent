@@ -41,7 +41,8 @@ export const LEGACY_EDITORIAL_ENRICHMENT_PORTS: EditorialEnrichmentPorts = {
   measureSimilarity:
     legacyMeasureEditorialSimilarity as EditorialEnrichmentPorts["measureSimilarity"],
 };
-import { appendTopicHashtags } from "../article-tags.js";
+import { appendTopicHashtags, renderTopicHashtags } from "../article-tags.js";
+import { linklessProse, withSourceBlock } from "./single-source.js";
 import { validateMessage } from "../telegram.js";
 
 const ARTICLE_TAGS_FEATURE_KEY = "article_tags";
@@ -433,39 +434,43 @@ type EditorialPassResult = {
  * Legacy was told the pass was off, so its own block says "disabled" -- which
  * would be a false record of a run where the pass ran here and succeeded.
  */
-const SOURCE_HEADING_BY_LANGUAGE: Record<string, string> = {
-  en: "Sources",
-  uk: "Джерела",
-  de: "Quellen",
-};
-
 /**
- * The editor credit and every source but the first, removed from a baseline
- * article.
+ * The publishing rules, applied to a baseline article: no editor credit, one
+ * source link, topic hashtags last.
  *
  * Deliberately narrow. The credit is a whole line with a known prefix per
- * language, and the source block is a trailing list -- both are structural.
- * The disclaimer sentence legacy's prompt produces ("Важливо: це матеріал…")
- * sits inside the prose, and cutting sentences out of prose is a different and
- * riskier kind of edit; the way to be rid of that one is for the editorial
- * pass to succeed, which is what the retries are for.
+ * language, the hashtag line is one this gateway can render again, and links
+ * and the source block are structural. The disclaimer sentence legacy's prompt
+ * produces ("Важливо: це матеріал…") sits inside the prose, and cutting
+ * sentences out of prose is a different and riskier kind of edit; the way to
+ * be rid of that one is for the editorial pass to succeed, which is what the
+ * retries are for.
  */
 function stripPublishingFurniture(
   body: string,
   primarySourceUrl: string,
   languageCode: string,
+  topicAssignments: readonly unknown[],
+  tagging: ArticleTagging,
 ): string {
   if (typeof body !== "string" || !body) return body;
-  const heading = SOURCE_HEADING_BY_LANGUAGE[languageCode] ?? SOURCE_HEADING_BY_LANGUAGE.en;
-  const headingPattern = /\n\s*(?:Sources?|Quellen?|Джерела|Джерело):?\s*\n[\s\S]*$/iu;
   const creditPattern =
     /\n\s*(?:Знайшов і підготував для вас:|Found and prepared for you by|Für Sie gefunden und aufbereitet von)[^\n]*/giu;
-  const prose = body
-    .replace(headingPattern, "")
-    .replace(creditPattern, "")
-    .trimEnd();
-  if (!primarySourceUrl) return prose;
-  return `${prose}\n\n${heading}:\n${primarySourceUrl}`;
+  // Nothing assigned means no line, and no reason to read the catalog at all.
+  const hashtags = topicAssignments.length
+    ? (renderTopicHashtags(topicAssignments, tagging, { languageCode }) as string)
+    : "";
+  let prose = body.replace(creditPattern, "").trimEnd();
+  // Taken off here and put back below: legacy writes the line after the source
+  // block when there is one and straight after the prose when there is not.
+  if (hashtags && prose.endsWith(`\n\n${hashtags}`)) {
+    prose = prose.slice(0, -hashtags.length).trimEnd();
+  }
+  // With no link to publish instead, the ones already there stay.
+  const published = primarySourceUrl
+    ? withSourceBlock(linklessProse(prose), primarySourceUrl, languageCode)
+    : prose;
+  return hashtags ? `${published}\n\n${hashtags}` : published;
 }
 
 function withEnrichmentNotes(
@@ -864,6 +869,8 @@ export class LegacyEditorialDraftGateway implements EditorialDraftGateway {
           generated.saved.body,
           input.evidence[0]?.url ?? "",
           input.languageCode,
+          generated.saved.topic_assignments ?? [],
+          articleTagging,
         ),
         model: generated.saved.model,
         prompt_version: enrichment.draft

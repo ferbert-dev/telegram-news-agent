@@ -25,7 +25,8 @@ pipeline; the model never writes it.
 
 **The fallback obeys these rules too.** When the editorial pass does not
 produce an article, legacy's baseline ships — and the publishing rules are
-applied to it as well: no editor credit, exactly one source link. A run that
+applied to it as well: no editor credit, exactly one source link and none in the
+prose, topic hashtags kept. A run that
 failed for an internal reason should not look like the whole format was
 reverted, which is exactly how it was reported when it did.
 
