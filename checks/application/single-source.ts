@@ -65,3 +65,24 @@ for (const [name, input, expected] of hardening) {
     assert.equal(linklessProse(input), expected);
   });
 }
+
+const labelled: ReadonlyArray<[name: string, block: string]> = [
+  ["a lowercase word in the outlet name", "Джерела:\n- Українська правда: https://a.test/1\n- Reuters: https://b.test/2"],
+  ["a domain for a name", "Quellen:\n- tagesschau.de: https://a.test/1\n- Der Spiegel: https://b.test/2"],
+  ["a bracketed name", "Sources:\nhttps://a.test/1 (Reuters)\nhttps://b.test/2"],
+  ["markdown links", "Sources:\n- [Reuters](https://a.test/1)\n- https://b.test/2"],
+  ["a gap between entries", "Sources:\n- Reuters: https://a.test/1\n\n- BBC: https://b.test/2"],
+];
+
+for (const [name, block] of labelled) {
+  test(`linklessProse drops a source block with ${name}`, () => {
+    assert.equal(linklessProse(`Body.\n\n${block}`), "Body.");
+  });
+}
+
+test("linklessProse keeps a title line that only looks like a name", () => {
+  assert.equal(
+    linklessProse("Body.\n\nSources:\n\nKyiv Officials Confirm\n\nMore text."),
+    "Body.\n\nSources:\n\nKyiv Officials Confirm\n\nMore text.",
+  );
+});

@@ -53,22 +53,43 @@ function isLinkOnlyLine(line: string): boolean {
 
 // An outlet's name: up to five capitalised words, so a sentence is not one.
 const OUTLET = "\\p{Lu}[\\p{L}\\p{N}.&'’-]*(?:\\s+\\p{Lu}[\\p{L}\\p{N}.&'’-]*){0,4}";
-const OUTLET_LABEL = new RegExp(`^${OUTLET}\\s*[:—–-]$`, "u");
+const OUTLET_DASH_LABEL = new RegExp(`^${OUTLET}\\s*[—–-]$`, "u");
 const OUTLET_NAME = new RegExp(`^${OUTLET}$`, "u");
+const BRACKETED_NAME = /^(?:\([^()]*\)|\[[^[\]]*\])$/u;
 
-/** A link under a heading may also carry, or be only, the name of its outlet. */
-function isCitationLine(line: string): boolean {
-  if (isLinkOnlyLine(line)) return true;
-  const rest = withoutLinks(line);
+/**
+ * What is left beside a link reads as its source: a label before a colon, a
+ * bulleted label before a dash, a bracketed or capitalised outlet name.
+ */
+function isLinkLabel(rest: string): boolean {
   const name = rest.replace(LIST_MARKER, "").trim();
-  return rest === line
-    ? !/[.!?]$/u.test(name) && OUTLET_NAME.test(name)
-    : OUTLET_LABEL.test(name);
+  if (name.split(/\s+/u).length > 6 || /[.!?]$/u.test(name)) return false;
+  return (
+    name.endsWith(":") ||
+    BRACKETED_NAME.test(name) ||
+    (LIST_MARKER.test(rest) && /[—–-]$/u.test(name)) ||
+    OUTLET_DASH_LABEL.test(name)
+  );
+}
+
+function isLinkedCitation(line: string): boolean {
+  const rest = withoutLinks(line);
+  return isLinkOnlyLine(line) || (rest !== line && isLinkLabel(rest));
+}
+
+/** Directly in the block, an outlet may also stand without any link. */
+function isCitationLine(line: string): boolean {
+  if (isLinkedCitation(line)) return true;
+  if (withoutLinks(line) !== line) return false;
+  const name = line.replace(LIST_MARKER, "").trim();
+  // Unbulleted, only a short name: a longer title-case line may be a subheading.
+  return OUTLET_NAME.test(name) && !/[.!?]$/u.test(name) &&
+    (LIST_MARKER.test(line) || name.split(/\s+/u).length <= 2);
 }
 
 /**
  * The index after the source block that starts at `heading`. The block ends at
- * the first paragraph break, unless what follows is nothing but more links.
+ * the first paragraph break, unless what follows is more linked citations.
  */
 function sourceBlockEnd(lines: readonly string[], heading: number): number {
   let end = heading + 1;
@@ -79,7 +100,7 @@ function sourceBlockEnd(lines: readonly string[], heading: number): number {
       paragraphBroke = end > heading + 1;
       continue;
     }
-    if (!(paragraphBroke ? isLinkOnlyLine(line) : isCitationLine(line))) break;
+    if (!(paragraphBroke ? isLinkedCitation(line) : isCitationLine(line))) break;
     end = index + 1;
   }
   return end;
