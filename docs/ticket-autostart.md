@@ -1,6 +1,6 @@
 # Tickets that start Claude
 
-A labelled GitHub issue starts a Claude session in the cloud. No key is stored anywhere, no Mac is needed, and runs count against
+A labelled GitHub issue starts a Claude session in the cloud, once the scheduled task under [Setup](#setup) exists. No key is stored anywhere, no Mac is needed, and runs count against
 the owner's Claude subscription.
 
 ```mermaid
@@ -23,20 +23,28 @@ flowchart TD
 Open an issue in this repository and add the label `claude`. The repository is public: a task with private detail belongs on the
 [board](https://github.com/users/ferbert-dev/projects/1) instead, which does not start anything.
 
-## Parts
+## Setup
 
-| Part | Where |
+The scheduled task lives in the owner's Claude account, not in this repository. It must have:
+
+| Setting | Value |
 |---|---|
-| Scheduled task (GitHub event "issue labeled", and a daily sweep) | <https://claude.ai/code/routines> |
-| What a run does | `.claude/skills/ticket-worker/SKILL.md` |
-| Issues for errors and outages | `ops/error-journal-watchdog.sh`, [watchdog](watchdog.md) |
+| Page | <https://claude.ai/code/routines>, task "Задачи с GitHub: взять и сделать" |
+| Prompt | follow `.claude/skills/ticket-worker/SKILL.md` on `origin/main` |
+| GitHub event | `ferbert-dev/telegram-news-agent`, Issue, `labeled` only |
+| Schedule | daily, the sweep for missed tickets |
+
+The Claude GitHub App must be installed on the repository. Without the GitHub event only the daily sweep runs.
+The issues for errors and outages come from `ops/error-journal-watchdog.sh` and the [watchdog](watchdog.md).
 
 ## Safety
 
-- Anyone can open an issue here, but only people with triage access can label one. The run checks author and label again.
+- Anyone can open an issue here, but only people with triage access can label one, and Claude cannot filter issue events by label. So the run itself checks author and label.
   Keep `claude`, `bot-error` and `incident` out of issue templates, which would let outsiders set them.
-- One ticket at a time, held by a claim comment that expires after 6 hours.
+- One run at a time, by turns on the locked [issue 191](https://github.com/ferbert-dev/telegram-news-agent/issues/191). A turn expires 3 hours after its last edit, and the next run continues the
+  unfinished pull request.
 - GitHub events over Claude's hourly cap are dropped. The daily sweep picks up what was missed.
-- `needs-owner` stops the work on an issue until the owner answers and removes it.
+- A run may fix code and release it. Any other production change waits for the owner.
+- `needs-owner` stops the work on an issue. Answer in the issue, remove the label, and add `claude` again or wait for the sweep.
 
 To stop everything, turn the scheduled task off on the page above.
