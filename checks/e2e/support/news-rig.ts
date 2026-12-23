@@ -686,12 +686,7 @@ export async function withNewsRig(
       SettingsApplicationModule,
       PersistenceFacadeModule,
       TelegramPersistenceModule,
-      OperationsApplicationModule.register({
-        notionAudit: {
-          finish: async () => undefined,
-          start: async () => ({}),
-        } as never,
-      }),
+      OperationsApplicationModule,
       TypedResearchExecutionGatewayModule.register({
         aiProvider: aiProvider as never,
         ...(articleContent ? { articleContent } : {}),

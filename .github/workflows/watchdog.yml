@@ -1,0 +1,118 @@
+name: Production watchdog
+
+# Checks the production bot every 15 minutes without anyone asking, restarts
+# it once when that can help, and keeps one GitHub issue per outage. See
+# docs/watchdog.md.
+on:
+  schedule:
+    # Off the hour: GitHub delays runs scheduled at :00.
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: production-watchdog
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    # The switch for planned maintenance: set the repository variable
+    # WATCHDOG_DISABLED=true, or the watchdog will restart a bot that was
+    # stopped on purpose.
+    if: github.ref == 'refs/heads/main' && vars.WATCHDOG_DISABLED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      # The environment is here for its secrets. Checking is not deploying, and
+      # 96 checks a day would bury the real deployments in the history.
+      deployment: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Find the open incident
+        id: incident
+        run: |
+          # Only an issue this workflow opened. The repository is public, so an
+          # issue from anyone else must not be able to steer it.
+          number="$(gh api "repos/${GH_REPO}/issues?labels=incident&state=open&per_page=100" \
+            --jq '[.[] | select(.user.login == "github-actions[bot]" and (.pull_request | not))][0].number // empty')"
+          echo "number=${number}" >> "$GITHUB_OUTPUT"
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.ORACLE_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.ORACLE_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+
+      - name: Check the bot
+        id: check
+        env:
+          ORACLE_HOST: ${{ secrets.ORACLE_HOST }}
+          ORACLE_USER: ${{ vars.ORACLE_USER }}
+          ALLOW_RESTART: ${{ steps.incident.outputs.number == '' }}
+        run: |
+          target="${ORACLE_USER}@${ORACLE_HOST}"
+          options=(-o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
+          reachable=false
+          for _ in 1 2 3; do
+            if ssh "${options[@]}" "$target" true; then reachable=true; break; fi
+            sleep 20
+          done
+          if [[ "$reachable" == false ]]; then
+            verdict="Verdict action=incident reason=host_unreachable"
+          else
+            # ALLOW_RESTART is the literal true or false computed above.
+            # shellcheck disable=SC2029
+            cat ops/lib/watchdog-verdict.sh ops/watchdog.sh |
+              ssh "${options[@]}" "$target" "WATCHDOG_ALLOW_RESTART=${ALLOW_RESTART} bash -s" |
+              tee "$RUNNER_TEMP/watchdog.log" || true
+            verdict="$(tail -n 1 "$RUNNER_TEMP/watchdog.log")"
+          fi
+          if [[ ! "$verdict" =~ ^Verdict\ action=(ok|restarted|incident)\ reason=([a-z_]+)$ ]]; then
+            verdict="Verdict action=incident reason=watchdog_failed"
+            [[ "$verdict" =~ ^Verdict\ action=(ok|restarted|incident)\ reason=([a-z_]+)$ ]]
+          fi
+          echo "$verdict"
+          echo "action=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          echo "reason=${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+
+      - name: Record the outcome
+        env:
+          ACTION: ${{ steps.check.outputs.action }}
+          REASON: ${{ steps.check.outputs.reason }}
+          NUMBER: ${{ steps.incident.outputs.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Production incident: ${REASON}"
+          if [[ "$ACTION" == ok ]]; then
+            # "starting" is not recovered yet; the next check decides.
+            if [[ -n "$NUMBER" && "$REASON" != starting ]]; then
+              gh issue close "$NUMBER" --comment "Recovered (${REASON}). ${RUN_URL}"
+            fi
+            exit 0
+          fi
+          # A restart is recorded too. The next healthy check closes it, and
+          # while it is open the watchdog will not restart the bot again.
+          body="Watchdog result: \`${ACTION}\`, reason \`${REASON}\`. Run: ${RUN_URL}
+
+          What each reason means and what to do: docs/watchdog.md."
+          if [[ -z "$NUMBER" ]]; then
+            gh label create incident --color B60205 \
+              --description "Production needs attention" 2>/dev/null || true
+            gh issue create --title "$title" --label incident --body "$body"
+          elif [[ "$(gh issue view "$NUMBER" --json title --jq .title)" != "$title" ]]; then
+            gh issue edit "$NUMBER" --title "$title"
+            gh issue comment "$NUMBER" --body "$body"
+          fi

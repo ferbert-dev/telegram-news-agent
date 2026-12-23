@@ -78,3 +78,22 @@ export interface NotionAuditOutboxRepositoryPort {
   completeNotionAuditBackfill(id: string): Promise<boolean>;
   retryNotionAuditBackfill(id: string, error: unknown): Promise<boolean>;
 }
+
+export type StartAgentRunInput = {
+  kind: string;
+  /** What was run, e.g. the schedule run id. Never article or message text. */
+  reference?: string;
+};
+
+export type FinishAgentRunInput = {
+  id: string;
+  status: "succeeded" | "failed";
+  outcome?: string;
+  /** Error class names and codes only, never a raw message. */
+  errorCode?: string;
+};
+
+export interface AgentRunsRepositoryPort {
+  startAgentRun(input: StartAgentRunInput): Promise<string>;
+  finishAgentRun(input: FinishAgentRunInput): Promise<boolean>;
+}

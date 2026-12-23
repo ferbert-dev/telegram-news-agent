@@ -103,7 +103,24 @@ test("production deploys from a release tag and never from a branch push", () =>
   );
 
   assert.match(workflow, /^ {2}release:$/m);
-  assert.match(workflow, /if: startsWith\(github\.ref, 'refs\/tags\/v'\)/);
+  // Production is reached by a pushed tag or by a deliberate dispatch, and the
+  // deploy job only runs behind one of the two jobs that check the version.
+  assert.match(
+    workflow,
+    /^ {2}release:\n {4}if: >-\n {6}startsWith\(github\.ref, 'refs\/tags\/v'\)\n {6}\|\| \(github\.event_name == 'workflow_dispatch' && inputs\.operation == 'release'\)\n/m,
+  );
+  assert.match(
+    workflow,
+    /^ {2}rollback:\n {4}if: github\.event_name == 'workflow_dispatch' && inputs\.operation == 'rollback-production'\n/m,
+  );
+  assert.match(
+    workflow,
+    /if: \$\{\{ !cancelled\(\) && \(needs\.release\.result == 'success' \|\| needs\.rollback\.result == 'success'\) \}\}\n {4}needs: \[release, rollback\]/,
+  );
+  // A dispatched release needs a release branch, notes, and a new version.
+  assert.match(workflow, /dispatch a release on its release\/\* branch/);
+  assert.match(workflow, /is already released from another commit/);
+  assert.match(workflow, /is missing or empty/);
   // package builds on branches and must never build on a tag: a tag releases
   // an image that already exists rather than making a new one.
   assert.match(
@@ -119,8 +136,20 @@ test("production deploys from a release tag and never from a branch push", () =>
 
   // Retag, never rebuild.
   assert.match(workflow, /docker buildx imagetools create --tag "\$RELEASE" "\$BUILT"/);
-  // latest is moved by a release, not by whatever merged most recently.
+  // latest is moved once, by the deploy job and only after the health gate: a
+  // refused deploy must not leave it naming a version production never ran.
   assert.doesNotMatch(workflow, /\$\{\{ env\.IMAGE_NAME \}\}:latest/);
+  const moves = workflow.match(/--tag "\$\{IMAGE_NAME\}:latest"/g) ?? [];
+  assert.equal(moves.length, 1);
+  const deployJob = workflow.slice(workflow.search(/^ {2}deploy:$/m));
+  const gate = deployJob.indexOf('ops/deploy.sh "$DEPLOY_IMAGE"');
+  assert.ok(gate > 0 && gate < deployJob.indexOf(moves[0]));
+
+  // An emergency rollback does not wait in line behind CI on main.
+  assert.match(workflow, /group: \$\{\{ inputs\.operation == 'rollback-production' && 'production-rollback'/);
+
+  // A rollback target must carry the files the deploy job installs from it.
+  assert.match(workflow, /which this deployment needs/);
 });
 
 test("deploy rollback restores environment, database credential, and image", () => {

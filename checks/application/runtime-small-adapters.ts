@@ -3,11 +3,7 @@ import test from "node:test";
 
 import { createTelegramCallAdapter } from "../../src/telegram/transport/telegram-call.adapter.js";
 import { TelegramSchedulerNotificationAdapter } from "../../src/scheduler/telegram-scheduler-notification.adapter.js";
-import {
-  LegacySchedulerAuditAdapter,
-  SCHEDULED_RUN_AUDIT_NAME,
-  SCHEDULED_RUN_FAILURE_AUDIT_CODE,
-} from "../../src/scheduler/legacy-scheduler-audit.adapter.js";
+import { SchedulerRunRecordAdapter } from "../../src/scheduler/scheduler-run-record.adapter.js";
 import { LegacyTelegramControlAuditAdapter } from "../../src/telegram/legacy-telegram-control-audit.adapter.js";
 
 import type {
@@ -100,189 +96,85 @@ test("scheduler notification adapter forwards an abort signal and surfaces deliv
 });
 
 // ---------------------------------------------------------------------------
-// Scheduler Notion audit adapter
+// Scheduler run records
 // ---------------------------------------------------------------------------
 
-const auditRun = { pageId: "page-1", pageUrl: "https://notion.example/page-1", startedAt: new Date("2026-06-27T00:00:00Z") };
 const okResult = { status: "published" } as SchedulerRunResult;
+const runContext = { channelId: "@channel", scheduleRunId: "run-1", settingsVersion: 3 };
 
-function auditLogger(overrides: Partial<{ start: () => Promise<typeof auditRun>; finish: (run: unknown, f: unknown) => Promise<unknown> }> = {}) {
-  return {
-    start: overrides.start ?? (async () => auditRun),
-    finish: overrides.finish ?? (async () => ({})),
-  };
-}
-
-/** Records what start() was called with, so title/objective are pinned. */
-function recordingAuditLogger(finish: (run: unknown, f: unknown) => Promise<unknown> = async () => ({})) {
-  const started: unknown[] = [];
-  return {
-    started,
-    logger: {
-      async start(details: unknown) { started.push(details); return auditRun; },
-      finish,
+function runRecords(failing: { start?: Error; finish?: Error } = {}) {
+  const calls: unknown[] = [];
+  const warned: string[] = [];
+  const adapter = new SchedulerRunRecordAdapter(
+    {
+      async startAgentRun(input) {
+        calls.push(["start", input]);
+        if (failing.start) throw failing.start;
+        return "record-1";
+      },
+      async finishAgentRun(input) {
+        calls.push(["finish", input]);
+        if (failing.finish) throw failing.finish;
+        return true;
+      },
     },
-  };
+    { warn: (message) => warned.push(message) },
+  );
+  return { calls, warned, adapter };
 }
 
-test("scheduler audit adapter records a run and returns the operation's own result", async () => {
-  const finished: unknown[] = [];
-  const adapter = new LegacySchedulerAuditAdapter(
-    auditLogger({ finish: async (_run, finalization) => { finished.push(finalization); return {}; } }),
-  );
-
-  const result = await adapter.run(
-    { channelId: "@channel", scheduleRunId: "run-1", settingsVersion: 3 },
-    async () => okResult,
-  );
-
-  assert.equal(result, okResult);
-  assert.equal(finished.length, 1);
-  assert.equal((finished[0] as { status: string }).status, "Succeeded");
+test("a scheduled run is recorded with its outcome and returns its own result", async () => {
+  const { calls, warned, adapter } = runRecords();
+  assert.equal(await adapter.run(runContext, async () => okResult), okResult);
+  assert.deepEqual(calls, [
+    ["start", { kind: "scheduled_news", reference: "run-1" }],
+    ["finish", { id: "record-1", status: "succeeded", outcome: "published" }],
+  ]);
+  assert.deepEqual(warned, []);
 });
 
-test("scheduler audit adapter rethrows the operation error unchanged and never uploads its raw message", async () => {
-  // Production's legacy caller sanitizes to a constant
-  // (withScheduledAudit passes sanitizeError: () => "scheduled_run_failed").
-  // Pipeline failures routinely embed provider responses that can contain API
-  // keys, plus draft text and chat ids, and this record goes to a third-party
-  // Notion workspace.
-  const failure = new Error('OpenAI request failed: 401 Incorrect API key provided: sk-proj-SECRET');
-  const finished: unknown[] = [];
-  const adapter = new LegacySchedulerAuditAdapter(
-    auditLogger({ finish: async (_run, finalization) => { finished.push(finalization); return {}; } }),
-  );
+test("a run whose record cannot be started still runs and publishes", async () => {
+  // The predecessor wrote to Notion first and refused to run when that failed.
+  const { calls, warned, adapter } = runRecords({ start: new Error("secret detail") });
+  assert.equal(await adapter.run(runContext, async () => okResult), okResult);
+  assert.equal(calls.length, 1);
+  assert.equal(warned.length, 1);
+  assert.doesNotMatch(warned[0]!, /secret detail/);
+});
 
+test("a record that cannot be finished changes neither a result nor an error", async () => {
+  const { adapter } = runRecords({ finish: new Error("database unavailable") });
+  assert.equal(await adapter.run(runContext, async () => okResult), okResult);
+  const failure = new Error("research failed");
   await assert.rejects(
-    adapter.run({ channelId: "@channel", scheduleRunId: "run-1", settingsVersion: 3 }, async () => {
-      throw failure;
-    }),
+    adapter.run(runContext, async () => { throw failure; }),
     (error) => error === failure,
   );
-  assert.equal((finished[0] as { status: string }).status, "Failed");
-  assert.equal((finished[0] as { error: string }).error, SCHEDULED_RUN_FAILURE_AUDIT_CODE);
-  assert.doesNotMatch(JSON.stringify(finished), /sk-proj-SECRET|Incorrect API key/);
 });
 
-test("scheduler audit adapter keeps a constant page title and puts the run id in the objective", () => {
-  // Notion board views, rollups and saved filters group scheduled runs by this
-  // exact Name; a per-run title would split history into one row per run.
-  assert.equal(SCHEDULED_RUN_AUDIT_NAME, "Telegram scheduler - news run");
-});
-
-test("scheduler audit adapter records the constant title and a run-identifying objective", async () => {
-  const { started, logger } = recordingAuditLogger();
-  const adapter = new LegacySchedulerAuditAdapter(logger);
-
-  await adapter.run({ channelId: "@channel", scheduleRunId: "run-77", settingsVersion: 3 }, async () => okResult);
-
-  assert.equal(started.length, 1);
-  assert.equal((started[0] as { name: string }).name, SCHEDULED_RUN_AUDIT_NAME);
-  assert.match((started[0] as { objective: string }).objective, /run-77/);
-  assert.match((started[0] as { objective: string }).objective, /version 3/);
-});
-
-test("scheduler audit adapter honors an abort before issuing any Notion write", async () => {
-  // Without this, a SIGTERM arriving here still fires two uncancellable Notion
-  // HTTP calls and can hold shutdown past compose's 45s stop_grace_period.
-  const { started, logger } = recordingAuditLogger();
-  const adapter = new LegacySchedulerAuditAdapter(logger);
-  const controller = new AbortController();
-  const cancellation = new Error("shutting down");
-  controller.abort(cancellation);
-
-  let ranOperation = false;
+test("a failed run records its class and code, never its message", async () => {
+  const { calls, adapter } = runRecords();
+  const failure = Object.assign(new TypeError("key sk-secret rejected"), { code: "upstream_unavailable" });
   await assert.rejects(
-    adapter.run(
-      { channelId: "@channel", scheduleRunId: "run-1", settingsVersion: 3 },
-      async () => { ranOperation = true; return okResult; },
-      controller.signal,
-    ),
-    (error) => error === cancellation,
+    adapter.run(runContext, async () => { throw failure; }),
+    (error) => error === failure,
   );
-  assert.equal(started.length, 0);
-  assert.equal(ranOperation, false);
+  assert.deepEqual(calls[1], [
+    "finish",
+    { id: "record-1", status: "failed", errorCode: "TypeError:upstream_unavailable" },
+  ]);
 });
 
-test("an abort before success finalization defers the record to the outbox instead of losing the outcome", async () => {
-  const enqueued: unknown[] = [];
-  let finishCalls = 0;
-  const adapter = new LegacySchedulerAuditAdapter(
-    auditLogger({ finish: async () => { finishCalls += 1; return {}; } }),
-    { async enqueueNotionAuditBackfill(record) { enqueued.push(record); return {}; } },
-  );
-  const controller = new AbortController();
-
-  const result = await adapter.run(
-    { channelId: "@channel", scheduleRunId: "run-1", settingsVersion: 3 },
-    async () => { controller.abort(new Error("shutting down")); return okResult; },
-    controller.signal,
-  );
-
-  // The work succeeded, so the outcome survives; only its audit is deferred.
-  assert.equal(result, okResult);
-  assert.equal(finishCalls, 0);
-  assert.equal(enqueued.length, 1);
-});
-
-test("scheduler audit adapter fails closed: an operation failure plus a finalization failure surface together", async () => {
-  const failure = new Error("pipeline failed");
-  const auditFailure = new Error("notion unreachable");
-  const adapter = new LegacySchedulerAuditAdapter(
-    auditLogger({ finish: async () => { throw auditFailure; } }),
-  );
-
+test("an aborted run is neither recorded nor started", async () => {
+  const { calls, adapter } = runRecords();
+  const reason = new Error("shutting down");
+  let ran = false;
   await assert.rejects(
-    adapter.run({ channelId: "@channel", scheduleRunId: "run-1", settingsVersion: 3 }, async () => {
-      throw failure;
-    }),
-    (error) => {
-      assert.ok(error instanceof AggregateError);
-      assert.deepEqual(error.errors, [failure, auditFailure]);
-      return true;
-    },
+    adapter.run(runContext, async () => { ran = true; return okResult; }, AbortSignal.abort(reason)),
+    (error) => error === reason,
   );
-});
-
-test("scheduler audit adapter falls back to the durable outbox when success finalization fails", async () => {
-  const enqueued: unknown[] = [];
-  const adapter = new LegacySchedulerAuditAdapter(
-    auditLogger({ finish: async () => { throw new Error("notion unreachable"); } }),
-    { async enqueueNotionAuditBackfill(record) { enqueued.push(record); return {}; } },
-  );
-
-  // The work already succeeded, so the run must still succeed.
-  const result = await adapter.run(
-    { channelId: "@channel", scheduleRunId: "run-1", settingsVersion: 3 },
-    async () => okResult,
-  );
-
-  assert.equal(result, okResult);
-  assert.equal(enqueued.length, 1);
-  assert.equal((enqueued[0] as { notion_page_id: string }).notion_page_id, "page-1");
-  assert.equal((enqueued[0] as { event_type: string }).event_type, "finalize_success");
-  assert.match((enqueued[0] as { last_error: string }).last_error, /notion unreachable/);
-  // backfillNotionAudits does `new Date(record.payload.started_at)` and hands
-  // `record.payload.finalization` straight to logger.finish, so both keys are
-  // a consumed contract, not free-form metadata.
-  const payload = (enqueued[0] as { payload: { started_at: string; finalization: { status: string; links: string } } }).payload;
-  assert.equal(payload.started_at, auditRun.startedAt.toISOString());
-  assert.equal(payload.finalization.status, "Succeeded");
-  assert.equal(payload.finalization.links, auditRun.pageUrl);
-});
-
-test("scheduler audit adapter rethrows a success finalization failure when no outbox is configured", async () => {
-  // Audit loss is never silent.
-  const auditFailure = new Error("notion unreachable");
-  const adapter = new LegacySchedulerAuditAdapter(
-    auditLogger({ finish: async () => { throw auditFailure; } }),
-    null,
-  );
-
-  await assert.rejects(
-    adapter.run({ channelId: "@channel", scheduleRunId: "run-1", settingsVersion: 3 }, async () => okResult),
-    (error) => error === auditFailure,
-  );
+  assert.equal(ran, false);
+  assert.deepEqual(calls, []);
 });
 
 // ---------------------------------------------------------------------------
@@ -361,9 +253,7 @@ test("adapters are assignable to the exact ports the composition root requires",
 
   const notification: SchedulerNotificationApplicationPort =
     new TelegramSchedulerNotificationAdapter("t", call);
-  const audit: SchedulerAuditApplicationPort = new LegacySchedulerAuditAdapter(
-    { async start() { return auditRun; }, async finish() { return {}; } },
-  );
+  const audit: SchedulerAuditApplicationPort = runRecords().adapter;
   const controlAudit: TelegramControlAuditGateway = new LegacyTelegramControlAuditAdapter({ info() {} });
 
   assert.equal(typeof notification.notify, "function");

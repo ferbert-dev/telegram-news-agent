@@ -1,0 +1,46 @@
+# Production watchdog
+
+`.github/workflows/watchdog.yml` checks the production bot every 15 minutes,
+restarts it once when a restart can help, and keeps one GitHub issue labelled
+`incident` per outage. It uses no AI and no paid service.
+
+It exists because the bot published nothing from 2026-11-20 to 2026-12-07 while
+its container stayed up and healthy, and nothing noticed.
+
+## What it does
+
+| Result | Meaning | Effect |
+|---|---|---|
+| `ok` | working, or paused by the owner | closes the open incident, if any |
+| `restarted` | was down, unhealthy or stuck; healthy again after a restart | opens an incident; the next `ok` closes it |
+| `incident` | a restart would not help, did not help, or was already tried | opens or updates the incident |
+
+A problem is confirmed by a second look a minute later, because a release
+replaces the container. While an incident is open the bot is never restarted
+again: a restart that did not cure it once would only hide the cause.
+
+## Reasons
+
+| Reason | What to do |
+|---|---|
+| `container_restarting` | crashes and is restarted by Docker again and again; read the log with `inspect-production` |
+| `container_stopped`, `container_unhealthy`, `schedule_stuck` | restarted once; if it returns, read the log with `inspect-production` |
+| `..._not_recovered`, `..._restart_failed` | the restart did not work: check the last release and roll back if it is the cause |
+| `container_missing` | redeploy the current release |
+| `healthcheck_missing` | `compose.yaml` on the server lost the bot's healthcheck |
+| `database_probe_failed` | the bot is up but PostgreSQL did not answer it, or the channel has no settings row |
+| `publishing_stopped` | automatic publishing is on, but no post for three schedule intervals (at least 36 hours): run `inspect-production` and find the failing step |
+| `publication_unresolved` | the scheduler paused itself on an uncertain Telegram answer: reconcile the draft ([operations](operations.md)). Never retry blindly, it can post twice |
+| `host_unreachable` | SSH failed three times: the server or its network is down |
+| `watchdog_failed` | the check itself broke: read the workflow run |
+
+## Limits
+
+- The repository is public, so issues and logs carry states and codes only.
+- Only issues opened by `github-actions[bot]` count as incidents.
+- GitHub can delay scheduled runs, and turns schedules off in a public
+  repository after 60 days without activity.
+- Before stopping production on purpose, set the repository variable
+  `WATCHDOG_DISABLED=true`, or the watchdog will start it again.
+
+`npm run test:ops` drives every verdict and the restart path with a fake docker.

@@ -5,7 +5,6 @@ import { Inject, Injectable, Module, type DynamicModule, type OnModuleInit } fro
 import { callTelegram } from "../telegram.js";
 import { getNewsEditor } from "../editor.js";
 import { getOpenAiConfig } from "../openai-provider.js";
-import { NotionAuditLogger, getNotionAuditConfig } from "../notion-audit.js";
 import { AiProvidersModule } from "../ai/ai-providers.module.js";
 import { BUILTIN_PROVIDER_DESCRIPTORS } from "../ai/providers/index.js";
 import { getTypedGeminiProviderConfig } from "../ai/providers/gemini.provider.js";
@@ -33,7 +32,8 @@ import { LegacyEditorialPublicationPolicyGateway } from "../editorial/legacy-edi
 import { OperationsApplicationModule } from "../operations/operations-application.module.js";
 import { PIPELINE_LEASE_APPLICATION } from "../operations/operations-application.tokens.js";
 import type { PipelineLeaseApplicationPort } from "../operations/operations-application.contracts.js";
-import { LegacyNotionAuditGateway } from "../operations/legacy-notion-audit.gateway.js";
+import { OperationsPersistenceModule } from "../operations/operations-persistence.module.js";
+import type { AgentRunsRepositoryPort } from "../operations/operations.interfaces.js";
 
 import { TelegramPersistenceModule } from "../telegram/telegram-persistence.module.js";
 import {
@@ -78,7 +78,7 @@ import { SchedulerApplicationModule } from "../scheduler/scheduler-application.m
 import { SCHEDULER_APPLICATION } from "../scheduler/scheduler-application.tokens.js";
 import type { SchedulerApplicationPort } from "../scheduler/scheduler-application.contracts.js";
 import { NewsSchedulerWorker } from "../scheduler/news-scheduler-worker.js";
-import { LegacySchedulerAuditAdapter } from "../scheduler/legacy-scheduler-audit.adapter.js";
+import { SchedulerRunRecordAdapter } from "../scheduler/scheduler-run-record.adapter.js";
 import { TelegramSchedulerNotificationAdapter } from "../scheduler/telegram-scheduler-notification.adapter.js";
 import { TelegramSchedulerReviewDeliveryAdapter } from "../scheduler/telegram-scheduler-review-delivery.adapter.js";
 import { TypedSchedulerNewsWorkflowAdapter } from "../scheduler/typed-scheduler-news-workflow.adapter.js";
@@ -92,7 +92,7 @@ import type { EditorialPersistence } from "../editorial/editorial-persistence.co
 
 import { createPollActivityRecorder } from "../runtime/poll-activity.js";
 import { RuntimeHealthWorker } from "../runtime/runtime-health.js";
-import { PIPELINE_LEASES_REPOSITORY } from "../operations/operations.tokens.js";
+import { AGENT_RUNS_REPOSITORY, PIPELINE_LEASES_REPOSITORY } from "../operations/operations.tokens.js";
 import { randomUUID } from "node:crypto";
 
 import { LateBoundPortRegistry } from "./late-bound-port.js";
@@ -232,6 +232,7 @@ export class NewsAgentModule {
     const pipelineLease = ports.create<PipelineLeaseApplicationPort>(
       "pipeline-lease",
     );
+    const agentRuns = ports.create<AgentRunsRepositoryPort>("agent-runs");
     const reviewDelivery = ports.create<{
       execute(input: Record<string, unknown>): Promise<{ status: string }>;
     }>("telegram-review-delivery");
@@ -301,15 +302,6 @@ export class NewsAgentModule {
       settings: legacyPersistence.port,
       callTelegram: callTelegram as unknown as TelegramCall,
     });
-    // NotionAuditLogger.finish requires {status, result} while the port types
-    // finalization as an open Record. Adapt at the seam rather than widening
-    // the port: every caller in this file supplies both fields.
-    const auditLogger = new NotionAuditLogger(getNotionAuditConfig(env));
-    const notionAudit = new LegacyNotionAuditGateway({
-      finish: (run, finalization) =>
-        auditLogger.finish(run, finalization as never) as Promise<unknown>,
-    });
-
     const legacyFeatureArgs = [
       token,
       identity.channelId,
@@ -343,7 +335,10 @@ export class NewsAgentModule {
           articleContent: buildArticleContentPort(env),
         }),
 
-        OperationsApplicationModule.register({ notionAudit }),
+        OperationsApplicationModule,
+        // For the run records: exported by persistence, bound to the scheduler
+        // through the late-bound port below.
+        OperationsPersistenceModule,
 
         EditorialApplicationModule.register({
           draftModule: LegacyEditorialDraftGatewayModule.register({
@@ -408,12 +403,7 @@ export class NewsAgentModule {
           editorial: editorialWorkflow.port,
           pipelineLease: pipelineLease.port,
           reviewDelivery: new TelegramSchedulerReviewDeliveryAdapter(reviewDelivery.port as never),
-          audit: new LegacySchedulerAuditAdapter(
-            // Same logger instance as the operations gateway above, so the two
-            // audit paths cannot drift in configuration.
-            auditLogger as never,
-            legacyPersistence.port as never,
-          ),
+          audit: new SchedulerRunRecordAdapter(agentRuns.port),
           notification: new TelegramSchedulerNotificationAdapter(
             token,
             callTelegram as unknown as never,
@@ -430,6 +420,7 @@ export class NewsAgentModule {
             TELEGRAM_REVIEW_DELIVERY,
             RESEARCH_EXECUTION_GATEWAY,
             AI_PROVIDER,
+            AGENT_RUNS_REPOSITORY,
           ],
           useFactory: (
             persistence: LegacyPersistence,
@@ -438,10 +429,12 @@ export class NewsAgentModule {
             delivery: never,
             research: never,
             ai: FallbackAiProvider,
+            runs: AgentRunsRepositoryPort,
           ) =>
             new RuntimeBinder(() => {
               legacyPersistence.bind(persistence);
               aiProviderPort.bind(ai);
+              agentRuns.bind(runs);
               editorialWorkflow.bind(editorial);
               pipelineLease.bind(lease);
               reviewDelivery.bind(delivery);

@@ -735,3 +735,55 @@ test("an enriched article carries the topic hashtags legacy assigned to it", asy
     `the enriched body must carry the hashtags; got ${JSON.stringify(result.draft.body)} summary=${JSON.stringify((result.output as { editorialEnrichment?: unknown }).editorialEnrichment)}`,
   );
 });
+
+async function fallbackBody(savedBody: string): Promise<string> {
+  const result = await new LegacyEditorialDraftGateway(
+    {
+      model: "m",
+      repository: {
+        async getNewsFeatureFlags() {
+          return [{ feature_key: "article_tags", state: "enabled" }];
+        },
+        async listEnabledArticleTags() {
+          return [{ code: "tech", label: "Tech", hashtag: "#tech" }];
+        },
+        createReviewDraft: async () => ({}),
+      } as never,
+    },
+    (async () => ({
+      baselineDraft: {},
+      saved: {
+        article_id: ARTICLE.id,
+        body: savedBody,
+        model: "m",
+        prompt_version: "v",
+        reviewer_notes: "{}",
+        topic_assignments: [{ code: "tech", confidence: 0.9 }],
+      },
+      provider: "fake",
+      model: "fake",
+    })) as never,
+  ).generate(fixtureInput(ARTICLE));
+  return String(result.draft.body);
+}
+
+const CLEAN_FALLBACK = "Headline\n\nBaseline body.\n\nSources:\nhttps://example.test/article\n\n#tech";
+
+test("the fallback keeps topic hashtags when it rebuilds the source block", async () => {
+  assert.equal(
+    await fallbackBody(
+      "Headline\n\nBaseline body.\n\nSources:\nhttps://acme.example/pr\nhttps://other.example/b\n\n#tech",
+    ),
+    CLEAN_FALLBACK,
+  );
+});
+
+test("the fallback publishes one link when the prose already carries it", async () => {
+  // No Sources block: legacy adds none when every cited URL is already in the text.
+  assert.equal(
+    await fallbackBody(
+      "Headline\n\nBaseline body. Source: https://acme.example/pr\nhttps://other.example/b\n\n#tech",
+    ),
+    CLEAN_FALLBACK,
+  );
+});

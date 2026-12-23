@@ -31,9 +31,17 @@ on:
           - run-integration-news
           - clear-integration-excluded-topics
           - integration-logs
+          - release
+          - rollback-production
+      version:
+        description: rollback-production only, the released version to return to (vX.Y.Z)
+        required: false
+        type: string
 
 concurrency:
-  group: production-${{ github.ref }}
+  # A rollback is dispatched on main and must not queue behind main's CI, where
+  # the next merge would also cancel it. `production-deploy` serializes deploys.
+  group: ${{ inputs.operation == 'rollback-production' && 'production-rollback' || format('production-{0}', github.ref) }}
   cancel-in-progress: false
 
 permissions:
@@ -97,13 +105,15 @@ jobs:
           POSTGRES_SSH_TUNNEL_PORT: "55433"
         run: |
           bash -n ops/deploy.sh ops/lib/deploy-gate.sh ops/configure-db-observer.sh \
-            ops/notify-deployment.sh ops/deploy-integration.sh
+            ops/notify-deployment.sh ops/deploy-integration.sh \
+            ops/watchdog.sh ops/lib/watchdog-verdict.sh
           # The guards that keep the integration stage from starving or
           # overwriting production. Every one is a refusal, and the suite drives
           # each into refusing rather than trusting that it would.
           ./checks/ops/deploy-integration-guards.sh
           ./checks/ops/deploy-gate.sh
           ./checks/ops/production-runtime.sh
+          ./checks/ops/watchdog.sh
           docker compose \
             -f compose.yaml \
             -f compose.ssh-access.yaml \
@@ -1710,12 +1720,18 @@ jobs:
   # exact commit -- retagged, not rebuilt. A rebuild at release time ships
   # something that has never been through the gate, however identical the
   # source looks.
+  # Two ways in, one path to production: a pushed tag, or `operation=release`
+  # dispatched on a release/* branch, which creates the tag itself. The second
+  # exists because cloud sessions cannot push tags. A tag pushed with
+  # GITHUB_TOKEN starts no workflow of its own, so nothing is deployed twice.
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: >-
+      startsWith(github.ref, 'refs/tags/v')
+      || (github.event_name == 'workflow_dispatch' && inputs.operation == 'release')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: read
+      contents: write
       packages: write
     outputs:
       image: ${{ steps.resolve.outputs.image }}
@@ -1739,6 +1755,20 @@ jobs:
           set -Eeuo pipefail
           version="${GITHUB_REF_NAME}"
           sha="${GITHUB_SHA}"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            if [[ "$GITHUB_REF" != refs/heads/release/* ]]; then
+              echo "refusing: dispatch a release on its release/* branch, not ${GITHUB_REF}" >&2
+              exit 1
+            fi
+            version="v$(node -p "require('./package.json').version")"
+            # A version is released once. Moving a tag would leave two
+            # different builds that both claim to be it.
+            if git rev-parse -q --verify "refs/tags/${version}" >/dev/null \
+              && [[ "$(git rev-list -n 1 "$version")" != "$sha" ]]; then
+              echo "refusing: ${version} is already released from another commit." >&2
+              exit 1
+            fi
+          fi
 
           # 1. Shape. The trigger already filters, but a tag is the thing that
           #    reaches production, so it is asserted rather than assumed.
@@ -1780,11 +1810,30 @@ jobs:
             exit 1
           fi
 
+          # 5. The owner is told what changed. Either way in, a release without
+          #    notes would arrive as a bare version number.
+          if [[ ! -s "release-notes/${version}.txt" ]]; then
+            echo "refusing: release-notes/${version}.txt is missing or empty." >&2
+            exit 1
+          fi
+
           {
             echo "version=${version}"
             echo "image=${IMAGE_NAME}:${version}"
             echo "built=${built}"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Create the release tag
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          if ! git rev-parse -q --verify "refs/tags/${VERSION}" >/dev/null; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git tag -a "$VERSION" -F "release-notes/${VERSION}.txt" "$GITHUB_SHA"
+            git push origin "refs/tags/${VERSION}"
+          fi
 
       - name: Retag the tested image as the release
         env:
@@ -1795,21 +1844,76 @@ jobs:
           # imagetools copies the manifest list, so both architectures come
           # across and no layer is rebuilt.
           docker buildx imagetools create --tag "$RELEASE" "$BUILT"
-          docker buildx imagetools create --tag "${IMAGE_NAME}:latest" "$BUILT"
-          echo "Released ${RELEASE} (and moved latest) from ${BUILT}"
+          echo "Released ${RELEASE} from ${BUILT}"
+
+  # Chooses an image that was already released. It builds and retags nothing.
+  rollback:
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'rollback-production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      image: ${{ steps.resolve.outputs.image }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Refuse a version that was never released
+        id: resolve
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "refusing: version must be vMAJOR.MINOR.PATCH" >&2
+            exit 1
+          fi
+          if ! docker manifest inspect "${IMAGE_NAME}:${VERSION}" >/dev/null 2>&1; then
+            echo "refusing: no released image ${IMAGE_NAME}:${VERSION}" >&2
+            exit 1
+          fi
+          # The deploy job installs these from the tag itself. Versions before
+          # v2.0.0 have neither, and would fail halfway instead of here.
+          for file in ops/lib/deploy-gate.sh ops/production-runtime.env; do
+            if ! gh api "repos/${GITHUB_REPOSITORY}/contents/${file}?ref=refs/tags/${VERSION}" --silent; then
+              echo "refusing: cannot read ${file} in ${VERSION}, which this deployment needs." >&2
+              exit 1
+            fi
+          done
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "image=${IMAGE_NAME}:${VERSION}" >> "$GITHUB_OUTPUT"
 
   deploy:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: release
+    # Exactly one of the two ran. `!cancelled()` is needed because the other
+    # was skipped, which would otherwise skip this job as well.
+    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.rollback.result == 'success') }}
+    needs: [release, rollback]
+    # A release and a rollback run on different refs, so the workflow-level
+    # group does not keep them apart. This does.
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
     permissions:
       contents: read
-      packages: read
+      # Write, for the one step that moves `latest`.
+      packages: write
     steps:
-      - name: Check out repository
+      - name: Check out the version being deployed
         uses: actions/checkout@v7
+        with:
+          # Its own compose file, scripts and encrypted environment: what ran
+          # with that image before is what runs with it again.
+          ref: refs/tags/${{ needs.release.outputs.version || needs.rollback.outputs.version }}
 
       - name: Configure SSH
         env:
@@ -1873,6 +1977,8 @@ jobs:
         env:
           ORACLE_HOST: ${{ secrets.ORACLE_HOST }}
           ORACLE_USER: ${{ vars.ORACLE_USER }}
+          VERSION: ${{ needs.release.outputs.version }}
+          ROLLBACK_VERSION: ${{ needs.rollback.outputs.version }}
         run: |
           umask 077
           install -d -m 700 deployment/ops/postgres/init
@@ -1891,6 +1997,15 @@ jobs:
           install -m 755 ops/postgres/init/00-create-app-role.sh deployment/ops/postgres/init/00-create-app-role.sh
           install -m 644 package.json deployment/package.json
           install -m 600 "$RUNNER_TEMP/production.env" deployment/.env.production.incoming
+          # What the owner reads in the bot's private chat once this is live.
+          if [[ -n "$ROLLBACK_VERSION" ]]; then
+            printf 'Это откат: вернул версию %s, потому что новая работала плохо.\n' "$ROLLBACK_VERSION" \
+              > deployment/release-notes.txt
+          elif [[ -f "release-notes/${VERSION}.txt" ]]; then
+            install -m 644 "release-notes/${VERSION}.txt" deployment/release-notes.txt
+          else
+            install -m 644 /dev/null deployment/release-notes.txt
+          fi
           tar -C deployment -czf deployment.tar.gz .
           chmod 600 deployment.tar.gz
           remote_archive="/tmp/telegram-news-agent-deployment-${GITHUB_SHA}.tar.gz"
@@ -1915,7 +2030,7 @@ jobs:
 
       - name: Deploy immutable image
         env:
-          DEPLOY_IMAGE: ${{ needs.release.outputs.image }}
+          DEPLOY_IMAGE: ${{ needs.release.outputs.image || needs.rollback.outputs.image }}
           ORACLE_HOST: ${{ secrets.ORACLE_HOST }}
           ORACLE_USER: ${{ vars.ORACLE_USER }}
         run: |
@@ -1923,6 +2038,17 @@ jobs:
           # shellcheck disable=SC2029
           ssh "${ORACLE_USER}@${ORACLE_HOST}" \
             /opt/telegram-news-agent/ops/deploy.sh "$DEPLOY_IMAGE"
+
+      # `latest` means what production is running. It moves here, after the
+      # health gate, so a refused deploy leaves it alone -- and inside this job,
+      # so the deploy's concurrency group keeps two runs from interleaving.
+      - name: Point latest at the version now running
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPLOY_IMAGE: ${{ needs.release.outputs.image || needs.rollback.outputs.image }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create --tag "${IMAGE_NAME}:latest" "$DEPLOY_IMAGE"
 
       - name: Log Oracle host out of GHCR
         if: always()

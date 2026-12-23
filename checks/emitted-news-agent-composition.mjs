@@ -21,9 +21,6 @@ const env = {
   TELEGRAM_BOT_TOKEN: "test-token",
   TELEGRAM_CHANNEL_ID: "@channel",
   OPENAI_API_KEY: "test-openai-key",
-  NOTION_API_KEY: "test-notion-key",
-  NOTION_AGENT_RUNS_DATA_SOURCE_ID: "data-source",
-  NOTION_PIPELINE_AGENT_PAGE_ID: "agent-page",
   APP_VERSION: "test",
 };
 

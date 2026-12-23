@@ -152,9 +152,10 @@ facade imports persistence modules only.
   composition remains a cross-slice parity/runtime-adapter task.
 - `PipelineLeaseService` exposes acquire, renew and release without moving
   owner fencing or server-time semantics out of PostgreSQL.
-- `NotionAuditDeliveryService` enqueues and sequentially replays the durable
-  audit outbox through a Symbol-bound outbound gateway. Claim ordering,
-  `SKIP LOCKED`, completion and retry/backoff remain PostgreSQL-owned.
+- `AgentRunsRepository` records scheduled runs in `management.agent_runs`,
+  outside the `public` schema and its drift check. The record never decides
+  whether a run happens. The typed runtime no longer writes to Notion;
+  `notion_audit_outbox` and its repository remain for the legacy runtime.
 - `TelegramControlApplicationModule` exposes a Symbol-backed transport-neutral
   update router for durable `/news` acceptance, settings, Labs, usage stats, manual
   review decisions and review-session recovery. Required semantic presentation
