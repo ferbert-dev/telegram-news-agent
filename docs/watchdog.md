@@ -44,9 +44,12 @@ again: a restart that did not cure it once would only hide the cause.
   reached `main`.
 - The backup is the [ticket worker](ticket-autostart.md): each of its runs,
   every 3 hours from 07:17 to 22:17 Madrid time, starts a check if the last
-  completed one is older than 45 minutes. So without the schedule an outage can
-  go unnoticed for about 3 hours by day and 9 at night. To check at once, run
-  the workflow by hand: `gh workflow run watchdog.yml --ref main`.
+  completed one is older than 45 minutes. So when scheduled runs are delayed or
+  dropped, an outage can go unnoticed for about 3 hours by day and 9 at night.
+  To check at once, run the workflow by hand:
+  `gh workflow run watchdog.yml --ref main`.
+- The backup does not cover the 60-day switch-off: a disabled workflow cannot be
+  started by hand either. Turn it on first: `gh workflow enable watchdog.yml`.
 - Before stopping production on purpose, set the repository variable
   `WATCHDOG_DISABLED=true`, or the watchdog will start it again.
 

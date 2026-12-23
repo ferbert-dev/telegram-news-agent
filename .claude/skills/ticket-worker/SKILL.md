@@ -94,7 +94,7 @@ production data, or leave the integration stage running.
   with `<!-- ticket-waiting -->`, so that the ticket is left alone for a day.
 
 First post one comment: cause, pull request, version, check. Say "released", not "the error is gone". The journal resolves a closed `bot-error` at a
-later scan (every 15 minutes); from then on the same error opens a new issue. Until then it is only counted on the old entry.
+later scan (with the next watchdog check, which may come only with the next ticket run); from then on the same error opens a new issue. Until then it is only counted on the old entry.
 
 Release the turn, then return to step 1 for the next ticket, at most three per run.
 
