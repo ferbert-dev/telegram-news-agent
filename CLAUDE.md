@@ -232,7 +232,7 @@ Adding a slice usually means editing this check too — it encodes the intended 
 
 ## Behavior that must be preserved
 
-Manual `/news`, manual Publish, idempotent per-draft publication (an uncertain Telegram response leaves the draft in `publishing` for manual reconciliation — never blind retry), 22:00–08:00 `Europe/Madrid` quiet-hours checkpoint recovery, fail-closed Notion audit with the `notion_audit_outbox` fallback, feeds-first research with paid search reserved for bounded recovery, and per-provider usage accounting. `docs/architecture.md` and the README describe the intended pipeline in detail.
+Manual `/news`, manual Publish, idempotent per-draft publication (an uncertain Telegram response leaves the draft in `publishing` for manual reconciliation — never blind retry), 22:00–08:00 `Europe/Madrid` quiet-hours checkpoint recovery, a record of every scheduled run in `management.agent_runs` that never blocks publishing (Notion is no longer written by the typed runtime; only the frozen legacy runtime still does), feeds-first research with paid search reserved for bounded recovery, and per-provider usage accounting. `docs/architecture.md` and the README describe the intended pipeline in detail.
 
 ## Verifying an external API
 

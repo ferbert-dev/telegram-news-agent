@@ -283,8 +283,6 @@ surface that has to disappear before `src/*.js` can, and not before.
 ```text
 legacy-editorial-draft        -> draft.js . editorial-enrichment.js . article-tags.js . telegram.js
 legacy-editorial-publication  -> telegram.js
-legacy-notion-audit           -> nothing directly: the gateway takes a finalizer, and the
-                                 composition root builds it from notion-audit.js
 ```
 
 `legacy-research-execution` was one of these seams and has been deleted:

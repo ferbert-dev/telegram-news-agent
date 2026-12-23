@@ -306,8 +306,18 @@ is durably recorded as already running instead of starting another search.
 Enable this flag only after the forward migration and Telegram QA; disabling it
 restores the legacy request path without deleting queued-job history.
 
-Notion audit creation is fail-closed. If finalization fails after an operation,
-the payload is stored in `notion_audit_outbox`. Retry pending entries with:
+Every scheduled run is recorded in `management.agent_runs`: when it started and
+ended, its outcome, and on failure the error's class and code. The record never
+blocks a run; a failed write is logged as `agent_run_record_failed`.
+
+```sql
+select started_at, status, outcome, error_code
+from management.agent_runs order by started_at desc limit 20;
+```
+
+Only the frozen legacy runtime still writes to Notion, and there creation is
+fail-closed: if finalization fails, the payload is stored in
+`notion_audit_outbox`. Retry pending entries with:
 
 ```bash
 npm run audit:flush

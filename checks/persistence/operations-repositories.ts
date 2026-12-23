@@ -9,6 +9,7 @@ import type { Pool } from "pg";
 
 import { PG_POOL } from "../../src/database/database.tokens.js";
 import { createDrizzleDatabase } from "../../src/database/drizzle-client.js";
+import { AgentRunsRepository } from "../../src/database/repositories/agent-runs-repository.js";
 import {
   mapNotionAuditOutboxRow,
   NotionAuditOutboxRepository,
@@ -16,6 +17,7 @@ import {
 import { PipelineLeasesRepository } from "../../src/database/repositories/pipeline-leases-repository.js";
 import { OperationsPersistenceModule } from "../../src/operations/operations-persistence.module.js";
 import {
+  AGENT_RUNS_REPOSITORY,
   NOTION_AUDIT_OUTBOX_REPOSITORY,
   PIPELINE_LEASES_REPOSITORY,
 } from "../../src/operations/operations.tokens.js";
@@ -190,6 +192,10 @@ test("OperationsPersistenceModule exports narrow interface tokens backed by one 
     assert.equal(
       moduleRef.get(NOTION_AUDIT_OUTBOX_REPOSITORY),
       moduleRef.get(NotionAuditOutboxRepository),
+    );
+    assert.equal(
+      moduleRef.get(AGENT_RUNS_REPOSITORY),
+      moduleRef.get(AgentRunsRepository),
     );
   } finally {
     await moduleRef.close();

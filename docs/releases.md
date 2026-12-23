@@ -20,6 +20,8 @@ git switch -c release/v1.0.0 main
 
 # 2. Make the snapshot describe itself.
 npm version 1.0.0 --no-git-tag-version
+# Write release-notes/v1.0.0.txt: plain Russian, what changes for the owner.
+git add release-notes/v1.0.0.txt
 git commit -am "Release v1.0.0"
 git push -u origin release/v1.0.0        # runs the full gate, builds :<sha>
 
@@ -57,7 +59,7 @@ That is also why the tag does not re-run the test gate. The per-commit image
 exists *only* because the push that produced it passed; requiring the same proof
 twice adds six minutes between the tag and production and no certainty.
 
-## Four refusals
+## Five refusals
 
 A tag reaches production, so each is asserted rather than assumed.
 
@@ -66,21 +68,46 @@ A tag reaches production, so each is asserted rather than assumed.
 | the tag is not `vMAJOR.MINOR.PATCH` | two-part tags sort unpredictably and break "latest release" |
 | the commit is on no `release/*` branch | production would be running code no snapshot ever recorded |
 | no `:<sha>` image exists | that commit never finished CI, so it has never been tested |
+| `release-notes/<version>.txt` is missing or empty | the owner would receive a bare version number |
 | `package.json` disagrees with the tag | the tag, the image and `/status` must not disagree about what is running |
 
 ## `latest` changed meaning
 
 It used to be moved by every merge to `main` — so it pointed at code that had
-never been in production, and nothing consumed it. It is now moved only by a
-release, and means *what production is running*.
+never been in production, and nothing consumed it. It is now moved only by
+the deploy job, after the health gate, for a release and a rollback alike, and
+means *what production is running*. A refused deploy leaves it alone.
+
+## Releasing without a local machine
+
+Cloud sessions cannot push tags. Add `release-notes/vX.Y.Z.txt` (plain Russian,
+what changes for the owner) to the release branch, wait for its CI, then:
+
+```bash
+gh workflow run deploy.yml -f operation=release --ref release/vX.Y.Z
+```
+
+The run applies the same refusals, creates the tag, and deploys. It also refuses
+a version that was already released from another commit. After the health gate the owner gets the version and the notes in the
+bot's private chat.
 
 ## Rolling back
 
-Not built yet, and deliberately not half-built. Every released image is still in
-the registry — `ghcr.io/ferbert-dev/telegram-news-agent:v0.9.0` does not go
-away — so the artifact side of rollback is already solved. What is missing is a
-one-button path to deploy a named version, and adding it properly means
-factoring the deploy job's SSH sequence into something reusable rather than
-copying a hundred lines into a second job. Until then, the automatic rollback
-inside `ops/deploy.sh` still covers the case that matters most: a deploy that
-fails while it is happening.
+A deploy that fails its health gate is rolled back by `ops/deploy.sh` itself. To
+leave a version that deployed cleanly but works badly, name an earlier one:
+
+```bash
+gh workflow run deploy.yml -f operation=rollback-production -f version=vX.Y.Z --ref main
+```
+
+It deploys the released image with that version's own compose file, scripts and
+encrypted environment, through the same gate, and then moves `latest` to it.
+Four limits:
+
+- Versions before v2.0.0 are refused: they lack files this deployment installs.
+- The database is not rolled back. The old code runs on the newer schema, so a
+  migration that removes or renames something needs a plan of its own.
+- A secret rotated since that version is old in it. The credential check then
+  refuses the rollback and the current version stays.
+- A version from before the Russian notifier announces itself with its own
+  "Bot deployment complete" message, which does not say that it is a rollback.
