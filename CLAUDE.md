@@ -18,6 +18,12 @@ The owner has small usage limits.
 - Keep one model for the whole session: switching models drops the prompt cache.
 - Read narrow ranges, not whole files. Details: `docs/claude-code-token-economy.md`.
 
+## Delegating to Codex when the limit runs low
+
+Only on the owner's Mac. Before an implementation task that takes several steps, run `node .claude/scripts/delegate.mjs "<task>"`. It answers `codex` only when plan usage is at 50% or more (`CLAUDE_CODEX_THRESHOLD`) and Jev agrees; the task text then goes to OpenRouter, so never put secrets or personal data in it.
+
+On `codex`: pipe a self-contained brief (goal, files, tests to run) to `codex exec -s workspace-write -o /tmp/codex-last.md -`, read only that file and the diff, run the tests, then commit and open the PR yourself. Planning and orchestration stay with Claude. A PR that Codex wrote still goes through the review loop below.
+
 ## Codex review loop
 
 After opening a pull request:
