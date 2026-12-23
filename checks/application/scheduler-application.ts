@@ -13,7 +13,10 @@ import type {
 } from "../../src/editorial/editorial-application.contracts.js";
 import type { EditorialPersistence } from "../../src/editorial/editorial-persistence.contracts.js";
 import { EDITORIAL_PERSISTENCE } from "../../src/editorial/editorial-persistence.tokens.js";
-import type { PipelineLeaseApplicationPort } from "../../src/operations/operations-application.contracts.js";
+import type {
+  ErrorJournalRecorderPort,
+  PipelineLeaseApplicationPort,
+} from "../../src/operations/operations-application.contracts.js";
 import { SchedulerService } from "../../src/scheduler/application/scheduler.service.js";
 import { RunScheduledNewsOnceUseCase } from "../../src/scheduler/application/run-scheduled-news-once.use-case.js";
 import type {
@@ -91,6 +94,7 @@ type FixtureOverrides = {
   reviewDelivery?: SchedulerApplicationGateways["reviewDelivery"];
   audit?: SchedulerApplicationGateways["audit"];
   notify?: SchedulerApplicationGateways["notification"];
+  errorJournal?: ErrorJournalRecorderPort;
   times?: Date[];
 };
 
@@ -254,6 +258,11 @@ function fixture(overrides: FixtureOverrides = {}) {
     reviewDelivery,
     audit,
     notification,
+    overrides.errorJournal ?? {
+      async record(input) {
+        calls.push(["error-journal:record", input]);
+      },
+    },
     { next: () => "generated-owner" },
     { now: () => times.shift() ?? new Date("2026-08-12T10:00:00.000Z") },
     {
@@ -990,11 +999,22 @@ test("a failed run names what failed without ever carrying the error's text", as
     new Error("provider said: invalid key sk-live-SECRET for chat 1009999777"),
     { name: "AiProvidersExhaustedError", code: "ai_providers_exhausted" },
   );
-  const typed = await fixture({ audit: { async run() { throw leaky; } } }).useCase.execute();
+  const failed = fixture({ audit: { async run() { throw leaky; } } });
+  const typed = await failed.useCase.execute();
   assert.equal(typed.status, "failed");
   assert.equal(typed.errorCode, "scheduled_run_failed", "the audit-facing code stays generic");
   assert.equal(typed.errorCause, "AiProvidersExhaustedError:ai_providers_exhausted");
   assert.doesNotMatch(JSON.stringify(typed), /SECRET|sk-live|1009999777|invalid key/u);
+  assert.equal(
+    failed.calls.some(
+      ([name, input]) =>
+        name === "error-journal:record" &&
+        (input as { source?: string; code?: string; error?: unknown }).source === "scheduled_run" &&
+        (input as { source?: string; code?: string; error?: unknown }).code === "scheduled_run_failed" &&
+        (input as { source?: string; code?: string; error?: unknown }).error === leaky,
+    ),
+    true,
+  );
 
   const nested = new AggregateError(
     [

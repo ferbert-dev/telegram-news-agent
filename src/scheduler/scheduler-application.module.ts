@@ -7,6 +7,8 @@ import { Module, type DynamicModule } from "@nestjs/common";
 import type { EditorialWorkflowApplicationPort } from "../editorial/editorial-application.contracts.js";
 import { EditorialPersistenceModule } from "../editorial/editorial-persistence.module.js";
 import type { PipelineLeaseApplicationPort } from "../operations/operations-application.contracts.js";
+import type { ErrorJournalRecorderPort } from "../operations/operations-application.contracts.js";
+import { NOOP_ERROR_JOURNAL_RECORDER } from "../operations/error-journal.js";
 import { TelegramPersistenceModule } from "../telegram/telegram-persistence.module.js";
 import { RunScheduledNewsOnceUseCase } from "./application/run-scheduled-news-once.use-case.js";
 import { SchedulerService } from "./application/scheduler.service.js";
@@ -24,6 +26,7 @@ import {
   SCHEDULER_AUDIT_APPLICATION,
   SCHEDULER_CLOCK,
   SCHEDULER_EDITORIAL_WORKFLOW_APPLICATION,
+  SCHEDULER_ERROR_JOURNAL,
   SCHEDULER_ID_GENERATOR,
   SCHEDULER_NEWS_WORKFLOW_APPLICATION,
   SCHEDULER_NOTIFICATION_APPLICATION,
@@ -40,6 +43,7 @@ export type SchedulerApplicationGateways = {
   reviewDelivery: SchedulerReviewDeliveryApplicationPort;
   audit: SchedulerAuditApplicationPort;
   notification: SchedulerNotificationApplicationPort;
+  errorJournal?: ErrorJournalRecorderPort;
   ids?: SchedulerIdGenerator;
   clock?: SchedulerClock;
   timer?: SchedulerTimer;
@@ -83,6 +87,10 @@ export class SchedulerApplicationModule {
         {
           provide: SCHEDULER_NOTIFICATION_APPLICATION,
           useValue: gateways.notification,
+        },
+        {
+          provide: SCHEDULER_ERROR_JOURNAL,
+          useValue: gateways.errorJournal ?? NOOP_ERROR_JOURNAL_RECORDER,
         },
         {
           provide: SCHEDULER_ID_GENERATOR,

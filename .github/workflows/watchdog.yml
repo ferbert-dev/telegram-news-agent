@@ -116,3 +116,9 @@ jobs:
             gh issue edit "$NUMBER" --title "$title"
             gh issue comment "$NUMBER" --body "$body"
           fi
+
+      - name: Bridge unread error journal events
+        env:
+          ORACLE_HOST: ${{ secrets.ORACLE_HOST }}
+          ORACLE_USER: ${{ vars.ORACLE_USER }}
+        run: ./ops/error-journal-watchdog.sh

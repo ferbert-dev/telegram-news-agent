@@ -30,10 +30,20 @@ import { LegacyEditorialPublicationGateway } from "../editorial/legacy-editorial
 import { LegacyEditorialPublicationPolicyGateway } from "../editorial/legacy-editorial-publication-policy.gateway.js";
 
 import { OperationsApplicationModule } from "../operations/operations-application.module.js";
-import { PIPELINE_LEASE_APPLICATION } from "../operations/operations-application.tokens.js";
-import type { PipelineLeaseApplicationPort } from "../operations/operations-application.contracts.js";
+import {
+  ERROR_JOURNAL_RECORDER,
+  PIPELINE_LEASE_APPLICATION,
+} from "../operations/operations-application.tokens.js";
+import type {
+  ErrorJournalRecorderPort,
+  PipelineLeaseApplicationPort,
+} from "../operations/operations-application.contracts.js";
+import { ErrorJournalRecorder } from "../operations/error-journal.js";
 import { OperationsPersistenceModule } from "../operations/operations-persistence.module.js";
-import type { AgentRunsRepositoryPort } from "../operations/operations.interfaces.js";
+import type {
+  AgentRunsRepositoryPort,
+  ManagementEventsRepositoryPort,
+} from "../operations/operations.interfaces.js";
 
 import { TelegramPersistenceModule } from "../telegram/telegram-persistence.module.js";
 import {
@@ -69,6 +79,7 @@ import { TelegramNewsJobWorker } from "../telegram/telegram-news-job-worker.js";
 import { TypedNewsJobWorkflowAdapter } from "../telegram/typed-news-job-workflow.adapter.js";
 import { TypedNewsJobDeliveryAdapter } from "../telegram/typed-news-job-delivery.adapter.js";
 import { TelegramAiProviderFailureNotificationAdapter } from "../telegram/telegram-ai-provider-failure-notification.adapter.js";
+import { TelegramErrorJournalNotificationAdapter } from "../telegram/telegram-error-journal-notification.adapter.js";
 import {
   TELEGRAM_CONTROL_POLLER_LEASE_NAME,
   TelegramPollingWorker,
@@ -92,7 +103,11 @@ import type { EditorialPersistence } from "../editorial/editorial-persistence.co
 
 import { createPollActivityRecorder } from "../runtime/poll-activity.js";
 import { RuntimeHealthWorker } from "../runtime/runtime-health.js";
-import { AGENT_RUNS_REPOSITORY, PIPELINE_LEASES_REPOSITORY } from "../operations/operations.tokens.js";
+import {
+  AGENT_RUNS_REPOSITORY,
+  MANAGEMENT_EVENTS_REPOSITORY,
+  PIPELINE_LEASES_REPOSITORY,
+} from "../operations/operations.tokens.js";
 import { randomUUID } from "node:crypto";
 
 import { LateBoundPortRegistry } from "./late-bound-port.js";
@@ -233,6 +248,7 @@ export class NewsAgentModule {
       "pipeline-lease",
     );
     const agentRuns = ports.create<AgentRunsRepositoryPort>("agent-runs");
+    const errorJournal = ports.create<ErrorJournalRecorderPort>("error-journal");
     const reviewDelivery = ports.create<{
       execute(input: Record<string, unknown>): Promise<{ status: string }>;
     }>("telegram-review-delivery");
@@ -297,6 +313,12 @@ export class NewsAgentModule {
       callTelegram as unknown as TelegramBotApiCall,
     );
     const aiFailureNotifier = new TelegramAiProviderFailureNotificationAdapter({
+      token,
+      channelId: identity.channelId,
+      settings: legacyPersistence.port,
+      callTelegram: callTelegram as unknown as TelegramCall,
+    });
+    const errorJournalNotifier = new TelegramErrorJournalNotificationAdapter({
       token,
       channelId: identity.channelId,
       settings: legacyPersistence.port,
@@ -408,9 +430,16 @@ export class NewsAgentModule {
             token,
             callTelegram as unknown as never,
           ),
+          errorJournal: errorJournal.port,
         }),
       ],
       providers: [
+        {
+          provide: ERROR_JOURNAL_RECORDER,
+          inject: [MANAGEMENT_EVENTS_REPOSITORY],
+          useFactory: (events: ManagementEventsRepositoryPort) =>
+            new ErrorJournalRecorder(events, errorJournalNotifier),
+        },
         {
           provide: RuntimeBinder,
           inject: [
@@ -421,6 +450,7 @@ export class NewsAgentModule {
             RESEARCH_EXECUTION_GATEWAY,
             AI_PROVIDER,
             AGENT_RUNS_REPOSITORY,
+            ERROR_JOURNAL_RECORDER,
           ],
           useFactory: (
             persistence: LegacyPersistence,
@@ -430,11 +460,13 @@ export class NewsAgentModule {
             research: never,
             ai: FallbackAiProvider,
             runs: AgentRunsRepositoryPort,
+            errors: ErrorJournalRecorderPort,
           ) =>
             new RuntimeBinder(() => {
               legacyPersistence.bind(persistence);
               aiProviderPort.bind(ai);
               agentRuns.bind(runs);
+              errorJournal.bind(errors);
               editorialWorkflow.bind(editorial);
               pipelineLease.bind(lease);
               reviewDelivery.bind(delivery);
@@ -491,6 +523,7 @@ export class NewsAgentModule {
             PIPELINE_LEASE_APPLICATION,
             RESEARCH_EXECUTION_GATEWAY,
             TELEGRAM_REVIEW_DELIVERY,
+            ERROR_JOURNAL_RECORDER,
           ],
           useFactory: (
             jobs: TelegramNewsJobsPersistence,
@@ -500,6 +533,7 @@ export class NewsAgentModule {
             leases: PipelineLeaseApplicationPort,
             research: never,
             delivery: never,
+            errors: ErrorJournalRecorderPort,
           ) =>
             // Registered unconditionally, with no equivalent of legacy's
             // TELEGRAM_NEWS_JOB_MODE gate. On this runtime the gate would be a
@@ -529,6 +563,7 @@ export class NewsAgentModule {
                 ),
               }),
               newClaimToken: () => randomUUID(),
+              errorJournal: errors,
               // Without this the worker's error logging is a no-op.
               //
               // `log` is optional on the worker and nothing supplied one, so
@@ -586,6 +621,7 @@ export class NewsAgentModule {
         NEWS_SCHEDULER_WORKER,
         TELEGRAM_NEWS_JOB_WORKER,
         RUNTIME_HEALTH_WORKER,
+        ERROR_JOURNAL_RECORDER,
       ],
     };
   }

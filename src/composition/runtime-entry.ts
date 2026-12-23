@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { callTelegram, getTelegramConfig } from "../telegram.js";
 import { ensurePollingMode, getPollingConfig } from "../telegram-polling.js";
 import type { DynamicModule } from "@nestjs/common";
+import { ERROR_JOURNAL_RECORDER } from "../operations/operations-application.tokens.js";
 
 import { bootstrapRuntime, type RuntimeBootstrapRun } from "../runtime/runtime-bootstrap.js";
 import {
@@ -131,7 +132,11 @@ export function composeRuntime(options: {
   /** The mode the caller validated. No default: a literal here could lie. */
   updateMode: string;
   workerTokens: readonly symbol[];
-}): { applicationModule: DynamicModule; workerTokens: symbol[] } {
+}): {
+  applicationModule: DynamicModule;
+  workerTokens: symbol[];
+  errorRecorderToken: symbol;
+} {
   const workerTokens = [...options.workerTokens];
   return {
     applicationModule: NewsAgentModule.register({
@@ -142,6 +147,7 @@ export function composeRuntime(options: {
       startedWorkers: startedWorkerNames(workerTokens),
     }),
     workerTokens,
+    errorRecorderToken: ERROR_JOURNAL_RECORDER,
   };
 }
 
@@ -155,6 +161,11 @@ export function composeRuntime(options: {
  */
 async function main(): Promise<void> {
   const run = await startNewsAgentRuntime();
+  const reportUnhandled = (error: unknown): void => {
+    void run.coordinator.reportFatal(error).catch(() => undefined);
+  };
+  process.on("uncaughtException", reportUnhandled);
+  process.on("unhandledRejection", reportUnhandled);
   // Derived from the token list, not restated. The hand-written version of
   // this line went stale the moment a fourth worker was added, and a log that
   // names the wrong workers is worse than one that names none.
@@ -174,10 +185,15 @@ async function main(): Promise<void> {
   // so that restart policies and health-gated rollback saw a clean shutdown.
   // Wait for the actual abort event instead.
   const stopSignal = run.coordinator.stopSignal;
-  if (!stopSignal.aborted) {
-    await once(stopSignal, "abort");
+  try {
+    if (!stopSignal.aborted) {
+      await once(stopSignal, "abort");
+    }
+    await run.stop().catch(() => undefined);
+  } finally {
+    process.off("uncaughtException", reportUnhandled);
+    process.off("unhandledRejection", reportUnhandled);
   }
-  await run.stop().catch(() => undefined);
 
   const fatal = run.coordinator.fatalCause;
   if (fatal !== null) {
