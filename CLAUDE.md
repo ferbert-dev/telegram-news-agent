@@ -20,7 +20,9 @@ The owner has small usage limits.
 
 ## Delegating to Codex when the limit runs low
 
-Only on the owner's Mac. Before an implementation task that takes several steps, run `node .claude/scripts/delegate.mjs "<task>"`. It answers `codex` only when plan usage is at 50% or more (`CLAUDE_CODEX_THRESHOLD`) and Jev agrees; the task text then goes to OpenRouter, so never put secrets or personal data in it.
+Codex has its own limit and should take implementation work, not only reviews. It runs on the owner's Mac: a cloud session reaches it through a Remote Control session there, or does the work itself if the Mac is not available.
+
+On the Mac, before an implementation task that takes several steps, run `node .claude/scripts/delegate.mjs "<task>"`. It answers `codex` only when plan usage is at 50% or more (`CLAUDE_CODEX_THRESHOLD`) and Jev agrees; the task text then goes to OpenRouter, so never put secrets or personal data in it.
 
 On `codex`: pipe a self-contained brief (goal, files, tests to run) to `codex exec -s workspace-write -o /tmp/codex-last.md -`, read only that file and the diff, run the tests, then commit and open the PR yourself. Planning and orchestration stay with Claude. A PR that Codex wrote still goes through the review loop below.
 
