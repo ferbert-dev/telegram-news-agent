@@ -8,6 +8,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Sources of truth, in order: checked-in code + ordered SQL migrations + tests + git history → Notion (intent/status) → GitHub (review/CI/deploy evidence) → Graphify (derived navigation aid, must be verified against source).
 
+## Token economy (Claude Code)
+
+The owner has small usage limits.
+
+- Answer briefly: lead with the result, no restating the question, no recap of steps.
+- For repository scans use the `repo-scanner` subagent (Sonnet); keep `deep-thinker` (Opus) for hard or high-stakes questions. Do not spawn either for a one-file lookup.
+- Read narrow ranges, not whole files. Details: `docs/claude-code-token-economy.md`.
+
 ## Commands
 
 Node >= 22 (`type: module` throughout; no bundler).
