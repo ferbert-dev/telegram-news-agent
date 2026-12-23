@@ -98,7 +98,7 @@ Rules:
 - Use branch names that start with `codex/`.
 - One ticket should map to one branch and one pull request unless the Orchestrator explicitly splits the work.
 - Do not commit directly to `main`.
-- A pull request must include the ticket title, its Agent Run records, summary, tests or verification, risks, and follow-up work.
+- A pull request must include the ticket title (or a neutral one under the "Task board" rule in `AGENTS.md`), its Agent Run records, summary, tests or verification, risks, and follow-up work.
 - No implementation is Done until a Reviewer agent has reviewed the pull request.
 - The Reviewer should prioritize correctness, maintainability, extensibility, security, and missing tests.
 - QA review is required for user-visible publishing behavior, scheduler behavior, Telegram posting, or production/deployment changes.
