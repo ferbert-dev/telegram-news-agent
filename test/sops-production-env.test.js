@@ -103,7 +103,24 @@ test("production deploys from a release tag and never from a branch push", () =>
   );
 
   assert.match(workflow, /^ {2}release:$/m);
-  assert.match(workflow, /if: startsWith\(github\.ref, 'refs\/tags\/v'\)/);
+  // Production is reached by a pushed tag or by a deliberate dispatch, and the
+  // deploy job only runs behind one of the two jobs that check the version.
+  assert.match(
+    workflow,
+    /^ {2}release:\n {4}if: >-\n {6}startsWith\(github\.ref, 'refs\/tags\/v'\)\n {6}\|\| \(github\.event_name == 'workflow_dispatch' && inputs\.operation == 'release'\)\n/m,
+  );
+  assert.match(
+    workflow,
+    /^ {2}rollback:\n {4}if: github\.event_name == 'workflow_dispatch' && inputs\.operation == 'rollback-production'\n/m,
+  );
+  assert.match(
+    workflow,
+    /if: \$\{\{ !cancelled\(\) && \(needs\.release\.result == 'success' \|\| needs\.rollback\.result == 'success'\) \}\}\n {4}needs: \[release, rollback\]/,
+  );
+  // A dispatched release needs a release branch, notes, and a new version.
+  assert.match(workflow, /dispatch a release on its release\/\* branch/);
+  assert.match(workflow, /is already released from another commit/);
+  assert.match(workflow, /is missing or empty/);
   // package builds on branches and must never build on a tag: a tag releases
   // an image that already exists rather than making a new one.
   assert.match(
