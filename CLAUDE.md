@@ -32,7 +32,7 @@ After opening a pull request:
 
 1. Comment `@codex review` on it (or, if GitHub review is not connected, run `codex review --base origin/main -c model="gpt-6.3-astra" -c model_reasoning_effort="medium"` on the owner's Mac).
 2. Give the PR number and round to `review-responder`; fix what it accepts, push, and request review again. A local review posts nothing on the PR, so pass it the full review output and the reviewed SHA too; those findings are open until each is fixed or answered.
-3. At most 3 rounds. Stop earlier when no open finding is left.
+3. Never more than 3 rounds (owner, 2026-12-23), fixes included: fewer is better, and a clean first round ends it. Never start a fourth.
 4. Still disputed after round 3: stop and send the owner, in Russian, each point with Codex's view, Claude's view and a recommendation. The owner decides.
 
 **Merging (owner's standing permission, 2026-12-23).** Squash-merge into `main` without asking when all of these hold:

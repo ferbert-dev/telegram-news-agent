@@ -160,3 +160,12 @@ The project-scoped skill is at `.codex/skills/graphify/SKILL.md`; `.codex/hooks.
 - `docs/database-migration.md`
 - `docs/architecture.md`
 - `docs/oracle-deployment.md`
+
+## Review guidelines
+
+There are at most three review rounds per pull request, so make the first one complete.
+
+- Read the whole diff and the code it calls or is called by before reporting.
+- Report every finding you have in this round, not only the most severe ones. Do not hold any back for a later round.
+- In later rounds, check the fixes and report only what they broke or left open, plus anything P0 or P1.
+- Each finding names the file and line, the concrete failure and a suggested fix.
