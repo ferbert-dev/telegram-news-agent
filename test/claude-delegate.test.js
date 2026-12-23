@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decide, usedPercent } from '../.claude/scripts/delegate.mjs';
+import { decide, parseThreshold, usedPercent } from '../.claude/scripts/delegate.mjs';
 
 const later = Date.now() / 1000 + 3600;
 const limits = {
@@ -35,4 +35,10 @@ test('asks Jev only above the threshold', async () => {
 test('keeps the task with Claude when Jev fails', async () => {
   const down = async () => ({ ok: false, status: 500 });
   assert.equal((await decide({ task: 't', limits, apiKey: 'k', fetchImpl: down })).to, 'claude');
+});
+
+test('accepts only a percentage as the threshold', () => {
+  assert.equal(parseThreshold(undefined), 50);
+  assert.equal(parseThreshold('0'), 0);
+  for (const raw of ['-1', '101', 'half']) assert.equal(parseThreshold(raw), null);
 });

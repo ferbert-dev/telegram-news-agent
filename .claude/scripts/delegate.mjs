@@ -14,10 +14,18 @@ export function usedPercent(limits, now = Date.now() / 1000) {
   return values.length ? Math.max(...values) : null;
 }
 
+// Unset means 50. Anything that is not a percentage returns null, which keeps the task with Claude.
+export function parseThreshold(raw) {
+  if (raw === undefined || raw === '') return 50;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+}
+
 export async function decide({ task, limits, threshold = 50, apiKey, fetchImpl = fetch }) {
   const used = usedPercent(limits);
   const claude = (reason) => ({ to: 'claude', used, reason });
   if (used === null) return claude('usage unknown');
+  if (threshold === null) return claude('invalid CLAUDE_CODEX_THRESHOLD');
   if (used < threshold) return claude(`below ${threshold}%`);
   if (!apiKey) return claude('no OPENROUTER_API_KEY');
   try {
@@ -58,7 +66,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   console.log(JSON.stringify(await decide({
     task: process.argv.slice(2).join(' '),
     limits,
-    threshold: Number(process.env.CLAUDE_CODEX_THRESHOLD) || 50,
+    threshold: parseThreshold(process.env.CLAUDE_CODEX_THRESHOLD),
     apiKey: process.env.OPENROUTER_API_KEY,
   })));
 }
