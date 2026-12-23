@@ -13,6 +13,9 @@ Follow `docs/releases.md` exactly.
 3. Ready: create `release/vX.Y.Z` with the version bump, push it, wait for CI.
 4. Never push the `v*` tag without the owner's yes for that version: the tag deploys production.
    Report version, commit, what changes for users, risks and rollback, and stop.
-5. After a yes: push the tag, watch the deploy, open the version-bump PR to `main`.
+5. After a yes: create the tag with release notes (what changed for users, in plain words), push it, watch the
+   deploy, publish a GitHub Release with the same notes, open the version-bump PR to `main`.
+6. Return a short message in Russian for the owner: the version, the new features and fixes, and whether the
+   deploy is healthy. The main session sends it to them in the chat.
 
 If a tag push is refused (cloud sessions), give the owner the two commands to run on the Mac.
