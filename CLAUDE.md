@@ -31,13 +31,14 @@ On `codex`: first create or reuse the delegated Agent Run (`AGENTS.md`, "Automat
 After opening a pull request:
 
 1. Comment `@codex review` on it (or, if GitHub review is not connected, run `codex review --base origin/main -c model="gpt-6.3-astra" -c model_reasoning_effort="medium"` on the owner's Mac).
+   If Codex cannot review because its limit is used up or it is unavailable, do not wait: run `fallback-reviewer` (Opus 5.6) on the head SHA. It counts as that round's review, within the same limit of three.
 2. Give the PR number and round to `review-responder`; fix what it accepts, push, and request review again. A local review posts nothing on the PR, so pass it the full review output and the reviewed SHA too; those findings are open until each is fixed or answered.
 3. Never more than 3 rounds (owner, 2026-12-23), fixes included: fewer is better, and a clean first round ends it. Never start a fourth.
 4. Still disputed after round 3: stop and send the owner, in Russian, each point with Codex's view, Claude's view and a recommendation. The owner decides.
 
 **Merging (owner's standing permission, 2026-12-23).** Squash-merge into `main` without asking when all of these hold:
 
-- Codex reviewed the current head commit and no finding is open or disputed. A review that hit a limit or was cut off does not count.
+- Codex, or `fallback-reviewer` when Codex could not, reviewed the current head commit and no finding is open or disputed. A review that hit a limit or was cut off does not count.
 - CI is green on that commit and there is no conflict.
 
 Merge that exact commit: `gh pr merge --squash --match-head-commit <sha>`, or `-f sha=<sha>` on the merge API. If the head has moved, review again.
