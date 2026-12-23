@@ -54,6 +54,7 @@ export const managementEvents = managementSchema.table(
     occurrences: integer("occurrences").default(1).notNull(),
     firstSeenAt: timestampWithTimezone("first_seen_at").defaultNow().notNull(),
     lastSeenAt: timestampWithTimezone("last_seen_at").defaultNow().notNull(),
+    notifyClaimedAt: timestampWithTimezone("notify_claimed_at"),
     notifiedAt: timestampWithTimezone("notified_at"),
     readAt: timestampWithTimezone("read_at"),
     issueNumber: integer("issue_number"),

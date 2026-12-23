@@ -15,11 +15,63 @@ export const ERROR_JOURNAL_STACK_LIMIT = 16_384;
 export const ERROR_JOURNAL_FRAME_LIMIT = 5;
 export const ERROR_JOURNAL_DEADLINE_MS = 10_000;
 
-const TELEGRAM_TOKEN = /\b\d{6,12}:[A-Za-z0-9_-]{20,}\b/gu;
+// No word boundary in front: Bot API URLs carry the token as `/bot<token>/`.
+const TELEGRAM_TOKEN = /(?<!\d)\d{6,12}(?::|%3A)[A-Za-z0-9_-]{20,}/giu;
 const API_KEY = /\b(?:sk|exa)[-_][A-Za-z0-9][A-Za-z0-9_-]{15,}\b/giu;
 const BEARER_TOKEN = /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/giu;
 const POSTGRES_PASSWORD = /(\bpostgres(?:ql)?:\/\/[^:\s/@]+:)[^@\s]+(@)/giu;
-const OWN_FRAME = /\b((?:src|dist)\/[A-Za-z0-9._/-]+\.(?:ts|js)):(\d+):\d+\b/gu;
+// A whole stack-frame line, so text quoted in a message is not taken for code.
+const OWN_FRAME =
+  /^\s+at (?:[^\n]*\()?(?:file:\/\/)?\/(?:[^\s():]*\/)?((?:src|dist)\/[A-Za-z0-9._/-]+\.(?:ts|js)):(\d+):\d+\)?$/gmu;
+
+/**
+ * The only codes that may leave the database. They end up in the title of a
+ * public GitHub issue, and an arbitrary `error.code` can hold anything a
+ * provider or a library put there. An unknown one is reported as
+ * `unexpected_error` and kept, redacted, in the private message.
+ */
+const PUBLIC_CODES: ReadonlySet<string> = new Set([
+  "admin_delivery_failed",
+  "ai_providers_exhausted",
+  "claim_lost",
+  "claim_not_owned",
+  "curation_not_configured",
+  "draft_validation_failed",
+  "exa_daily_content_cap",
+  "exa_daily_fact_search_cap",
+  "exa_daily_search_cap",
+  "failure_ledger_unavailable",
+  "invalid_candidate_ids",
+  "news_job_failed",
+  "non_retryable_update",
+  "notification_failed",
+  "pipeline_busy",
+  "poll_failed",
+  "provider_failed",
+  "provider_unavailable",
+  "publication_unresolved",
+  "research_evidence_unavailable",
+  "research_failed",
+  "review_delivery_failed",
+  "runtime_start_failed",
+  "runtime_unhandled_error",
+  "schedule_pause_failed",
+  "scheduled_run_failed",
+  "scheduler_unavailable",
+  "timeout",
+  "usage_write_failed",
+  "worker_iteration_failed",
+  // Node system errors
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ENOTFOUND",
+  "EPIPE",
+  "ETIMEDOUT",
+]);
+/** PostgreSQL error codes: five characters, the first two a class number. */
+const SQLSTATE = /^(?:0[0-9A-Z]|[1-5][0-9A-Z]|P0|XX)[0-9A-Z]{3}$/u;
+const UNKNOWN_CODE = "unexpected_error";
 
 function cap(value: string, maximum: number): string {
   return value.length <= maximum ? value : value.slice(0, maximum);
@@ -52,13 +104,11 @@ function eventSource(value: string): string {
 
 function eventCode(error: unknown, explicit: string | undefined): string {
   const fromError = (error as { code?: unknown } | null)?.code;
-  const candidate = explicit ?? (typeof fromError === "string" ? fromError : errorName(error));
-  const normalized = candidate
-    .trim()
-    .replace(/[^A-Za-z0-9_.:-]+/gu, "_")
-    .replace(/^[^A-Za-z0-9]+/u, "")
-    .slice(0, 128);
-  return normalized || "unknown";
+  const candidate = explicit ?? fromError;
+  if (typeof candidate !== "string") return UNKNOWN_CODE;
+  return PUBLIC_CODES.has(candidate) || SQLSTATE.test(candidate)
+    ? candidate
+    : UNKNOWN_CODE;
 }
 
 function errorMessage(error: unknown): string {
@@ -82,6 +132,7 @@ export function ownErrorStackFrames(error: unknown): string[] {
     const rawPath = match[1];
     const line = match[2];
     if (!rawPath || !line || rawPath.includes("..")) continue;
+    if (match[0].includes("node_modules")) continue;
     const path = rawPath
       .replace(/^dist\//u, "src/")
       .replace(/\.js$/u, ".ts");
@@ -113,6 +164,12 @@ export function prepareErrorJournalEvent(
 ): PersistManagementEventInput {
   const source = eventSource(input.source);
   const code = eventCode(input.error, input.code);
+  const originalCode =
+    input.code ?? (input.error as { code?: unknown } | null)?.code;
+  const detail =
+    code === UNKNOWN_CODE && typeof originalCode === "string"
+      ? `[${originalCode}] ${errorMessage(input.error)}`
+      : errorMessage(input.error);
   return {
     fingerprint: errorJournalFingerprint({
       source,
@@ -123,7 +180,7 @@ export function prepareErrorJournalEvent(
     source,
     code,
     message:
-      redactErrorJournalText(errorMessage(input.error), ERROR_JOURNAL_MESSAGE_LIMIT) ||
+      redactErrorJournalText(detail, ERROR_JOURNAL_MESSAGE_LIMIT) ||
       "Unknown error",
     stack: errorStack(input.error),
   };
@@ -142,19 +199,31 @@ export class ErrorJournalRecorder implements ErrorJournalRecorderPort {
    * before shutdown starts, and an unreachable database must not hold that up.
    */
   async record(input: RecordErrorJournalEventInput): Promise<void> {
+    const expired = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, this.deadlineMs);
+      timer = setTimeout(() => {
+        expired.abort();
+        resolve();
+      }, this.deadlineMs);
     });
-    await Promise.race([this.write(input), deadline]);
+    await Promise.race([this.write(input, expired.signal), deadline]);
     clearTimeout(timer);
   }
 
-  private async write(input: RecordErrorJournalEventInput): Promise<void> {
+  /** The repository bounds each query; an expired write starts nothing more. */
+  private async write(
+    input: RecordErrorJournalEventInput,
+    expired: AbortSignal,
+  ): Promise<void> {
     try {
       const event = prepareErrorJournalEvent(input);
       const recorded = await this.events.recordManagementEvent(event);
-      if (!recorded.isNew) return;
+      if (recorded.notified || expired.aborted) return;
+      // Claimed in the database, so that a failed delivery is tried again on a
+      // later occurrence and two concurrent ones still send a single message.
+      if (!(await this.events.claimManagementEventNotification(recorded.id))) return;
+      if (expired.aborted) return;
       const notified = await this.notification.notify({
         source: event.source,
         code: event.code,

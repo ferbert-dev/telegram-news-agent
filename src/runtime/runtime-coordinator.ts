@@ -98,6 +98,8 @@ export class RuntimeCoordinator {
     throw new Error("RuntimeCoordinator has no bound application close callback");
   };
   private _fatalCause: unknown = null;
+  /** Journal writes in flight; shutdown drains them before closing the pool. */
+  private readonly recordings: Promise<void>[] = [];
 
   constructor({
     applicationClose,
@@ -161,7 +163,7 @@ export class RuntimeCoordinator {
         this.state = "running";
       }
     } catch (error) {
-      await this.recordRuntimeError("runtime_start", "runtime_start_failed", error);
+      this.recordRuntimeError("runtime_start", "runtime_start_failed", error);
       try {
         await this.requestStop("startup failure");
       } catch {
@@ -177,28 +179,27 @@ export class RuntimeCoordinator {
 
   reportFatal(error: unknown): Promise<void> {
     if (this._fatalCause === null) {
-      this._fatalCause = error;
-      if (this.errorRecorder) {
-        return this.recordRuntimeError(
-          "runtime_unhandled",
-          "runtime_unhandled_error",
-          error,
-        ).then(() => this.requestStop("worker fatal"));
-      }
+      // `null` means "no fatal error", so `throw null` needs a real one.
+      const cause = error ?? new Error("Unhandled error without a reason");
+      this._fatalCause = cause;
+      this.recordRuntimeError("runtime_unhandled", "runtime_unhandled_error", cause);
     }
     return this.requestStop("worker fatal");
   }
 
-  private async recordRuntimeError(
-    source: string,
-    code: string,
-    error: unknown,
-  ): Promise<void> {
-    try {
-      await this.errorRecorder?.record({ source, code, error });
-    } catch {
-      // Runtime teardown and exit status are never owned by observability.
-    }
+  /** Starts the write and returns at once: stopping never waits its turn. */
+  private recordRuntimeError(source: string, code: string, error: unknown): void {
+    const recorder = this.errorRecorder;
+    if (!recorder) return;
+    this.recordings.push(
+      (async () => {
+        try {
+          await recorder.record({ source, code, error });
+        } catch {
+          // Runtime teardown and exit status are never owned by observability.
+        }
+      })(),
+    );
   }
 
   private requestStop(reason: string): Promise<void> {
@@ -239,6 +240,7 @@ export class RuntimeCoordinator {
     const drains = [
       ...(this.startPromise === null ? [] : [this.startPromise]),
       ...stopPromises,
+      ...this.recordings,
     ];
     const drainResult = Promise.allSettled(drains);
     const firstPhase = await Promise.race([

@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
+import type { ErrorJournalRecorderPort } from "../operations/operations-application.contracts.js";
 import type { RuntimeWorker } from "../runtime/runtime-coordinator.js";
 import type {
   RunScheduledNewsOnceInput,
@@ -68,6 +69,7 @@ export type RunNewsSchedulerLoopOptions = {
   sleepImpl?: SleepImpl;
   random?: () => number;
   log?: NewsSchedulerLog;
+  errorJournal?: ErrorJournalRecorderPort;
   /**
    * `claimToken` and `leaseOwnerId` are deliberately excluded: the use case
    * mints fresh identity per occurrence so each schedule claim and pipeline
@@ -97,6 +99,7 @@ export async function runNewsSchedulerLoop(
     sleepImpl = sleep,
     random = Math.random,
     log,
+    errorJournal,
     runInput,
     onReady,
   } = options;
@@ -125,6 +128,15 @@ export async function runNewsSchedulerLoop(
         break;
       }
       consecutiveFailures += 1;
+      // Only failures around the occurrence land here, above all a schedule that
+      // cannot be claimed. The use case records the ones inside it.
+      await errorJournal
+        ?.record({
+          source: "scheduler_iteration",
+          code: schedulerIterationErrorCode(error),
+          error,
+        })
+        .catch(() => undefined);
       log?.error?.(
         JSON.stringify({
           event: "news_scheduler_iteration_failed",
@@ -183,6 +195,7 @@ export type NewsSchedulerWorkerOptions = {
   sleepImpl?: SleepImpl;
   random?: () => number;
   log?: NewsSchedulerLog;
+  errorJournal?: ErrorJournalRecorderPort;
   runInput?: Omit<
     RunScheduledNewsOnceInput,
     "signal" | "claimToken" | "leaseOwnerId"

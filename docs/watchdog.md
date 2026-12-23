@@ -54,7 +54,9 @@ repository file locations appear publicly; messages and raw stacks stay in the
 database. The event is marked read only after an issue exists. A later run
 retries unread events, searching for the fingerprint before creating an issue.
 Closing the issue resolves the event at the next check, so the same error coming
-back later is reported again. File locations are those of the compiled code
+back later is reported again. A code outside the list in
+`src/operations/error-journal.ts` is published as `unexpected_error`; the
+original is in the private message. File locations are those of the compiled code
 (`dist/...js`). These issues are separate from outage incidents and are not closed by recovery.
 If the host or database is unreachable, the bridge fails and retries on a later
 run. `npm run test:ops` exercises the bridge using fake commands.

@@ -509,9 +509,11 @@ export class NewsAgentModule {
         },
         {
           provide: NEWS_SCHEDULER_WORKER,
-          inject: [SCHEDULER_APPLICATION],
-          useFactory: (scheduler: SchedulerApplicationPort) =>
-            new NewsSchedulerWorker({ scheduler }),
+          inject: [SCHEDULER_APPLICATION, ERROR_JOURNAL_RECORDER],
+          useFactory: (
+            scheduler: SchedulerApplicationPort,
+            errors: ErrorJournalRecorderPort,
+          ) => new NewsSchedulerWorker({ scheduler, errorJournal: errors }),
         },
         {
           provide: TELEGRAM_NEWS_JOB_WORKER,

@@ -19,6 +19,7 @@ create table management.events (
     check (occurrences > 0),
   first_seen_at timestamptz not null default now(),
   last_seen_at timestamptz not null default now(),
+  notify_claimed_at timestamptz,
   notified_at timestamptz,
   read_at timestamptz,
   issue_number integer

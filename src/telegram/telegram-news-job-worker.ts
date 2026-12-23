@@ -188,6 +188,15 @@ export class TelegramNewsJobWorker implements RuntimeWorker {
       try {
         idle = (await this.runOnce(signal)) === "idle";
       } catch (error) {
+        if (!signal.aborted) {
+          await this.options.errorJournal
+            ?.record({
+              source: "telegram_news_job_worker",
+              code: "worker_iteration_failed",
+              error,
+            })
+            .catch(() => undefined);
+        }
         this.options.log?.error?.(
           JSON.stringify({
             event: "telegram_news_job_worker_failed",

@@ -297,6 +297,33 @@ test("RuntimeCoordinator programmatic close and fatal share one stop promise", a
   assert.strictEqual(coordinator.fatalCause, coordinator.fatalCause);
 });
 
+test("RuntimeCoordinator stops at once on a fatal error and drains the journal before closing", async () => {
+  const events: string[] = [];
+  let finishRecord: () => void = () => {};
+  const coordinator = new RuntimeCoordinator({
+    applicationClose: async () => { events.push("application.close"); },
+    signalSource: createSignalSource().source,
+    stopGracePeriodMs: 25_000,
+    errorRecorder: {
+      record: () => new Promise<void>((resolve) => {
+        finishRecord = () => { events.push("recorded"); resolve(); };
+      }),
+    },
+    workers: [createWorker("worker", events)],
+  });
+  await coordinator.start();
+
+  // `null` is the marker for "no fatal error", so it must not survive as one.
+  const stopping = coordinator.reportFatal(null);
+  assert.equal(coordinator.stopSignal.aborted, true);
+  assert.notEqual(coordinator.fatalCause, null);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(events.includes("application.close"), false);
+  finishRecord();
+  await stopping;
+  assert.ok(events.indexOf("recorded") < events.indexOf("application.close"));
+});
+
 test("RuntimeCoordinator gives ready workers a bounded background-fatal reporter", async () => {
   const events: string[] = [];
   const recorded: unknown[] = [];

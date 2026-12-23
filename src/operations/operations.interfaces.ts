@@ -110,6 +110,7 @@ export type PersistManagementEventInput = {
 export type RecordManagementEventResult = {
   id: string;
   isNew: boolean;
+  notified: boolean;
   firstSeenAt: string;
 };
 
@@ -117,5 +118,7 @@ export interface ManagementEventsRepositoryPort {
   recordManagementEvent(
     input: PersistManagementEventInput,
   ): Promise<RecordManagementEventResult>;
+  /** True for one caller at a time, at most every few minutes until notified. */
+  claimManagementEventNotification(id: string): Promise<boolean>;
   markManagementEventNotified(id: string): Promise<boolean>;
 }

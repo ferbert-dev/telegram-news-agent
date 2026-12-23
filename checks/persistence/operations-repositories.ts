@@ -211,23 +211,36 @@ test("OperationsPersistenceModule exports narrow interface tokens backed by one 
 test("management event recording parameterizes redacted fields and reports insert versus recurrence", async () => {
   const calls: RecordedCall[] = [];
   let occurrences = 0;
+  const session: string[] = [];
+  const released: unknown[] = [];
   const pool = {
-    async query(
-      query: string | { text: string; values?: unknown[] },
-      parameters: unknown[] = [],
-    ) {
-      const call = queryParts(query, parameters);
-      calls.push(call);
-      if (/^update management\.events/im.test(call[0])) {
-        return { rows: [{ id: call[1][0] }] };
-      }
-      occurrences += 1;
+    async query() { throw new Error("journal queries must be bounded"); },
+    async connect() {
       return {
-        rows: [{
-          id: "00000000-0000-4000-8000-000000000001",
-          occurrences,
-          first_seen_at: new Date("2026-12-23T10:00:00.000Z"),
-        }],
+        release(failure?: Error) { released.push(failure); },
+        async query(
+          query: string | { text: string; values?: unknown[] },
+          parameters: unknown[] = [],
+        ) {
+          const call = queryParts(query, parameters);
+          if (/^(begin|commit|set local)/i.test(call[0])) {
+            session.push(call[0]);
+            return { rows: [] };
+          }
+          calls.push(call);
+          if (/^update management\.events/im.test(call[0])) {
+            return { rows: [{ id: call[1][0] }] };
+          }
+          occurrences += 1;
+          return {
+            rows: [{
+              id: "00000000-0000-4000-8000-000000000001",
+              occurrences,
+              first_seen_at: new Date("2026-12-23T10:00:00.000Z"),
+              notified: false,
+            }],
+          };
+        },
       };
     },
   } as unknown as Pool;
@@ -247,6 +260,7 @@ test("management event recording parameterizes redacted fields and reports inser
   assert.deepEqual(await repository.recordManagementEvent(input), {
     id: "00000000-0000-4000-8000-000000000001",
     isNew: true,
+    notified: false,
     firstSeenAt: "2026-12-23T10:00:00.000Z",
   });
   assert.equal((await repository.recordManagementEvent(input)).isNew, false);
@@ -268,6 +282,14 @@ test("management event recording parameterizes redacted fields and reports inser
   ]);
   assert.equal(calls[0]?.[0].includes(input.message), false);
   assert.deepEqual(calls[2]?.[1], ["00000000-0000-4000-8000-000000000001"]);
+  // Bounded on the server, and every connection given back.
+  assert.deepEqual(session.slice(0, 4), [
+    "begin",
+    "set local statement_timeout = 3000",
+    "set local lock_timeout = 2000",
+    "commit",
+  ]);
+  assert.deepEqual(released, [undefined, undefined, undefined]);
 });
 
 test("reading a pipeline lease is a plain select that never mutates the lease it reports on", async () => {

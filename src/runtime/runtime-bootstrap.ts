@@ -80,7 +80,13 @@ export async function bootstrapRuntime(
           // two pg pools and two lease owners.
           imports: [options.applicationModule],
         }
-      : { workers: options.workers }),
+      : {
+          workers: options.workers,
+          // The recorder is exported by the application module too.
+          ...(options.errorRecorderToken
+            ? { imports: [options.applicationModule] }
+            : {}),
+        }),
     signalSource: options.signalSource,
     stopGracePeriodMs: options.stopGracePeriodMs,
     onSecondSignal: options.onSecondSignal,

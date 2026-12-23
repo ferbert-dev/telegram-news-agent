@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { Pool } from "pg";
+import type { Pool, QueryConfig, QueryResultRow } from "pg";
 
 import type {
   ManagementEventsRepositoryPort,
@@ -14,7 +14,13 @@ type RecordedEventRow = {
   id: string;
   occurrences: number;
   first_seen_at: string | Date;
+  notified: boolean;
 };
+
+const STATEMENT_TIMEOUT_MS = 3_000;
+const LOCK_TIMEOUT_MS = 2_000;
+/** Client-side, for a connection that is dead rather than slow. */
+const QUERY_TIMEOUT_MS = 4_000;
 
 @Injectable()
 export class ManagementEventsRepository
@@ -28,19 +34,52 @@ export class ManagementEventsRepository
     super(pool, database);
   }
 
+  /**
+   * The pool is shared with polling and publishing and has no statement
+   * timeout. Journal queries carry their own, so that a blocked one gives its
+   * connection back instead of holding it.
+   */
+  private async bounded<T extends QueryResultRow>(
+    text: string,
+    values: unknown[],
+  ): Promise<T[]> {
+    const client = await this.pool.connect();
+    let failure: Error | undefined;
+    const run = (statement: string, parameters?: unknown[]) =>
+      client.query<T>({
+        text: statement,
+        values: parameters,
+        query_timeout: QUERY_TIMEOUT_MS,
+      } as QueryConfig);
+    try {
+      await run("begin");
+      await run(`set local statement_timeout = ${STATEMENT_TIMEOUT_MS}`);
+      await run(`set local lock_timeout = ${LOCK_TIMEOUT_MS}`);
+      const result = await run(text, values);
+      await run("commit");
+      return result.rows;
+    } catch (error) {
+      failure = error instanceof Error ? error : new Error(String(error));
+      throw error;
+    } finally {
+      // A failed connection is closed, which also rolls the transaction back.
+      client.release(failure);
+    }
+  }
+
   recordManagementEvent(
     input: PersistManagementEventInput,
   ): Promise<RecordManagementEventResult> {
     return this.operation("Record management event", async () => {
-      const result = await this.pool.query<RecordedEventRow>(
+      const rows = await this.bounded<RecordedEventRow>(
         `insert into management.events
            (fingerprint, kind, source, code, message, stack)
          values ($1, $2, $3, $4, $5, $6)
          on conflict (fingerprint) where resolved_at is null
          do update set
            occurrences = management.events.occurrences + 1,
-           last_seen_at = now()
-         returning id, occurrences, first_seen_at`,
+           last_seen_at = greatest(management.events.last_seen_at, clock_timestamp())
+         returning id, occurrences, first_seen_at, notified_at is not null as notified`,
         [
           input.fingerprint,
           input.kind,
@@ -50,25 +89,41 @@ export class ManagementEventsRepository
           input.stack,
         ],
       );
-      const row = this.one(result.rows, "Record management event");
+      const row = this.one(rows, "Record management event");
       return {
         id: row.id,
         isNew: row.occurrences === 1,
+        notified: row.notified,
         firstSeenAt: toIsoTimestamp(row.first_seen_at),
       };
     });
   }
 
+  claimManagementEventNotification(id: string): Promise<boolean> {
+    return this.operation("Claim management event notification", async () => {
+      const rows = await this.bounded<{ id: string }>(
+        `update management.events
+         set notify_claimed_at = clock_timestamp()
+         where id = $1 and notified_at is null
+           and (notify_claimed_at is null
+             or notify_claimed_at < clock_timestamp() - interval '5 minutes')
+         returning id`,
+        [id],
+      );
+      return rows.length === 1;
+    });
+  }
+
   markManagementEventNotified(id: string): Promise<boolean> {
     return this.operation("Mark management event notified", async () => {
-      const result = await this.pool.query<{ id: string }>(
+      const rows = await this.bounded<{ id: string }>(
         `update management.events
          set notified_at = now()
          where id = $1 and notified_at is null
          returning id`,
         [id],
       );
-      return result.rows.length === 1;
+      return rows.length === 1;
     });
   }
 }

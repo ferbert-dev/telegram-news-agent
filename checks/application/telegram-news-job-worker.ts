@@ -88,6 +88,21 @@ test("a delivery job delivers and then completes the job", async () => {
   assert.deepEqual(calls, ["claim", "deliver", "renew", "complete"]);
 });
 
+test("a claim that keeps failing reaches the error journal", async () => {
+  const recorded: Array<{ source: string }> = [];
+  const controller = new AbortController();
+  const { worker } = build({
+    jobs: { async claimNextTelegramNewsJob() { throw new Error("claim broke"); } },
+    worker: {
+      errorJournal: { async record(input: { source: string }) { recorded.push(input); } },
+      sleep: async () => { controller.abort(); },
+    },
+  });
+  await worker.start(controller.signal);
+  await worker.stop();
+  assert.deepEqual(recorded.map((entry) => entry.source), ["telegram_news_job_worker"]);
+});
+
 test("an empty queue is idle, and does not touch the workflow", async () => {
   const { worker, calls } = build({
     jobs: { async claimNextTelegramNewsJob() { calls.push("claim"); return null; } },

@@ -47,6 +47,17 @@ echo '{"events":[],"tracked":[7,8]}' > "$work/rows"
 "$repo/ops/error-journal-watchdog.sh"
 [[ "$(cat "$work/resolved")" == 'bash -s -- resolve 7' ]] || fail
 # The frames come out of a production stack: compiled files under /app.
-frames="$(sed -n "s/.*match(\(.*\)\/g) || .*/\1\/g/p" "$repo/ops/error-journal-watchdog.sh")"
-[[ "$(node -e "console.log(('Error: x (src/fake.ts:1)\\n at a (file:///app/dist/telegram/w.js:12:5)\\n at b (/app/node_modules/pg/dist/x.js:3:1)'.match(${frames}) || []).join())")" == dist/telegram/w.js:12 ]] || fail
+code="$(grep -E '^    const frames? = ' "$repo/ops/error-journal-watchdog.sh")"
+found="$(node -e "const existsSync = f => f !== '/app/dist/invented.js'; ${code}
+console.log(frames('Error: see /app/dist/quoted.js:7:1 and\\n    at b (/app/node_modules/pg/dist/x.js:3:1)\\n    at c (/app/dist/invented.js:9:9)\\n    at a (file:///app/dist/telegram/w.js:12:5)').join())")"
+[[ "$found" == dist/telegram/w.js:12 ]] || fail
+# One unreadable issue does not keep a new error from being reported.
+echo '[[]]' > "$work/issues"
+printf '{"tracked":[9],"events":[{"id":"00000000-0000-4000-8000-000000000001","source":"scheduler","code":"timeout","occurrences":1,"fingerprint":"%s","frames":[]}]}\n' "$fp" > "$work/rows"
+if "$repo/ops/error-journal-watchdog.sh" 2>/dev/null; then fail; fi
+[[ "$(wc -l < "$work/created" | tr -d ' ')" == 2 ]] || fail
+# A code that is not one of ours never becomes a public title.
+printf '{"tracked":[],"events":[{"id":"00000000-0000-4000-8000-000000000001","source":"scheduler","code":"sk-proj-ABCDEF123456","occurrences":1,"fingerprint":"%s","frames":[]}]}\n' "$fp" > "$work/rows"
+if "$repo/ops/error-journal-watchdog.sh" 2>/dev/null; then fail; fi
+[[ "$(wc -l < "$work/created" | tr -d ' ')" == 2 ]] || fail
 echo 'error journal bridge checks passed'

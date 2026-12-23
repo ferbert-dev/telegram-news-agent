@@ -71,6 +71,40 @@ test("fingerprints exclude messages and use normalized own-code frames", () => {
   );
 });
 
+test("a token inside a Bot API URL is redacted", () => {
+  const url = `https://api.telegram.org/bot${TELEGRAM_SECRET}/sendMessage`;
+  const event = prepareErrorJournalEvent({
+    source: "scheduled_run",
+    error: errorWith(`request to ${url} failed`, `Error: ${url}\n    at x (/app/src/a.ts:1:1)`),
+  });
+  assert.doesNotMatch(`${event.message}${event.stack}`, /ABCDEFGHIJKLMNOP/);
+});
+
+test("only known codes are public; others stay in the private message", () => {
+  const coded = (code: string) =>
+    prepareErrorJournalEvent({
+      source: "scheduled_run",
+      error: Object.assign(new Error("boom"), { code }),
+    });
+  assert.equal(coded("research_failed").code, "research_failed");
+  assert.equal(coded("ECONNRESET").code, "ECONNRESET");
+  assert.equal(coded("57014").code, "57014");
+  assert.equal(coded("customer_name_leaked").code, "unexpected_error");
+  assert.equal(coded("customer_name_leaked").message, "[customer_name_leaked] boom");
+  const secret = coded(OPENAI_SECRET);
+  assert.equal(secret.code, "unexpected_error");
+  assert.doesNotMatch(secret.message, /ABCDEFGHIJKLMNOP/);
+});
+
+test("a path quoted in a message is not an own-code frame", () => {
+  assert.deepEqual(
+    ownErrorStackFrames(
+      errorWith("x", "Error: see /app/dist/private-detail.js:12:1 now\n    at pg (/app/node_modules/pg/dist/x.js:3:1)\n    at /app/dist/real.js:4:2"),
+    ),
+    ["src/real.ts:4"],
+  );
+});
+
 test("recorder notifies once for a new fingerprint and never throws", async () => {
   let records = 0;
   let notifications = 0;
@@ -82,9 +116,11 @@ test("recorder notifies once for a new fingerprint and never throws", async () =
         return {
           id: "00000000-0000-4000-8000-000000000001",
           isNew: records === 1,
+          notified: marked > 0,
           firstSeenAt: "2026-12-23T10:00:00.000Z",
         };
       },
+      async claimManagementEventNotification() { return true; },
       async markManagementEventNotified() {
         marked += 1;
         return true;
@@ -111,6 +147,7 @@ test("recorder notifies once for a new fingerprint and never throws", async () =
   const failing = new ErrorJournalRecorder(
     {
       async recordManagementEvent() { throw new Error("database unavailable"); },
+      async claimManagementEventNotification() { throw new Error("unused"); },
       async markManagementEventNotified() { throw new Error("unused"); },
     },
     { async notify() { throw new Error("unused"); } },
@@ -118,10 +155,41 @@ test("recorder notifies once for a new fingerprint and never throws", async () =
   );
   await assert.doesNotReject(failing.record({ source: "runtime_start", error }));
 
+  // A message that did not go out is tried again; a claimed one is not doubled.
+  const deliveries: boolean[] = [];
+  let claimable = true;
+  let notified = false;
+  const flaky = new ErrorJournalRecorder(
+    {
+      async recordManagementEvent() {
+        return { id: "a", isNew: false, notified, firstSeenAt: "2026-12-23T10:00:00.000Z" };
+      },
+      async claimManagementEventNotification() { return claimable; },
+      async markManagementEventNotified() { notified = true; return true; },
+    },
+    {
+      async notify() {
+        deliveries.push(deliveries.length > 0);
+        return deliveries.length > 1;
+      },
+    },
+  );
+  await flaky.record({ source: "scheduled_run", error });
+  claimable = false;
+  await flaky.record({ source: "scheduled_run", error });
+  assert.equal(deliveries.length, 1);
+  claimable = true;
+  await flaky.record({ source: "scheduled_run", error });
+  await flaky.record({ source: "scheduled_run", error });
+  assert.deepEqual(deliveries, [false, true]);
+
   // An unreachable database must not hold up the shutdown that follows.
+  let answer: (value: { id: string; isNew: boolean; notified: boolean; firstSeenAt: string }) => void = () => {};
+  let claims = 0;
   const hanging = new ErrorJournalRecorder(
     {
-      recordManagementEvent: () => new Promise(() => {}),
+      recordManagementEvent: () => new Promise((resolve) => { answer = resolve; }),
+      async claimManagementEventNotification() { claims += 1; return true; },
       async markManagementEventNotified() { return true; },
     },
     { async notify() { return true; } },
@@ -129,6 +197,10 @@ test("recorder notifies once for a new fingerprint and never throws", async () =
     20,
   );
   await hanging.record({ source: "runtime_unhandled", error });
+  // And an answer after the deadline starts nothing more.
+  answer({ id: "a", isNew: true, notified: false, firstSeenAt: "2026-12-23T10:00:00.000Z" });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(claims, 0);
 });
 
 test("Telegram notification requires a private review chat and exposes no error text", async () => {

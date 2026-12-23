@@ -46,6 +46,14 @@ test(
       assert.equal(row.occurrences, 2);
       assert.ok(row.last_seen_at >= row.first_seen_at);
 
+      // Two occurrences at once: one of them sends the message.
+      assert.deepEqual(
+        (await Promise.all([
+          repository.claimManagementEventNotification(first.id),
+          repository.claimManagementEventNotification(first.id),
+        ])).sort(),
+        [false, true],
+      );
       assert.equal(await repository.markManagementEventNotified(first.id), true);
       assert.equal(await repository.markManagementEventNotified(first.id), false);
       await pool.query(
