@@ -10,6 +10,7 @@ import {
   type EnrichmentEvidenceMapEntry,
   type EnrichmentLimits,
 } from "./editorial-enrichment.contracts.js";
+import { linklessProse, withSourceBlock } from "../single-source.js";
 import { EDITORIAL_ENRICHMENT_LIMITS } from "./editorial-enrichment.tokens.js";
 
 const Claim = z
@@ -291,8 +292,8 @@ export class EditorialEnrichmentService {
       // Stripping the URLs the model wrote into the prose removes words, so a
       // draft that cleared the minimum before the rebuild can fall under it
       // after -- and the reader gets the rebuilt one.
-      const publishedWords = proseWordCount(published.telegramText, languageCode);
-      const publishedSentences = proseSentenceCount(published.telegramText, languageCode);
+      const publishedWords = proseWordCount(published.telegramText);
+      const publishedSentences = proseSentenceCount(published.telegramText);
       if (publishedWords < this.limits.minWords) {
         lastDiagnostic = `too_short: ${publishedWords} words, minimum ${this.limits.minWords}`;
         previousAttempt = published;
@@ -379,20 +380,8 @@ function languageName(languageCode: string): string {
   return { en: "English", uk: "Ukrainian", de: "German" }[languageCode] ?? "English";
 }
 
-const SOURCE_HEADINGS: Record<string, string> = {
-  en: "Sources",
-  uk: "Джерела",
-  de: "Quellen",
-};
-
 /**
  * The article as a reader gets it: prose with no links in it, then one source.
- *
- * Three things are removed and one is added. The trailing Sources block goes,
- * because it lists whatever was cited. Bare URLs inside the prose go, because
- * the model writes them there. A "Source:" label left stranded by that removal
- * goes with it. Then the primary link is appended once, under the localised
- * heading legacy uses.
  *
  * Attribution is not lost -- it moves into the sentence, by name, which is
  * what the prompt now asks for and what a reader can actually use.
@@ -402,49 +391,31 @@ function withSingleSource(
   primarySourceUrl: string,
   languageCode: string,
 ): EnrichedArticle {
-  const heading = SOURCE_HEADINGS[languageCode] ?? SOURCE_HEADINGS.en;
-  const headingPattern = new RegExp(
-    `\\n\\s*(?:${Object.values(SOURCE_HEADINGS).join("|")}|Sources?|Quellen?|Джерела):?\\s*\\n[\\s\\S]*$`,
-    "iu",
-  );
-  const prose = draft.telegramText
-    .replace(headingPattern, "")
-    // A label immediately before a URL, in any of the three languages, plus
-    // the URL itself. Ordered so the label goes with its link rather than
-    // being left behind as a colon on its own.
-    .replace(
-      /(?:^|[\s(])(?:Source|Sources|Quelle|Quellen|Джерело|Джерела)\s*:?\s*https?:\/\/\S+/giu,
-      "",
-    )
-    .replace(/https?:\/\/\S+/gu, "")
-    .split(/\r?\n/u)
-    .map((line) => line.replace(/[ \t]{2,}/gu, " ").trimEnd())
-    .join("\n")
-    .replace(/\n{3,}/gu, "\n\n")
-    .trim();
-
   return {
     ...draft,
-    telegramText: `${prose}\n\n${heading}:\n${primarySourceUrl}`,
+    telegramText: withSourceBlock(
+      linklessProse(draft.telegramText),
+      primarySourceUrl,
+      languageCode,
+    ),
     sourceUrls: [primarySourceUrl],
   };
 }
 
 /** Sentences before the source block, counted the way proseMetrics does. */
-function proseSentenceCount(telegramText: string, languageCode: string): number {
-  const prose = proseOf(telegramText, languageCode);
+function proseSentenceCount(telegramText: string): number {
+  const prose = proseOf(telegramText);
   return prose ? (prose.match(/[.!?]+(?=\s|$)/gu) ?? []).length : 0;
 }
 
-function proseOf(telegramText: string, languageCode: string): string {
-  const heading = SOURCE_HEADINGS[languageCode] ?? SOURCE_HEADINGS.en;
+function proseOf(telegramText: string): string {
   return telegramText
-    .split(new RegExp(`\\n\\s*(?:${heading}|Sources?|Quellen?|Джерела):?\\s*\\n`, "iu"), 1)[0]
+    .split(/\n\s*(?:Sources?|Quellen?|Джерела):?\s*\n/iu, 1)[0]
     .trim();
 }
 
 /** Words before the source block, which is how the validator counts them. */
-function proseWordCount(telegramText: string, languageCode: string): number {
-  const prose = proseOf(telegramText, languageCode);
+function proseWordCount(telegramText: string): number {
+  const prose = proseOf(telegramText);
   return prose ? prose.split(/\s+/u).length : 0;
 }
