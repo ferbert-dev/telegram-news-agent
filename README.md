@@ -200,6 +200,7 @@ workflow, the source registry, publishing and deployment are covered in
 | [Article template](docs/article-template.md) | The editorial shape every post follows, and why |
 | [Releases](docs/releases.md) | Tags, release branches, and what a tag actually deploys |
 | [Watchdog](docs/watchdog.md) | The unattended production check, its one restart, and incident issues |
+| [Ticket autostart](docs/ticket-autostart.md) | How a labelled GitHub issue starts Claude and what the run may do |
 | [Cutover runbook](docs/nestjs-cutover-runbook.md) | Switching runtimes, and rolling back |
 | [Saving Claude Code tokens](docs/claude-code-token-economy.md) | Orchestrator model, cheap subagents and the optional Jev router (in Russian) |
 | [Cutover readiness](docs/nestjs-cutover-readiness.md) | What was verified before the switch |
