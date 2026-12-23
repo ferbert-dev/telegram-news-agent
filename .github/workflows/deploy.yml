@@ -73,7 +73,7 @@ jobs:
         run: npm ci
 
       - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
+        run: node scripts/audit-gate.mjs
 
       - name: Create test-only Compose environment files
         # Compose requires a declared env_file to EXIST before it will resolve a
