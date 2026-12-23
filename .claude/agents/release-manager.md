@@ -21,3 +21,7 @@ Follow `docs/releases.md` exactly.
    stop, report what the automatic rollback did, and do not retag.
 6. Return a short message in Russian for the owner: the version, the new features and fixes, and whether the
    deploy is healthy. The main session sends it to them in the chat.
+
+From a ticket run you also get a turn: a comment id on lock issue 191 and an issue number. Right before every push and
+before the dispatch, read both. Go on only if that comment is still `<!-- ticket-turn active -->`, was updated less than 3 hours
+ago and has the lowest id of all such comments by `ferbert-dev`, and the ticket issue is open. Otherwise stop and report it.

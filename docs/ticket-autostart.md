@@ -38,8 +38,9 @@ The scheduled task lives in the owner's Claude account, not in this repository. 
 | GitHub identity | posts as `ferbert-dev` through the Claude GitHub App; may push `codex/issue-*` and `release/*`, merge and dispatch workflows |
 
 The Claude GitHub App must be installed on the repository. Without the GitHub event only the schedule
-starts runs, so a ticket waits up to 3 hours. The event can be added only by the owner on that page. The run checks its identity when it takes a turn, and
-stops if it is a different one.
+starts runs, so a ticket waits up to 3 hours. The event can be added only by the owner on that page. Every run checks its identity
+and push permission before it takes a turn, and ends if they are missing. Before relying on the schedule after a change of account or permissions, prove merge and
+deploy with one small real ticket.
 The issues for errors and outages come from `ops/error-journal-watchdog.sh` and the [watchdog](watchdog.md).
 
 ## Safety
@@ -50,6 +51,6 @@ The issues for errors and outages come from `ops/error-journal-watchdog.sh` and 
   unfinished pull request.
 - GitHub events over Claude's hourly cap are dropped. The schedule picks up what was missed.
 - A run may fix code and release it. Any other production change waits for the owner.
-- `needs-owner` stops the work on an issue. Answer in the issue, remove the label, and add `claude` again or wait for the schedule.
+- `needs-owner` stops the work on an issue. Answer in the issue and remove the label, in any order. The next scheduled run goes on.
 
 To stop everything, turn the scheduled task off on the page above.
