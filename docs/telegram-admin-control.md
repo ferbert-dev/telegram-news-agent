@@ -118,4 +118,5 @@ Before production use, verify:
    hashtags, and rejection of model-created tag codes.
 
 Live Telegram QA, database migration execution, Reviewer approval, and QA
-approval remain release gates and must be recorded in Notion before merge.
+approval remain release gates and must be recorded in the pull request before
+merge (`agents/runs/README.md`).
