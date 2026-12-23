@@ -24,14 +24,14 @@ Codex has its own limit and should take implementation work, not only reviews. I
 
 On the Mac, before an implementation task that takes several steps, run `node .claude/scripts/delegate.mjs "<task>"`. It answers `codex` only when plan usage is at 50% or more (`CLAUDE_CODEX_THRESHOLD`) and Jev agrees; the task text then goes to OpenRouter, so never put secrets or personal data in it.
 
-On `codex`: pipe a self-contained brief (goal, files, tests to run) to `codex exec -s workspace-write -o /tmp/codex-last.md -`, read only that file and the diff, run the tests, then commit and open the PR yourself. Planning and orchestration stay with Claude. A PR that Codex wrote still goes through the review loop below.
+On `codex`: first create or reuse the delegated Agent Run (`AGENTS.md`, "Automatic audit handoff"), then pipe a self-contained brief (ticket ID, Agent Run ID, goal, files, tests to run) to `codex exec -s workspace-write -o /tmp/codex-last.md -`, read only that file and the diff, run the tests, then commit and open the PR yourself. Planning and orchestration stay with Claude. A PR that Codex wrote still goes through the review loop below.
 
 ## Codex review loop
 
 After opening a pull request:
 
 1. Comment `@codex review` on it (or, if GitHub review is not connected, run `codex review --base origin/main -c model="gpt-6.3-astra" -c model_reasoning_effort="medium"` on the owner's Mac).
-2. Give the PR number and round to `review-responder`; fix what it accepts, push, and request review again.
+2. Give the PR number and round to `review-responder`; fix what it accepts, push, and request review again. A local review posts nothing on the PR, so pass it the full review output and the reviewed SHA too; those findings are open until each is fixed or answered.
 3. At most 3 rounds. Stop earlier when no open finding is left.
 4. Still disputed after round 3: stop and send the owner, in Russian, each point with Codex's view, Claude's view and a recommendation. The owner decides.
 

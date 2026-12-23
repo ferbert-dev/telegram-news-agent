@@ -6,7 +6,9 @@ model: sonnet
 effort: medium
 ---
 
-Read the Codex review comments on the pull request with `gh api`.
+Read the Codex review comments on the pull request with `gh api`. A local review is not on the PR: it
+arrives in your task with the reviewed SHA. Judge those findings the same way, and report them as open if
+the SHA is not the PR head.
 For each one, check the claim against the code, tests and SQL before judging it.
 
 - Right: mark it "fix" and say what to change. Do not edit files; the main session does.
