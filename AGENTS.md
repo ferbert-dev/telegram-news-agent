@@ -24,6 +24,7 @@ Never document assumptions as implemented facts. Never store secrets, tokens, pa
 - Tickets are items of the [GitHub Project](https://github.com/users/ferbert-dev/projects/1) with the fields `Status`, `Priority` (P0 to P3) and `Area`. This repository is public and the board is private, so a ticket stays a draft item. Do not convert it to an issue unless its text is safe for the public.
 - Read and change the board with `gh project` on a machine whose GitHub CLI has the `project` scope, currently the owner's Mac. Cloud sessions cannot reach GitHub Projects. For them the start-of-task gate is met by a ticket brief instead: title, status, scope, dependencies, and acceptance criteria. The brief comes from a session on the Mac that read the board, or from the owner's own request when no ticket exists yet. If neither gives the scope and dependencies, get the brief before starting. The pull request repeats the title and states the needed status, and the board is changed from the Mac.
 - An Epic is a draft item. Its tickets name it on a `Parent:` line in their body, and dependencies on a `Depends on:` line.
+- Pull requests are public. When a ticket title would reveal an unfixed vulnerability or another private detail, use a neutral title in public text and note the pull request number in the ticket.
 - If the board and a pull request disagree, the merged code decides, and the board is corrected.
 
 ## Start-of-task gate
@@ -132,7 +133,7 @@ Role contracts and escalation boundaries are in `agents/roles.md`.
 - Baseline commands include `npm run typecheck`, `npm test`, `npm run test:drizzle`, `npm run test:drizzle:sources`, and clean-database integration checks when persistence changes.
 - User-visible Telegram, scheduler, deployment, or database behavior requires QA evidence.
 - Do not merge, deploy, cut over, rotate secrets, change network exposure, delete data, or retire rollback infrastructure without explicit authority for that action.
-- A PR description must name its ticket by title and include the Agent Run record, scope, why, tests, risks, rollback, and follow-ups.
+- A PR description must name its ticket by title (or a neutral one, see "Task board") and include the Agent Run record, scope, why, tests, risks, rollback, and follow-ups.
 
 ## Graphify
 
