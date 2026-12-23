@@ -118,7 +118,7 @@ The whole desk is operated from Telegram: `/news`, `/settings`, `/stats`,
 | --- | --- |
 | TypeScript runtime | 31 NestJS modules · 211 files · ~27,500 lines |
 | Tests | 900+ test cases · 18 end-to-end scenarios · 17 compiled-build checks |
-| Database | PostgreSQL 17 · 39 migrations |
+| Database | PostgreSQL 17 · 40 migrations |
 | History | 180 merged pull requests since June 2026 |
 | In production | v2.1.2 on the NestJS runtime |
 

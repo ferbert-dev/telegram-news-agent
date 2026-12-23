@@ -17,7 +17,7 @@ Last verified: **2026-12-23**, from a read-only
 | Telegram | Bot answers, polling mode, no webhook, 0 pending updates, channel reachable |
 | Channel | Automatic approval, a run every 12 hours, night pause 22:00–08:00 Europe/Madrid. Last scheduled run, on v2.1.1, 2026-12-23 20:22 UTC: published |
 | Database | PostgreSQL 17, 40 ordered migrations; v2.1.2 added one, which disables the two arXiv sources |
-| AI | OpenAI, Gemini and Exa keys present. OpenAI drafts and enrichment succeed; choosing among feed candidates succeeds since v2.1.1 |
+| AI | OpenAI, Gemini and Exa keys present. OpenAI drafts and enrichment succeed; choosing among feed candidates succeeded in the first run on v2.1.1 (#197) |
 
 No scheduled run had happened on v2.1.2 yet when this was checked; the next one
 is due 2026-12-24 08:26 UTC. It is the first to use the plain-language prompt.
