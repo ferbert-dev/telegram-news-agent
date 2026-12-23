@@ -13,7 +13,9 @@ Sources of truth, in order: checked-in code + ordered SQL migrations + tests + g
 The owner has small usage limits.
 
 - Answer briefly: lead with the result, no restating the question, no recap of steps.
-- For repository scans use the `repo-scanner` subagent (Sonnet); keep `deep-thinker` (Opus) for hard or high-stakes questions. Do not spawn either for a one-file lookup.
+- The main session (Opus) decides; hand routine work to cheap subagents: `repo-scanner` (scans), `git-runner` (commit and push), `server-inspector` (read-only server checks).
+- Delegate only multi-step or noisy work. A one-file lookup or a single command is cheaper done directly.
+- Keep one model for the whole session: switching models drops the prompt cache.
 - Read narrow ranges, not whole files. Details: `docs/claude-code-token-economy.md`.
 
 ## Commands

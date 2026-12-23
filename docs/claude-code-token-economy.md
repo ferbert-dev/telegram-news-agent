@@ -1,34 +1,46 @@
 # Экономия токенов в Claude Code
 
-## Что уже в репозитории
+## Схема: один оркестратор, дешёвые исполнители
 
-- `.claude/settings.json`: `opusplan` (Opus в режиме плана, Sonnet при выполнении). Режим плана: Shift+Tab.
-- `.claude/agents/repo-scanner.md`: сканирование на Sonnet с низким effort.
-- `.claude/agents/deep-thinker.md`: сложные вопросы на Opus.
-- `CLAUDE.md`: правило отвечать кратко.
+| Кто | Модель | Что делает |
+| --- | --- | --- |
+| Основная сессия (`.claude/settings.json`) | Opus 5.6 | решает, планирует, проверяет |
+| `repo-scanner` | Sonnet, low | поиск и обход репозитория |
+| `git-runner` | Haiku, low | commit и push рабочей ветки |
+| `server-inspector` | Sonnet, low | проверка сервера, только чтение |
 
-Привычки: `/clear` между задачами, `/usage` чтобы видеть расход.
+Почему так: у каждой модели свой кэш промпта. Смена модели в основной сессии заставляет заново обработать всю историю.
+Субагент работает в отдельном контексте, и кэш основной сессии не трогает.
 
-## Jev (выбор модели и effort на каждый запрос), только локально
+Когда не делегировать: у субагента свой контекст, и он тоже стоит токенов. Одну команду или один файл дешевле сделать прямо в сессии.
 
-Это мод `jev-model-router` из `davila7/claude-code-templates` (MIT). Нужен Claude Code 2.1.259+.
-Решение принимает Jev через OpenRouter (платно, по ключу OpenRouter); сами модели работают по вашей подписке.
+Привычки: модель не менять посреди сессии, `/clear` между задачами, `/usage` чтобы видеть расход и промахи кэша.
 
-1. В корне локального клона этого репозитория:
+## Jev: только effort, не модель
 
-       npx claude-code-templates@latest --mod productivity/jev-model-router
+Мод `jev-model-router` из `davila7/claude-code-templates` (MIT), Claude Code 2.1.271+. Только локально.
+Решение принимает Jev через OpenRouter (платно), сами модели работают по подписке.
 
-2. Запуск (в первый раз подтвердить доверие к папке):
+| Настройка | Значение | Почему |
+| --- | --- | --- |
+| `routeMainModel` | `false` | смена модели сбрасывает кэш |
+| `routeSubagentModel` | `false` | модели субагентов уже заданы в `.claude/agents/`, мод может их заменить |
+| `routeMainEffort` | `true` | на Opus 5.6 по подписке смена effort кэш сохраняет |
+| `provider` | `openrouter` | ключ вводится через `/config` в `openrouterApiKey` |
 
-       CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1 claude
+Выигрыш: простые запросы получают низкий effort и меньше токенов на размышление. Размер экономии не измерен:
+неделю поработайте без Jev, неделю с ним, сравните `/usage`.
 
-3. В `/config` у мода: `provider` = `openrouter`, ключ в `openrouterApiKey`.
-   Ключ вводить именно через `/config`: значение, вписанное руками в `settings.json`, мод не получает.
-4. Проверка: в начале сессии строка `[jev-model-router] ready on openrouter`.
+Установка, в корне локального клона:
+
+    npx claude-code-templates@latest --mod productivity/jev-model-router
+    CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1 claude
+
+Проверка: в начале сессии строка `[jev-model-router] ready on openrouter`.
 
 Важно:
 
-- С `provider: openrouter` полный текст каждого запроса уходит в OpenRouter. По умолчанию (`builtin`) не уходит ничего.
-- `routeMainModel` лучше оставить выключенным: смена модели посреди сессии сбрасывает кэш промпта.
-- `routeSubagentModel` (включён) может выбрать субагенту другую модель, чем указана в `.claude/agents/`.
+- С `provider: openrouter` полный текст каждого запроса уходит в OpenRouter. С `builtin` (по умолчанию) не уходит ничего.
 - Мод в раннем доступе. В облачных сессиях не проверялся.
+
+Источники: [кэш промпта](https://code.claude.com/docs/en/prompt-caching), [субагенты](https://code.claude.com/docs/en/sub-agents).
