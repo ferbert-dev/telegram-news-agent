@@ -14,9 +14,14 @@ test('takes the fuller window and ignores one that has reset', () => {
 });
 
 test('asks Jev only above the threshold', async () => {
-  const never = async () => assert.fail('called Jev');
+  let calls = 0;
+  const never = async () => {
+    calls += 1;
+    return answer('codex')();
+  };
   assert.equal((await decide({ task: 't', limits, threshold: 60, apiKey: 'k', fetchImpl: never })).to, 'claude');
   assert.equal((await decide({ task: 't', limits: null, apiKey: 'k', fetchImpl: never })).to, 'claude');
+  assert.equal(calls, 0);
   assert.equal((await decide({ task: 't', limits, apiKey: 'k', fetchImpl: answer('codex') })).to, 'codex');
   assert.equal((await decide({ task: 't', limits, apiKey: 'k', fetchImpl: answer('claude') })).to, 'claude');
 });

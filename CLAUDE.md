@@ -30,7 +30,7 @@ On `codex`: pipe a self-contained brief (goal, files, tests to run) to `codex ex
 
 After opening a pull request:
 
-1. Comment `@codex review` on it (or, if GitHub review is not connected, run `codex review -m gpt-6.3-astra` on the owner's Mac, medium effort).
+1. Comment `@codex review` on it (or, if GitHub review is not connected, run `codex review --base origin/main -c model="gpt-6.3-astra" -c model_reasoning_effort="medium"` on the owner's Mac).
 2. Give the PR number and round to `review-responder`; fix what it accepts, push, and request review again.
 3. At most 3 rounds. Stop earlier when no open finding is left.
 4. Still disputed after round 3: stop and send the owner, in Russian, each point with Codex's view, Claude's view and a recommendation. The owner decides.

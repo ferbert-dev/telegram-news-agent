@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Status line: shows plan usage and saves it for delegate.mjs, which cannot see it otherwise.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -11,6 +11,8 @@ try {
 } catch {}
 
 const limits = data.rate_limits;
+// No figures now means unknown: an old snapshot must not send a task to the paid Jev call.
+if (!limits) rmSync(file, { force: true });
 const parts = [data.model?.display_name ?? 'Claude'];
 if (limits) {
   mkdirSync(dirname(file), { recursive: true });
