@@ -28,7 +28,7 @@ Build and operate a service that publishes useful, well-researched articles to T
 - Article synthesis and editorial quality.
 - Scheduling and publishing reliability.
 - Human approval and escalation points.
-- Observability through Notion tickets and Agent Runs logs.
+- Observability through the task board and Agent Run records.
 - Maintainable, extendable code.
 
 ## Orchestrator Next-Step Loop
@@ -57,11 +57,12 @@ Output:
 - Acceptance criteria.
 ```
 
-The Orchestrator should create or update a Notion ticket from this output and record a run entry in `Agent Runs`.
+The Orchestrator should create or update a ticket on the task board from this output and record an Agent Run entry.
 
 ## Mandatory Agent Run Audit
 
-Every agent invocation must be recorded in the Notion `Agent Runs` database.
+Every agent invocation must be recorded in the pull request, or in the ticket when
+there is none. `agents/runs/README.md` has the format.
 This applies to Orchestrator, Planner, Researcher, Builder, Reviewer, QA, Ops,
 and Documentation runs, including read-only, failed, cancelled, and blocked
 runs.
@@ -71,13 +72,12 @@ At run start, the agent must create an entry containing:
 - Run name and agent role.
 - Related ticket or task.
 - `Started At` timestamp.
-- Status set to the database's active/running value.
+- Status `Running`.
 - Short objective or expected result.
 
 Before the run ends, the same entry must be updated with:
 
-- Final status: succeeded, failed, blocked, or cancelled using the database's
-  available status values.
+- Final status: succeeded, failed, blocked, or cancelled.
 - `Finished At` and duration.
 - Concise result summary.
 - Links to relevant ticket, branch, pull request, files, publication, or
@@ -90,8 +90,7 @@ Rules:
 - A failed or blocked run must still be finalized.
 - Never put tokens, API keys, passwords, or other secrets in an audit entry.
 - An agent task is not complete until its `Agent Runs` entry is finalized.
-- If Notion is temporarily unavailable, record the audit payload locally and
-  backfill it before marking the ticket Done.
+- Put every entry into the pull request or ticket before marking the ticket Done.
 
 ## Branch And Pull Request Rules
 
@@ -99,7 +98,7 @@ Rules:
 - Use branch names that start with `codex/`.
 - One ticket should map to one branch and one pull request unless the Orchestrator explicitly splits the work.
 - Do not commit directly to `main`.
-- A pull request must include the ticket link or ticket path, summary, tests or verification, risks, and follow-up work.
+- A pull request must include the ticket title (or a neutral one under the "Task board" rule in `AGENTS.md`), its Agent Run records, summary, tests or verification, risks, and follow-up work.
 - No implementation is Done until a Reviewer agent has reviewed the pull request.
 - The Reviewer should prioritize correctness, maintainability, extensibility, security, and missing tests.
 - QA review is required for user-visible publishing behavior, scheduler behavior, Telegram posting, or production/deployment changes.
@@ -111,7 +110,7 @@ Rules:
 - Keep tickets small enough to execute independently.
 - Assign one primary role per ticket.
 - Spawn parallel agents only when their tasks are independent.
-- Do not store secrets in Notion or source control.
+- Do not store secrets on the task board, in GitHub, in Notion, or in source control.
 - Escalate credential, cost, deletion, deployment, and production-risk decisions.
 - Do not mark implementation tickets Done without a branch, pull request, review, and logged outcome.
 - Require every agent to create and finalize an `Agent Runs` audit entry for

@@ -5,7 +5,7 @@ NestJS application services now cover Usage, Settings, Catalog/Research,
 Operations, Editorial, Telegram control and scheduled-news one-shot
 orchestration; production composition and entrypoints remain legacy.
 
-Notion Epic: Engineer Telegram News Agent into a modular NestJS platform
+Epic: Engineer Telegram News Agent into a modular NestJS platform
 
 ## Outcome
 
@@ -255,7 +255,7 @@ Blueprint + executable database contract
   Retirement or explicit follow-up -> Epic retrospective
 ```
 
-One implementation slice normally maps to one Notion ticket, one `codex/*` branch, one pull request and one independent closure review. A ticket becomes `Ready` only when every `Depends On` relation is terminal and successful.
+One implementation slice normally maps to one ticket on the task board, one `codex/*` branch, one pull request and one independent closure review. A ticket becomes `Ready` only when every ticket on its `Depends on:` line is done.
 
 ### Verified standalone lifecycle foundation
 

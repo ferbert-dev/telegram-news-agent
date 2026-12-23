@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This project uses a traceable delivery loop instead of unstructured feature work. Notion keeps intent and status, GitHub keeps implementation evidence, the repository keeps executable truth, and Graphify accelerates navigation without replacing source verification.
+This project uses a traceable delivery loop instead of unstructured feature work. The private GitHub Project keeps intent and status, pull requests keep implementation evidence, the repository keeps executable truth, and Graphify accelerates navigation without replacing source verification.
 
 ## Work hierarchy
 
@@ -15,7 +15,7 @@ Product goal
     └── Epic retrospective
 ```
 
-An Epic is required when work spans multiple independent slices, modules, migrations, releases, or agents. Every sub-task links to the Epic using the Notion `Parent Ticket` relation.
+An Epic is required when work spans multiple independent slices, modules, migrations, releases, or agents. Every sub-task names the Epic on the `Parent:` line of its body.
 
 ## Definition of Ready
 
@@ -79,27 +79,24 @@ The retrospective may propose process changes and create bounded tickets. It can
 | Review | Evidence complete; independent review active |
 | Blocked | Named decision or external state prevents progress |
 | Done | All closure gates passed |
-| Won't Do | Intentionally abandoned or superseded with reason |
-| Archive | Obsolete organizational record preserved for history |
 
-Never delete completed historical tickets merely because the implementation evolved. Use `Won't Do` when an acceptance gate was intentionally abandoned; do not mark it `Done` without evidence.
+Never delete completed historical tickets merely because the implementation evolved. When work is intentionally abandoned or superseded, write the reason in the item and archive it on the board; do not mark it `Done` without evidence.
 
-## Notion records
+## Where records live
 
-- Hub: Agent Ops - News Channel Project
-- Tickets: Delivery board
-- Agent Registry: Role contracts
-- Agent Runs: Execution audit
-- Active Epic: NestJS platform migration
+- Tickets: the private GitHub Project [Telegram News Agent](https://github.com/users/ferbert-dev/projects/1)
+- Role contracts: `agents/roles.md`
+- Agent Runs: the pull request description (`agents/runs/README.md`)
+- Notion: a copy of the documentation. Tickets completed before 2026-12-23 stay there as history.
 
 ## Three-layer traceability
 
 Every completed implementation should be traceable as:
 
 ```text
-Notion Epic / Ticket / Agent Runs
+GitHub Project Epic / Ticket
         ↓
-Git branch / commit / PR / CI
+Git branch / commit / PR with Agent Runs / CI
         ↓
 Repository code / migrations / docs / tests
 ```

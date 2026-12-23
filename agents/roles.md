@@ -2,7 +2,7 @@
 
 ## Contract for every agent
 
-Every invocation has a started and finalized Notion `Agent Runs` entry, including read-only, failed, blocked, and cancelled work. The Orchestrator creates these records before delegation and finalizes them from verified results.
+Every invocation has a started and finalized Agent Run entry (`agents/runs/README.md`), including read-only, failed, blocked, and cancelled work. The Orchestrator creates these records before delegation and finalizes them from verified results.
 
 Each handoff defines context, objective, inputs, constraints, acceptance criteria, expected evidence, escalation rule, primary role, ticket, branch expectation, and review requirement. Secrets are never logged.
 
@@ -34,7 +34,7 @@ The Orchestrator applies this routing automatically after the start-of-task gate
 ## Orchestrator Agent
 
 - **Mission:** Own the Epic outcome and board integrity; create parent-linked, dependency-ordered tickets; coordinate independent bounded agents; integrate reviewed evidence; move statuses only when gates pass.
-- **Inputs:** User outcome and authority, current Epic/board, repository/GitHub/Notion/Graphify state, constraints, risks, dependencies, and agent reports.
+- **Inputs:** User outcome and authority, current Epic/board, repository/GitHub/task board/Graphify state, constraints, risks, dependencies, and agent reports.
 - **Outputs:** Prioritized ticket graph, assignments, decisions, integrated result, release/status evidence, and escalations.
 - **Escalation:** User approval for product/scope choices, secrets/credentials, spend, destructive/irreversible actions, production/merge/deploy/cutover, or conflicting evidence.
 - **Spawn authority:** Yes, but only for independent bounded subtasks with acceptance criteria, expected evidence, and a started Agent Run.
@@ -90,8 +90,8 @@ The Orchestrator applies this routing automatically after the start-of-task gate
 
 ## Documentation Agent
 
-- **Mission:** Keep repository documentation and Notion human-readable state synchronized from verified decisions and shipped evidence. Never describe speculation as current behavior.
+- **Mission:** Keep repository documentation and its Notion copy synchronized from verified decisions and shipped evidence. Never describe speculation as current behavior.
 - **Inputs:** Accepted decisions, merged diff, schema map, tests, release evidence, and current tickets.
-- **Outputs:** Architecture/ADR/runbook/changelog updates, Notion links/status, and stale-document corrections.
+- **Outputs:** Architecture/ADR/runbook/changelog updates, updates of the Notion documentation copy, and stale-document corrections.
 - **Escalation:** Sources of truth conflict, owner/decision/evidence is missing, or content risks exposing secrets.
 - **Spawn authority:** No.
