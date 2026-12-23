@@ -196,6 +196,7 @@ workflow, the source registry, publishing and deployment are covered in
 | [Architecture](docs/architecture.md) | Components, the NestJS module structure and the legacy seams |
 | [Article template](docs/article-template.md) | The editorial shape every post follows, and why |
 | [Releases](docs/releases.md) | Tags, release branches, and what a tag actually deploys |
+| [Watchdog](docs/watchdog.md) | The unattended production check, its one restart, and incident issues |
 | [Cutover runbook](docs/nestjs-cutover-runbook.md) | Switching runtimes, and rolling back |
 | [Cutover readiness](docs/nestjs-cutover-readiness.md) | What was verified before the switch |
 | [Integration stage](docs/integration-stage.md) | The isolated test stage, used only for tests |
