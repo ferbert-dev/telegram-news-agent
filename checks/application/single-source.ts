@@ -25,9 +25,42 @@ const cases: ReadonlyArray<[name: string, input: string, expected: string]> = [
   ["removes a label with its link",
     "Body. Source: https://a.test\nQuelle https://b.test",
     "Body."],
+  ["stops a source block at the paragraph break",
+    "Sources:\nhttps://a.test\n\nResults rose 20% — https://b.test",
+    "Results rose 20% —"],
+  ["drops further links after a gap in the block",
+    "Body.\n\nSources:\n\n- Reuters: https://a.test\n\nhttps://b.test\n",
+    "Body."],
+  ["removes a www link behind a list dash",
+    "Body.\n-www.a.test\nThe pre-www.era stays.",
+    "Body.\n\nThe pre-www.era stays."],
+  ["ends a link at a bracket or a dash",
+    "Read (https://a.test)—then vote.",
+    "Read—then vote."],
 ];
 
 for (const [name, input, expected] of cases) {
+  test(`linklessProse ${name}`, () => {
+    assert.equal(linklessProse(input), expected);
+  });
+}
+
+const hardening: ReadonlyArray<[name: string, input: string, expected: string]> = [
+  ["keeps a dashed sentence right under a source block",
+    "Sources:\nhttps://a.test\nOfficials confirmed it — https://b.test",
+    "Officials confirmed it —"],
+  ["drops numbered links and outlet names without links",
+    "Body.\n\nSources:\n1. https://a.test\n- BBC News\nReuters",
+    "Body."],
+  ["keeps a lowercase word before a colon",
+    "Ask the source: https://a.test today.",
+    "Ask the source: today."],
+  ["removes both links of a one-line source list",
+    "Body.\n\nSources: https://a.test, https://b.test",
+    "Body."],
+];
+
+for (const [name, input, expected] of hardening) {
   test(`linklessProse ${name}`, () => {
     assert.equal(linklessProse(input), expected);
   });
