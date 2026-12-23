@@ -1,7 +1,7 @@
 # Telegram News Agent
 
 **An AI news desk that finds a story, checks it against independent sources,
-writes a 200-word article and publishes it to Telegram — unattended, every three
+writes a 200-word article and publishes it to Telegram — unattended, every 12
 hours, in production.**
 
 <p align="center">
@@ -115,10 +115,10 @@ The whole desk is operated from Telegram: `/news`, `/settings`, `/stats`,
 
 | Area | Figure |
 | --- | --- |
-| TypeScript runtime | 31 NestJS modules · 201 files · ~25,600 lines |
+| TypeScript runtime | 31 NestJS modules · 211 files · ~27,500 lines |
 | Tests | 900+ test cases · 18 end-to-end scenarios · 17 compiled-build checks |
 | Database | PostgreSQL 17 · 39 migrations |
-| History | 157 merged pull requests since June 2026 |
+| History | 180 merged pull requests since June 2026 |
 | In production | v2.1.0 on the NestJS runtime |
 
 ## The cutover to v2.0.0

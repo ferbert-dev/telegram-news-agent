@@ -13,7 +13,7 @@ Last verified: **2026-12-23**, from a read-only
 | Rollback | An earlier release through the `rollback-production` operation, see [releases](releases.md#rolling-back). Legacy `src/telegram-bot.js` also ships in the same image, unstarted — see the [runbook](nestjs-cutover-runbook.md) |
 | Container | Running, 0 restarts, not OOM-killed, started 2026-12-23 15:06 UTC |
 | Release gate | Healthy |
-| Watchdog | A [manual run](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51364679023) after the deploy found the bot healthy; it is scheduled every 15 minutes, see [watchdog](watchdog.md) |
+| Watchdog | A [manual run](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51364679023) after the deploy found the bot healthy; its 15-minute schedule had not started a run yet at that time, see [watchdog](watchdog.md) |
 | Telegram | Bot answers, polling mode, no webhook, 0 pending updates, channel reachable |
 | Channel | Automatic approval, a run every 12 hours, night pause 22:00–08:00 Europe/Madrid. Last scheduled run before the deploy, 2026-12-23 08:22 UTC: published |
 | Database | PostgreSQL 17, 39 ordered migrations; this release added `management.agent_runs` and `management.events` |
