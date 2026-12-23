@@ -1,4 +1,5 @@
 import type { RuntimeWorker } from "../runtime/runtime-coordinator.js";
+import type { ErrorJournalRecorderPort } from "../operations/operations-application.contracts.js";
 import type {
   RecordTelegramNewsJobOutcomeInput,
   TelegramNewsJobClaimRow,
@@ -50,6 +51,7 @@ export type TelegramNewsJobWorkerOptions = {
   setIntervalImpl?: (callback: () => void, ms: number) => unknown;
   clearIntervalImpl?: (handle: unknown) => void;
   log?: { info?: (message: string) => void; error?: (message: string) => void };
+  errorJournal?: ErrorJournalRecorderPort;
 };
 
 /**
@@ -186,6 +188,15 @@ export class TelegramNewsJobWorker implements RuntimeWorker {
       try {
         idle = (await this.runOnce(signal)) === "idle";
       } catch (error) {
+        if (!signal.aborted) {
+          await this.options.errorJournal
+            ?.record({
+              source: "telegram_news_job_worker",
+              code: "worker_iteration_failed",
+              error,
+            })
+            .catch(() => undefined);
+        }
         this.options.log?.error?.(
           JSON.stringify({
             event: "telegram_news_job_worker_failed",
@@ -260,6 +271,13 @@ export class TelegramNewsJobWorker implements RuntimeWorker {
       if (outcomePersisted) return "advanced";
       if (signal?.aborted) return "stopped";
       const failure = this.options.classifyExecutionError(error);
+      await this.options.errorJournal
+        ?.record({
+          source: "telegram_news_job_execute",
+          code: failure.errorCode,
+          error,
+        })
+        .catch(() => undefined);
       // The error itself, before it is reduced to a code.
       //
       // `news_job_failed` is a classification, not a diagnosis: it is what the
@@ -319,6 +337,13 @@ export class TelegramNewsJobWorker implements RuntimeWorker {
     } catch (error) {
       if (delivered) return "advanced";
       if (signal?.aborted) return "stopped";
+      await this.options.errorJournal
+        ?.record({
+          source: "telegram_news_job_delivery",
+          code: "admin_delivery_failed",
+          error,
+        })
+        .catch(() => undefined);
       this.options.log?.error?.(
         JSON.stringify({
           event: "telegram_news_job_delivery_failed",

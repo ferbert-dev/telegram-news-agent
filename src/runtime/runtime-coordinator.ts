@@ -19,6 +19,14 @@ export type RuntimeDeadline = {
 
 export type RuntimeDeadlineFactory = (timeoutMs: number) => RuntimeDeadline;
 
+export type RuntimeErrorRecorder = {
+  record(input: {
+    source: string;
+    code: string;
+    error: unknown;
+  }): Promise<void>;
+};
+
 type RuntimeCoordinatorOptions = {
   applicationClose?: () => Promise<void>;
   workers: readonly RuntimeWorker[];
@@ -26,6 +34,7 @@ type RuntimeCoordinatorOptions = {
   stopGracePeriodMs: number;
   onSecondSignal?: (signalName: string) => Promise<void> | void;
   deadlineFactory?: RuntimeDeadlineFactory;
+  errorRecorder?: RuntimeErrorRecorder;
 };
 
 type LifecycleState = "idle" | "starting" | "running" | "stopping" | "stopped";
@@ -73,6 +82,7 @@ export class RuntimeCoordinator {
   private readonly stopGracePeriodMs: number;
   private readonly onSecondSignal: (signalName: string) => Promise<void> | void;
   private readonly deadlineFactory: RuntimeDeadlineFactory;
+  private readonly errorRecorder?: RuntimeErrorRecorder;
 
   private readonly abortController = new AbortController();
   private readonly attemptedWorkers: RuntimeWorker[] = [];
@@ -88,6 +98,8 @@ export class RuntimeCoordinator {
     throw new Error("RuntimeCoordinator has no bound application close callback");
   };
   private _fatalCause: unknown = null;
+  /** Journal writes in flight; shutdown drains them before closing the pool. */
+  private readonly recordings: Promise<void>[] = [];
 
   constructor({
     applicationClose,
@@ -96,6 +108,7 @@ export class RuntimeCoordinator {
     stopGracePeriodMs,
     onSecondSignal,
     deadlineFactory = createRuntimeDeadline,
+    errorRecorder,
   }: RuntimeCoordinatorOptions) {
     this.applicationClose = applicationClose ?? this.unboundApplicationClose;
     this.workers = workers;
@@ -103,6 +116,7 @@ export class RuntimeCoordinator {
     this.stopGracePeriodMs = stopGracePeriodMs;
     this.onSecondSignal = onSecondSignal ?? (() => {});
     this.deadlineFactory = deadlineFactory;
+    this.errorRecorder = errorRecorder;
     this.applicationCloseBound = applicationClose !== undefined;
   }
 
@@ -149,6 +163,7 @@ export class RuntimeCoordinator {
         this.state = "running";
       }
     } catch (error) {
+      this.recordRuntimeError("runtime_start", "runtime_start_failed", error);
       try {
         await this.requestStop("startup failure");
       } catch {
@@ -164,9 +179,27 @@ export class RuntimeCoordinator {
 
   reportFatal(error: unknown): Promise<void> {
     if (this._fatalCause === null) {
-      this._fatalCause = error;
+      // `null` means "no fatal error", so `throw null` needs a real one.
+      const cause = error ?? new Error("Unhandled error without a reason");
+      this._fatalCause = cause;
+      this.recordRuntimeError("runtime_unhandled", "runtime_unhandled_error", cause);
     }
     return this.requestStop("worker fatal");
+  }
+
+  /** Starts the write and returns at once: stopping never waits its turn. */
+  private recordRuntimeError(source: string, code: string, error: unknown): void {
+    const recorder = this.errorRecorder;
+    if (!recorder) return;
+    this.recordings.push(
+      (async () => {
+        try {
+          await recorder.record({ source, code, error });
+        } catch {
+          // Runtime teardown and exit status are never owned by observability.
+        }
+      })(),
+    );
   }
 
   private requestStop(reason: string): Promise<void> {
@@ -208,7 +241,13 @@ export class RuntimeCoordinator {
       ...(this.startPromise === null ? [] : [this.startPromise]),
       ...stopPromises,
     ];
-    const drainResult = Promise.allSettled(drains);
+    const drainResult = Promise.allSettled(drains).then(async (results) => {
+      // Including those started while the workers were stopping.
+      for (let drained = 0; drained < this.recordings.length; drained += 1) {
+        await this.recordings[drained];
+      }
+      return results;
+    });
     const firstPhase = await Promise.race([
       drainResult.then((results) => ({ kind: "drained" as const, results })),
       deadline.expired.then((error) => ({ kind: "timeout" as const, error })),

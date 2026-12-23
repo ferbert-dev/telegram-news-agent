@@ -106,7 +106,7 @@ jobs:
         run: |
           bash -n ops/deploy.sh ops/lib/deploy-gate.sh ops/configure-db-observer.sh \
             ops/notify-deployment.sh ops/deploy-integration.sh \
-            ops/watchdog.sh ops/lib/watchdog-verdict.sh
+            ops/watchdog.sh ops/lib/watchdog-verdict.sh ops/error-journal-watchdog.sh
           # The guards that keep the integration stage from starving or
           # overwriting production. Every one is a refusal, and the suite drives
           # each into refusing rather than trusting that it would.
@@ -114,6 +114,7 @@ jobs:
           ./checks/ops/deploy-gate.sh
           ./checks/ops/production-runtime.sh
           ./checks/ops/watchdog.sh
+          ./checks/ops/error-journal-watchdog.sh
           docker compose \
             -f compose.yaml \
             -f compose.ssh-access.yaml \

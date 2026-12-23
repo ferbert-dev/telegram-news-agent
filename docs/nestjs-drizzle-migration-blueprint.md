@@ -156,6 +156,8 @@ facade imports persistence modules only.
   outside the `public` schema and its drift check. The record never decides
   whether a run happens. The typed runtime no longer writes to Notion;
   `notion_audit_outbox` and its repository remain for the legacy runtime.
+- `ManagementEventsRepository` keeps the redacted error journal in
+  `management.events`: one unresolved row per fingerprint, with a counter.
 - `TelegramControlApplicationModule` exposes a Symbol-backed transport-neutral
   update router for durable `/news` acceptance, settings, Labs, usage stats, manual
   review decisions and review-session recovery. Required semantic presentation

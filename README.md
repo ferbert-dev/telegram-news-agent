@@ -163,6 +163,7 @@ the dependency rules and the remaining legacy seams are described in
 | Messaging | Telegram Bot API, long polling |
 | Delivery | Docker Compose on an Oracle Cloud VM, GitHub Actions, multi-arch images on GHCR, SOPS + age |
 | Run records | `management.agent_runs` in PostgreSQL; a failed record never blocks publishing |
+| Error journal | `management.events` in PostgreSQL; new errors reach the owner in Telegram and become GitHub issues without messages or stacks |
 
 ## How it is built
 

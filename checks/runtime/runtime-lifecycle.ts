@@ -232,6 +232,7 @@ test("RuntimeCoordinator starts one total shutdown deadline before an uncooperat
 
 test("RuntimeCoordinator rolls back every attempted worker when startup fails", async () => {
   const events: string[] = [];
+  const recorded: unknown[] = [];
   let appCloseCount = 0;
   const coordinator = new RuntimeCoordinator({
     applicationClose: async () => {
@@ -240,6 +241,7 @@ test("RuntimeCoordinator rolls back every attempted worker when startup fails", 
     },
     stopGracePeriodMs: 25_000,
     signalSource: createSignalSource().source,
+    errorRecorder: { async record(input) { recorded.push(input); } },
     workers: [
       createWorker("ok", events),
       {
@@ -265,6 +267,9 @@ test("RuntimeCoordinator rolls back every attempted worker when startup fails", 
   ]);
   assert.equal(appCloseCount, 1);
   assert.equal(coordinator.lifecycleState, "stopped");
+  assert.equal(recorded.length, 1);
+  assert.equal((recorded[0] as { source: string }).source, "runtime_start");
+  assert.equal((recorded[0] as { code: string }).code, "runtime_start_failed");
 });
 
 test("RuntimeCoordinator programmatic close and fatal share one stop promise", async () => {
@@ -292,8 +297,63 @@ test("RuntimeCoordinator programmatic close and fatal share one stop promise", a
   assert.strictEqual(coordinator.fatalCause, coordinator.fatalCause);
 });
 
+test("RuntimeCoordinator stops at once on a fatal error and drains the journal before closing", async () => {
+  const events: string[] = [];
+  let finishRecord: () => void = () => {};
+  const coordinator = new RuntimeCoordinator({
+    applicationClose: async () => { events.push("application.close"); },
+    signalSource: createSignalSource().source,
+    stopGracePeriodMs: 25_000,
+    errorRecorder: {
+      record: () => new Promise<void>((resolve) => {
+        finishRecord = () => { events.push("recorded"); resolve(); };
+      }),
+    },
+    workers: [createWorker("worker", events)],
+  });
+  await coordinator.start();
+
+  // `null` is the marker for "no fatal error", so it must not survive as one.
+  const stopping = coordinator.reportFatal(null);
+  assert.equal(coordinator.stopSignal.aborted, true);
+  assert.notEqual(coordinator.fatalCause, null);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(events.includes("application.close"), false);
+  finishRecord();
+  await stopping;
+  assert.ok(events.indexOf("recorded") < events.indexOf("application.close"));
+});
+
+test("RuntimeCoordinator drains a fatal error reported while it is already stopping", async () => {
+  const events: string[] = [];
+  let report: ((error: unknown) => Promise<void>) | undefined;
+  const coordinator = new RuntimeCoordinator({
+    applicationClose: async () => { events.push("application.close"); },
+    signalSource: createSignalSource().source,
+    stopGracePeriodMs: 25_000,
+    errorRecorder: {
+      async record() {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        events.push("recorded");
+      },
+    },
+    workers: [{
+      name: "late",
+      start: async (_signal, reporter) => { report = reporter; },
+      stop: async () => {
+        await new Promise((resolve) => setImmediate(resolve));
+        void report?.(new Error("failed while stopping"));
+      },
+    }],
+  });
+  await coordinator.start();
+  await coordinator.close();
+  assert.deepEqual(events, ["recorded", "application.close"]);
+});
+
 test("RuntimeCoordinator gives ready workers a bounded background-fatal reporter", async () => {
   const events: string[] = [];
+  const recorded: unknown[] = [];
   let reportFatal: ((error: unknown) => Promise<void>) | undefined;
   const coordinator = new RuntimeCoordinator({
     applicationClose: async () => {
@@ -301,6 +361,7 @@ test("RuntimeCoordinator gives ready workers a bounded background-fatal reporter
     },
     signalSource: createSignalSource().source,
     stopGracePeriodMs: 25_000,
+    errorRecorder: { async record(input) { recorded.push(input); } },
     workers: [{
       name: "background",
       start: async (_signal, reporter) => {
@@ -319,6 +380,9 @@ test("RuntimeCoordinator gives ready workers a bounded background-fatal reporter
   assert.strictEqual(coordinator.fatalCause, failure);
   assert.equal(coordinator.lifecycleState, "stopped");
   assert.deepEqual(events, ["background.stop", "application.close"]);
+  assert.equal(recorded.length, 1);
+  assert.equal((recorded[0] as { source: string }).source, "runtime_unhandled");
+  assert.strictEqual((recorded[0] as { error: unknown }).error, failure);
 });
 
 test("RuntimeCoordinator turns first signal into coordinated stop and second into escalation", async () => {

@@ -88,6 +88,21 @@ test("a delivery job delivers and then completes the job", async () => {
   assert.deepEqual(calls, ["claim", "deliver", "renew", "complete"]);
 });
 
+test("a claim that keeps failing reaches the error journal", async () => {
+  const recorded: Array<{ source: string }> = [];
+  const controller = new AbortController();
+  const { worker } = build({
+    jobs: { async claimNextTelegramNewsJob() { throw new Error("claim broke"); } },
+    worker: {
+      errorJournal: { async record(input: { source: string }) { recorded.push(input); } },
+      sleep: async () => { controller.abort(); },
+    },
+  });
+  await worker.start(controller.signal);
+  await worker.stop();
+  assert.deepEqual(recorded.map((entry) => entry.source), ["telegram_news_job_worker"]);
+});
+
 test("an empty queue is idle, and does not touch the workflow", async () => {
   const { worker, calls } = build({
     jobs: { async claimNextTelegramNewsJob() { calls.push("claim"); return null; } },
@@ -97,11 +112,26 @@ test("an empty queue is idle, and does not touch the workflow", async () => {
 });
 
 test("research that fails before its outcome is retried with the classified error", async () => {
+  const recorded: unknown[] = [];
   const { worker, calls } = build({
     workflow: { async run() { calls.push("workflow"); throw Object.assign(new Error("boom"), { code: "research_failed" }); } },
+    worker: {
+      errorJournal: {
+        async record(input: unknown) { recorded.push(input); },
+      },
+    },
   });
   assert.equal(await worker.runOnce(), "advanced");
   assert.deepEqual(calls, ["claim", "workflow", "renew", "retryExecution"]);
+  assert.equal(recorded.length, 1);
+  assert.deepEqual(
+    { ...(recorded[0] as Record<string, unknown>), error: undefined },
+    {
+      source: "telegram_news_job_execute",
+      code: "research_failed",
+      error: undefined,
+    },
+  );
 });
 
 test("a failure AFTER the outcome is persisted must not re-run the research", async () => {
@@ -152,13 +182,24 @@ test("losing the claim at the outcome still records a retry rather than dropping
 });
 
 test("a delivery failure retries delivery rather than re-running the research", async () => {
+  const recorded: unknown[] = [];
   const { worker, calls } = build({
     jobs: { async claimNextTelegramNewsJob() { calls.push("claim"); return DELIVER_JOB; } },
     delivery: { async deliver() { calls.push("deliver"); throw new Error("telegram down"); } },
+    worker: {
+      errorJournal: {
+        async record(input: unknown) { recorded.push(input); },
+      },
+    },
   });
   assert.equal(await worker.runOnce(), "advanced");
   assert.deepEqual(calls, ["claim", "deliver", "renew", "retryDelivery"]);
   assert.ok(!calls.includes("workflow"), "delivery failure must not re-run research");
+  assert.equal(recorded.length, 1);
+  assert.equal(
+    (recorded[0] as { source: string }).source,
+    "telegram_news_job_delivery",
+  );
 });
 
 test("an aborted signal stops before claiming anything", async () => {

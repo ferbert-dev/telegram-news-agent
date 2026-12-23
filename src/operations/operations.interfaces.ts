@@ -97,3 +97,30 @@ export interface AgentRunsRepositoryPort {
   startAgentRun(input: StartAgentRunInput): Promise<string>;
   finishAgentRun(input: FinishAgentRunInput): Promise<boolean>;
 }
+
+export type PersistManagementEventInput = {
+  fingerprint: string;
+  kind: "error" | "dispute";
+  source: string;
+  code: string;
+  message: string;
+  stack: string | null;
+};
+
+export type RecordManagementEventResult = {
+  id: string;
+  isNew: boolean;
+  notified: boolean;
+  firstSeenAt: string;
+};
+
+export interface ManagementEventsRepositoryPort {
+  recordManagementEvent(
+    input: PersistManagementEventInput,
+  ): Promise<RecordManagementEventResult>;
+  /** The channel's private review chat, or null when none is configured. */
+  findNotificationChat(channelId: string): Promise<number | null>;
+  /** True for one caller at a time, at most every few minutes until notified. */
+  claimManagementEventNotification(id: string): Promise<boolean>;
+  markManagementEventNotified(id: string): Promise<boolean>;
+}
