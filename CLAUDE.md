@@ -36,6 +36,8 @@ Otherwise do not merge.
 
 **Releasing (owner's standing permission, 2026-12-23).** `release-manager` may decide on a release, tag it and deploy without asking, then reports the version and changes to the owner in Russian. It stops and asks when CI is not green, a finding is open, the deploy fails, or a release carries a database migration that cannot be rolled back.
 
+**Calling the owner.** Work without them. Call them only when: Codex and Claude still disagree after round 3; a deploy fails or production stops publishing and the automatic rollback did not restore it; a step would lose data or cannot be rolled back; or access, a secret or payment is needed. Otherwise report the result and go on.
+
 ## Commands
 
 Node >= 22 (`type: module` throughout; no bundler).
