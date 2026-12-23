@@ -1,45 +1,37 @@
 # Current Status
 
 Last verified: **2026-12-23**, from a read-only
-[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51406200298) at 18:25 UTC, after the v2.1.1 deploy.
+[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51434386592) at 20:47 UTC, right after the v2.1.2 deploy.
 
 ## Production
 
 | Item | Verified state |
 | --- | --- |
-| Release | **v2.1.1** at [`13db213`](https://github.com/ferbert-dev/telegram-news-agent/commit/13db213), deployed 2026-12-23 |
-| Image | `ghcr.io/ferbert-dev/telegram-news-agent:v2.1.1` |
+| Release | **v2.1.2** at [`3a81a86`](https://github.com/ferbert-dev/telegram-news-agent/commit/3a81a86), deployed 2026-12-23 |
+| Image | `ghcr.io/ferbert-dev/telegram-news-agent:v2.1.2` |
 | Runtime | NestJS — `dist/composition/runtime-entry.js`, workers `telegram-polling`, `news-scheduler`, `telegram-news-jobs`, `runtime-health` |
 | Rollback | An earlier release through the `rollback-production` operation, see [releases](releases.md#rolling-back). Legacy `src/telegram-bot.js` also ships in the same image, unstarted — see the [runbook](nestjs-cutover-runbook.md) |
-| Container | Running, 0 restarts, not OOM-killed, started 2026-12-23 16:43 UTC |
+| Container | Running, 0 restarts, not OOM-killed, started 2026-12-23 20:45 UTC |
 | Release gate | Healthy |
 | Watchdog | A [manual run](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51405757572) at 18:22 UTC found the bot healthy; its own schedule had not started a run by then. Its minutes were changed since, and ticket runs now back it up, see [watchdog](watchdog.md) |
 | Telegram | Bot answers, polling mode, no webhook, 0 pending updates, channel reachable |
-| Channel | Automatic approval, a run every 12 hours, night pause 22:00–08:00 Europe/Madrid. Last scheduled run before the deploy, 2026-12-23 08:22 UTC: published |
-| Database | PostgreSQL 17, 39 ordered migrations; v2.1.1 added none |
-| AI | OpenAI, Gemini and Exa keys present. OpenAI drafts and enrichment succeed; choosing among feed candidates failed in every inspected completed search before v2.1.0, see below |
+| Channel | Automatic approval, a run every 12 hours, night pause 22:00–08:00 Europe/Madrid. Last scheduled run, on v2.1.1, 2026-12-23 20:22 UTC: published |
+| Database | PostgreSQL 17, 40 ordered migrations; v2.1.2 added one, which disables the two arXiv sources |
+| AI | OpenAI, Gemini and Exa keys present. OpenAI drafts and enrichment succeed; choosing among feed candidates succeeds since v2.1.1 |
 
-No scheduled run had happened on v2.1.0 or v2.1.1 yet when this was checked;
-the next one was due at 20:22 UTC.
+No scheduled run had happened on v2.1.2 yet when this was checked; the next one
+is due 2026-12-24 08:26 UTC. It is the first to use the plain-language prompt.
 
-Release evidence: [CI on the release commit](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51383119863),
-[release and deploy](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51384774244).
+Release evidence: [CI on the release commit](https://github.com/ferbert-dev/telegram-news-agent/commit/3a81a86/checks),
+[release and deploy](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51433805800).
 
 ## Known issues
 
-1. **AI ranking of feed candidates failed in all four completed searches among
-   the last five.** Each ended with `ai_providers_exhausted`; in the latest
-   one OpenAI timed out after 60 seconds, then Gemini was unavailable twice and
-   timed out. All four still published. The fifth search failed
-   (2026-12-22 08:10 UTC); its cause is not established. These runs predate
-   v2.1.0, which contains new curation deadlines and a deterministic fallback
-   ranking (#175), and v2.1.1, which ranks at low reasoning effort (#197). Not
-   yet proven in production, see [issue 196](https://github.com/ferbert-dev/telegram-news-agent/issues/196).
-2. **Scheduled runs fail when no ranked article yields readable text.** Some
+1. **Scheduled runs fail when no ranked article yields readable text.** Some
    publishers block extraction (the New York Times returned 403), and when every
    ranked candidate is blocked the run ends with a plain error. Recorded on
    2026-09-29; not re-checked since.
-3. **The Exa daily search cap is counted per process**, so a restart resets it.
+2. **The Exa daily search cap is counted per process**, so a restart resets it.
    It bounds a run, not a calendar day.
 
 ## How v2.0.0 got here
@@ -61,8 +53,8 @@ deploy. The pilot's criteria and results are in
 
 ## Next
 
-1. Watch whether the first scheduled runs on v2.1.1 still exhaust both AI
-   providers while ranking candidates (issue 196).
+1. Read the first posts written by v2.1.2 and judge whether the wording is
+   simple enough.
 2. Re-check the extraction-failure runs above.
 3. Only then, on an explicit decision, retire the legacy runtime —
    [ticket 0006](../tickets/0006-retire-legacy-runtime.md). Thirty legacy
