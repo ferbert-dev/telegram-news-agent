@@ -512,7 +512,7 @@ test("scheduler adapters keep their legacy JS reuse narrow and stay unwired from
   for (const relativePath of [
     "scheduler/typed-scheduler-news-workflow.adapter.ts",
     "scheduler/telegram-scheduler-review-delivery.adapter.ts",
-    "scheduler/legacy-scheduler-audit.adapter.ts",
+    "scheduler/scheduler-run-record.adapter.ts",
   ]) {
     const source = await readFile(path.join(sourceRoot, relativePath), "utf8");
     assert.doesNotMatch(source, /NewsRepository|news-repository|\bpg\b|PG_POOL|drizzle-orm/, relativePath);

@@ -12,12 +12,11 @@ export type TelegramControlAuditLog = {
  * Structured-logging audit gateway for the Telegram control path.
  *
  * This is the last unimplemented dependency of TelegramControlApplicationModule,
- * and it is deliberately observability-only rather than a Notion-backed audit:
+ * and it is deliberately observability-only rather than a recorded run:
  * control updates are high-frequency and already durably tracked in PostgreSQL
  * via claim/finish, so a per-update remote audit write would add a network
- * failure mode to every button press for no recovery benefit. The scheduled
- * pipeline, which is low-frequency and genuinely needs an external record, keeps
- * its Notion audit (see LegacySchedulerAuditAdapter).
+ * failure mode to every button press for no recovery benefit. Scheduled runs
+ * are recorded in `management.agent_runs` (see SchedulerRunRecordAdapter).
  *
  * Observability is best effort and must never change the routed outcome, so a
  * throwing logger is swallowed — matching how the excluded-topic policy and the

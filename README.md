@@ -162,7 +162,7 @@ the dependency rules and the remaining legacy seams are described in
 | AI | OpenAI, Google Gemini, OpenRouter, Exa search and content, Zod-validated structured output |
 | Messaging | Telegram Bot API, long polling |
 | Delivery | Docker Compose on an Oracle Cloud VM, GitHub Actions, multi-arch images on GHCR, SOPS + age |
-| Audit | Notion "Agent Runs" log with a PostgreSQL outbox fallback |
+| Run records | `management.agent_runs` in PostgreSQL; a failed record never blocks publishing |
 
 ## How it is built
 

@@ -79,7 +79,7 @@ export async function startNewsAgentRuntime(
   const env = options.env ?? process.env;
   // getTelegramConfig reads process.env directly and takes no argument, so the
   // bot token and channel are process-global even when `env` is supplied.
-  // Stated rather than hidden: an `env` override changes AI, Notion and version
+  // Stated rather than hidden: an `env` override changes AI and version
   // configuration but NOT which bot this talks to.
   const { token, channelId } = getTelegramConfig();
 
