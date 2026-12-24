@@ -1047,7 +1047,7 @@ test("a link that redirects to arXiv is skipped, and its summary is not used eit
 // a published story. `older` is what only the seven-day window can see.
 async function runScheduledSearch(
   older: Array<typeof FEED_ENTRY>,
-  { recent = {} as Partial<typeof FEED_ENTRY>, aiFailures = 0 } = {},
+  { recent = {} as Partial<typeof FEED_ENTRY>, aiFailures = 0, verdict = "same_story", redirectTo = "" } = {},
 ) {
   const finished: Array<{ resultCount: number; metadata: Record<string, unknown> }> = [];
   const rejected = new Set<string>();
@@ -1102,14 +1102,21 @@ async function runScheduledSearch(
       async generateStructuredOnce() {
         if (aiFailures-- > 0) throw Object.assign(new Error("down"), { code: "ai_providers_exhausted" });
         return {
-          value: { relation: "same_story", matchedPublishedArticleId: "published-1", confidence: 0.95, reason: "same" },
+          value: {
+            relation: verdict,
+            matchedPublishedArticleId: verdict === "distinct" ? null : "published-1",
+            confidence: 0.95,
+            reason: "compared",
+          },
           provider: "openai",
           model: "test",
           usageEvents: [],
         } as never;
       },
     }),
-    fetchPinned: async () => new Response("blocked", { status: 403 }),
+    fetchPinned: async () => redirectTo
+      ? new Response(null, { status: 302, headers: { location: redirectTo } })
+      : new Response("blocked", { status: 403 }),
   });
   const adapter = new TypedSchedulerNewsWorkflowAdapter(gateway as never, {
     async generateReviewDraft(input) {
@@ -1190,4 +1197,23 @@ test("one failed duplicate check is no outage when the wider window judges the a
   const { run } = await runScheduledSearch([], { aiFailures: 1 });
 
   assert.deepEqual(await run(), { status: "no_candidates", reason: "stories_already_covered" });
+});
+
+test("an excluded host is named as the reason once the duplicate check has worked", async () => {
+  const { run } = await runScheduledSearch([], {
+    aiFailures: 1,
+    verdict: "distinct",
+    redirectTo: "https://arxiv.org/abs/1",
+  });
+
+  assert.deepEqual(await run(), { status: "no_candidates", reason: "excluded_story_host" });
+});
+
+test("an excluded article does not hide that another one could not be checked", async () => {
+  const { run } = await runScheduledSearch([{ ...OLDER_ENTRY, publishedAt: FEED_ENTRY.publishedAt }], {
+    aiFailures: Infinity,
+    redirectTo: "https://arxiv.org/abs/1",
+  });
+
+  await assert.rejects(run(), { code: "story_deduplication_unavailable" });
 });

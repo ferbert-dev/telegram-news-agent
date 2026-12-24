@@ -60,6 +60,8 @@ export class NoResearchCandidatesError extends Error {
 }
 
 type NoUsableEvidenceReason =
+  | "excluded_story_host"
+  | "excluded_topic_policy"
   | "stories_already_covered"
   | "story_deduplication_unavailable"
   | "research_evidence_unavailable";
@@ -399,7 +401,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
 
       const finishPolicyFilteredSearchRun = async (
         terminalStage: string,
-        reason: "excluded_topic_policy" | "excluded_story_host" = "excluded_topic_policy",
+        reason: NoUsableEvidenceReason = "excluded_topic_policy",
       ) => {
         throwIfAborted(signal);
         await this.research.finishSearchRun(run.id, {
@@ -1132,11 +1134,13 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
         ) {
           // An empty tier, not a failure: callers widen the window on this error.
           if (excludedHostArticleIds.size > 0) {
-            await finishPolicyFilteredSearchRun("selected_evidence", "excluded_story_host");
-            throw new NoResearchCandidatesError("Only excluded hosts remained among the ranked news");
+            const reason = deduplicationFailed ? "story_deduplication_unavailable" : "excluded_story_host";
+            await finishPolicyFilteredSearchRun("selected_evidence", reason);
+            throw new NoUsableEvidenceError("Only excluded hosts remained among the ranked news", reason);
           }
-          await finishPolicyFilteredSearchRun("selected_evidence");
-          throw new NoResearchCandidatesError("No ranked news evidence remained after excluded-topic policy");
+          const reason = deduplicationFailed ? "story_deduplication_unavailable" : "excluded_topic_policy";
+          await finishPolicyFilteredSearchRun("selected_evidence", reason);
+          throw new NoUsableEvidenceError("No ranked news evidence remained after excluded-topic policy", reason);
         }
         // The same for a tier whose articles were all duplicates or uncertain.
         // This used to end the whole run, so an older story that could have
