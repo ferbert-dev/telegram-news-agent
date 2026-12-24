@@ -1,29 +1,30 @@
 # Current Status
 
-Last verified: **2026-12-23**, from a read-only
-[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51434386592) at 20:47 UTC, right after the v2.1.2 deploy.
+Last verified: **2026-12-24**, from a read-only
+[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51550900616) at 09:01 UTC, right after the v2.2.0 deploy.
 
 ## Production
 
 | Item | Verified state |
 | --- | --- |
-| Release | **v2.1.2** at [`3a81a86`](https://github.com/ferbert-dev/telegram-news-agent/commit/3a81a86), deployed 2026-12-23 |
-| Image | `ghcr.io/ferbert-dev/telegram-news-agent:v2.1.2` |
+| Release | **v2.2.0** at [`9e409e6`](https://github.com/ferbert-dev/telegram-news-agent/commit/9e409e6), deployed 2026-12-24 |
+| Image | `ghcr.io/ferbert-dev/telegram-news-agent:v2.2.0` |
 | Runtime | NestJS — `dist/composition/runtime-entry.js`, workers `telegram-polling`, `news-scheduler`, `telegram-news-jobs`, `runtime-health` |
 | Rollback | An earlier release through the `rollback-production` operation, see [releases](releases.md#rolling-back). Legacy `src/telegram-bot.js` also ships in the same image, unstarted — see the [runbook](nestjs-cutover-runbook.md) |
-| Container | Running, 0 restarts, not OOM-killed, started 2026-12-23 20:45 UTC |
+| Container | Running, 0 restarts, not OOM-killed, started 2026-12-24 08:59 UTC |
 | Release gate | Healthy |
 | Watchdog | A [manual run](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51405757572) at 18:22 UTC found the bot healthy; its own schedule had not started a run by then. Its minutes were changed since, and ticket runs now back it up, see [watchdog](watchdog.md) |
 | Telegram | Bot answers, polling mode, no webhook, 0 pending updates, channel reachable |
-| Channel | Automatic approval, a run every 12 hours, night pause 22:00–08:00 Europe/Madrid. Last scheduled run, on v2.1.1, 2026-12-23 20:22 UTC: published |
-| Database | PostgreSQL 17, 40 ordered migrations; v2.1.2 added one, which disables the two arXiv sources |
+| Channel | Automatic approval, a run every 12 hours, night pause 22:00–08:00 Europe/Madrid. Last scheduled run, on v2.1.2, 2026-12-24 08:26 UTC: published |
+| Database | PostgreSQL 17, 40 ordered migrations; v2.2.0 added none |
 | AI | OpenAI, Gemini and Exa keys present. OpenAI drafts and enrichment succeed; choosing among feed candidates succeeded in the first run on v2.1.1 (#197) |
 
-No scheduled run had happened on v2.1.2 yet when this was checked; the next one
-is due 2026-12-24 08:26 UTC. It is the first to use the plain-language prompt.
+No scheduled run has happened on v2.2.0 yet; the next one is due 2026-12-24
+20:28 UTC. `/panel`, new in this release, was not tried by hand in the production
+chat when this was checked.
 
-Release evidence: [CI on the release commit](https://github.com/ferbert-dev/telegram-news-agent/commit/3a81a86/checks),
-[release and deploy](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51433805800).
+Release evidence: [CI on the release commit](https://github.com/ferbert-dev/telegram-news-agent/commit/9e409e6/checks),
+[release and deploy](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51550466781).
 
 ## Known issues
 
