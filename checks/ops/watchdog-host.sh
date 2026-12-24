@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+#
+# The watchdog's schedule on the server, with a fake docker, curl and crontab.
+# It writes to the owner unattended, so what matters is that it says each thing
+# once, says it again if Telegram refused, and never restarts in a loop.
+#
+set -Eeuo pipefail
+
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+failures=0
+pass() { printf '  ok   %s\n' "$1"; }
+fail() { printf '  FAIL %s\n' "$1" >&2; failures=$((failures + 1)); }
+check() { local label="$1"; shift; if "$@"; then pass "$label"; else fail "$label"; fi; }
+
+app="$work/app" bin="$work/bin"
+mkdir -p "$app/ops/lib" "$bin"
+cp "$repo/ops/watchdog-host.sh" "$repo/ops/watchdog.sh" "$repo/ops/install-watchdog-cron.sh" "$app/ops/"
+cp "$repo/ops/lib/watchdog-verdict.sh" "$app/ops/lib/"
+echo 'TELEGRAM_BOT_TOKEN=123:fake_token' > "$app/.env.production"
+
+cat > "$bin/docker" <<'FAKE'
+#!/usr/bin/env bash
+case "$1" in
+  ps) echo abc ;;
+  exec) if grep -q review_chat_id; then cat "$FAKE/chat"; else echo "ok 720 automatic -60 published 5"; fi ;;
+  restart) echo restart >> "$FAKE/restarts"; cp "$FAKE/health_after" "$FAKE/health" ;;
+  inspect) case "$3" in
+      *Health*) cat "$FAKE/health" ;;
+      *Running*) echo true ;;
+      *RestartCount*) echo 0 ;;
+    esac ;;
+  *) exit 2 ;;
+esac
+FAKE
+cat > "$bin/curl" <<'FAKE'
+#!/usr/bin/env bash
+cat >> "$FAKE/curl_stdin"
+[[ ! -e "$FAKE/telegram_down" ]] || exit 22
+printf '%s\n' "$*" >> "$FAKE/messages"
+FAKE
+cat > "$bin/crontab" <<'FAKE'
+#!/usr/bin/env bash
+if [[ "$1" == -l ]]; then
+  [[ ! -e "$FAKE/cron_broken" ]] || { echo "permission denied" >&2; exit 1; }
+  [[ -e "$FAKE/cron" ]] || { echo "no crontab for test" >&2; exit 1; }
+  cat "$FAKE/cron"
+else cat > "$FAKE/cron.new"; mv "$FAKE/cron.new" "$FAKE/cron"; fi
+FAKE
+# macOS has neither timeout nor flock, and CI has no cron service to ask.
+printf '#!/usr/bin/env bash\nshift\nexec "$@"\n' > "$bin/timeout"
+printf '#!/usr/bin/env bash\nexit 0\n' | tee "$bin/flock" > "$bin/systemctl"
+printf '#!/usr/bin/env bash\n[[ -e "$FAKE/releasing" ]]\n' > "$bin/pgrep"
+chmod +x "$bin"/*
+export PATH="$bin:$PATH" FAKE="$work" WATCHDOG_HOST_DIR="$app"
+export WATCHDOG_CONFIRM_SECONDS=0 WATCHDOG_RECOVER_SECONDS=1 WATCHDOG_POLL_SECONDS=1
+
+: > "$work/messages"; : > "$work/restarts"
+echo 4242 > "$work/chat"
+# tick <health> <health after a restart>
+tick() { echo "$1" > "$work/health"; echo "$2" > "$work/health_after"; "$app/ops/watchdog-host.sh" > "$work/out" 2>&1; }
+sent() { [[ "$(grep -c . "$work/messages")" == "$1" ]]; }
+restarted() { [[ "$(grep -c . "$work/restarts")" == "$1" ]]; }
+last() { tail -n 1 "$work/messages" | grep -qF -- "$1"; }
+
+tick healthy healthy
+check "a healthy bot sends nothing" sent 0
+check "and records that the check ran" test -s "$app/.watchdog-last-run"
+check "and the private chat is remembered" grep -qx 4242 "$app/.watchdog-chat"
+
+tick unhealthy healthy
+check "a hung bot is restarted" restarted 1
+check "and the owner is told once" sent 1
+check "that it is back" last "Перезапустил"
+tick healthy healthy
+check "the next healthy check adds no second message" sent 1
+
+touch "$work/telegram_down"
+tick unhealthy unhealthy
+check "a refused message does not count as sent" sent 1
+rm "$work/telegram_down"
+tick unhealthy unhealthy
+check "it is sent at the next check" sent 2
+check "as an outage" last "🔴"
+tick unhealthy unhealthy
+check "an open incident is not repeated" sent 2
+check "and is not restarted again" restarted 2
+tick starting starting
+check "a starting bot is not called recovered" sent 2
+tick healthy healthy
+check "the recovery is reported" last "снова работает"
+check "once" sent 3
+tick unhealthy healthy
+check "a new incident may restart again" restarted 3
+
+check "the token is never an argument" bash -c '! grep -q fake_token "$FAKE/messages" && grep -q fake_token "$FAKE/curl_stdin"'
+
+tick healthy healthy
+rm "$app/.watchdog-chat"; echo -100777 > "$work/chat"
+tick healthy healthy
+check "a group or channel is never remembered as the owner" test ! -e "$app/.watchdog-chat"
+
+before="$(grep -c . "$work/restarts")"
+touch "$work/releasing"; tick unhealthy healthy; rm "$work/releasing"
+check "nothing happens during a release" restarted "$before"
+touch "$app/.watchdog-disabled"; tick unhealthy healthy; rm "$app/.watchdog-disabled"
+check "nothing happens while it is paused" restarted "$before"
+
+mv "$app/ops/watchdog.sh" "$work/saved"; echo 4242 > "$app/.watchdog-chat"
+tick healthy healthy
+check "a check that breaks is reported" last "проверка бота не сработала"
+mv "$work/saved" "$app/ops/watchdog.sh"
+
+install_cron() { "$app/ops/install-watchdog-cron.sh" >/dev/null 2>&1; }
+install_cron
+check "it is scheduled on an empty crontab" test "$(grep -c watchdog-host "$work/cron")" = 1
+echo '0 3 * * * /someone/else' >> "$work/cron"
+install_cron; install_cron
+check "repeating keeps one line" test "$(grep -c watchdog-host "$work/cron")" = 1
+check "and other people's lines" grep -qx '0 3 \* \* \* /someone/else' "$work/cron"
+touch "$work/cron_broken"; cp "$work/cron" "$work/cron.before"
+check "an unreadable crontab is left alone" bash -c '! "$0" >/dev/null 2>&1 && cmp -s "$FAKE/cron" "$FAKE/cron.before"' "$app/ops/install-watchdog-cron.sh"
+
+for file in ops/watchdog-host.sh ops/watchdog.sh ops/lib/watchdog-verdict.sh ops/install-watchdog-cron.sh; do
+  check "the deployment bundle installs ${file}" grep -qF "$file deployment/$file" "$repo/.github/workflows/deploy.yml"
+done
+
+echo
+if (( failures == 0 )); then echo "the server's own watchdog says each thing once"
+else echo "$failures host watchdog check(s) failed" >&2; exit 1; fi

@@ -4,7 +4,8 @@
 #
 # Runs ON the server. The workflow streams ops/lib/watchdog-verdict.sh and this
 # file over ssh in that order, so nothing has to be installed there first and
-# the checked-in version is always the one that runs.
+# the checked-in version is always the one that runs. ops/watchdog-host.sh runs
+# the copies that the last release installed.
 #
 # Output is public (the repository is), so it carries states and codes only:
 # no titles, no error messages, no identifiers.
@@ -18,6 +19,8 @@ allow_restart="${WATCHDOG_ALLOW_RESTART:-false}"
 confirm_seconds="${WATCHDOG_CONFIRM_SECONDS:-60}"
 recover_seconds="${WATCHDOG_RECOVER_SECONDS:-300}"
 poll_seconds="${WATCHDOG_POLL_SECONDS:-10}"
+# Written by ops/watchdog-host.sh, the server's own schedule for this check.
+host_dir="${WATCHDOG_HOST_DIR:-/opt/telegram-news-agent}"
 
 observe_container() {
   W_CONTAINER="$("$docker" ps -aq --filter "name=^/${name}\$")"
@@ -75,6 +78,13 @@ NODE
 
 finish() { echo "Verdict action=$1 reason=$2"; exit 0; }
 
+last_host_run="$(cat "$host_dir/.watchdog-last-run" 2>/dev/null || true)"
+if [[ "$last_host_run" =~ ^[0-9]{1,12}$ ]]; then
+  echo "HostCheck minutes_ago=$(( ($(date +%s) - last_host_run) / 60 ))"
+else
+  echo "HostCheck minutes_ago=never"
+fi
+
 observe
 read -r action reason <<<"$(watchdog_verdict)"
 [[ "$action" != ok ]] || finish ok "$reason"
@@ -89,7 +99,7 @@ case "$action" in
 esac
 
 # Once per incident. If the last restart did not cure it, neither will this one.
-[[ "$allow_restart" == true ]] || finish incident "$reason"
+[[ "$allow_restart" == true && ! -e "$host_dir/.watchdog-state" ]] || finish incident "$reason"
 
 echo "Restarting the bot: ${reason}"
 "$docker" restart --time 45 "$W_CONTAINER" >/dev/null || finish incident "${reason}_restart_failed"

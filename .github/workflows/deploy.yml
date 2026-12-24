@@ -106,7 +106,8 @@ jobs:
         run: |
           bash -n ops/deploy.sh ops/lib/deploy-gate.sh ops/configure-db-observer.sh \
             ops/notify-deployment.sh ops/deploy-integration.sh \
-            ops/watchdog.sh ops/lib/watchdog-verdict.sh ops/error-journal-watchdog.sh
+            ops/watchdog.sh ops/lib/watchdog-verdict.sh ops/error-journal-watchdog.sh \
+            ops/watchdog-host.sh ops/install-watchdog-cron.sh
           # The guards that keep the integration stage from starving or
           # overwriting production. Every one is a refusal, and the suite drives
           # each into refusing rather than trusting that it would.
@@ -114,6 +115,7 @@ jobs:
           ./checks/ops/deploy-gate.sh
           ./checks/ops/production-runtime.sh
           ./checks/ops/watchdog.sh
+          ./checks/ops/watchdog-host.sh
           ./checks/ops/error-journal-watchdog.sh
           docker compose \
             -f compose.yaml \
@@ -1995,6 +1997,10 @@ jobs:
           install -m 755 ops/validate-production-env.sh deployment/ops/validate-production-env.sh
           install -m 755 ops/verify-production-runtime.sh deployment/ops/verify-production-runtime.sh
           install -m 755 ops/notify-deployment.sh deployment/ops/notify-deployment.sh
+          install -m 755 ops/watchdog.sh deployment/ops/watchdog.sh
+          install -m 644 ops/lib/watchdog-verdict.sh deployment/ops/lib/watchdog-verdict.sh
+          install -m 755 ops/watchdog-host.sh deployment/ops/watchdog-host.sh
+          install -m 755 ops/install-watchdog-cron.sh deployment/ops/install-watchdog-cron.sh
           install -m 755 ops/postgres/init/00-create-app-role.sh deployment/ops/postgres/init/00-create-app-role.sh
           install -m 644 package.json deployment/package.json
           install -m 600 "$RUNNER_TEMP/production.env" deployment/.env.production.incoming
@@ -2039,6 +2045,17 @@ jobs:
           # shellcheck disable=SC2029
           ssh "${ORACLE_USER}@${ORACLE_HOST}" \
             /opt/telegram-news-agent/ops/deploy.sh "$DEPLOY_IMAGE"
+
+      # A healthy release stands even if this fails; the workflow watchdog still
+      # looks after it.
+      - name: Schedule the watchdog on the server
+        continue-on-error: true
+        env:
+          ORACLE_HOST: ${{ secrets.ORACLE_HOST }}
+          ORACLE_USER: ${{ vars.ORACLE_USER }}
+        run: |
+          ssh "${ORACLE_USER}@${ORACLE_HOST}" \
+            /opt/telegram-news-agent/ops/install-watchdog-cron.sh
 
       # `latest` means what production is running. It moves here, after the
       # health gate, so a refused deploy leaves it alone -- and inside this job,

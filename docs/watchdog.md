@@ -38,22 +38,33 @@ again: a restart that did not cure it once would only hide the cause.
 
 - The repository is public, so issues and logs carry states and codes only.
 - Only issues opened by `github-actions[bot]` count as incidents.
-- The schedule is best effort. GitHub can delay or drop scheduled runs, and
-  turns schedules off in a public repository after 60 days without activity.
-  On 2026-12-23 it had started none in the first hours after the workflow
-  reached `main`.
-- The backup is the [ticket worker](ticket-autostart.md): each of its runs,
-  every 3 hours from 07:17 to 22:17 Madrid time, starts a check if the last
-  completed one is older than 45 minutes. So when scheduled runs are delayed or
-  dropped, an outage can go unnoticed for about 3 hours by day and 9 at night.
-  To check at once, run the workflow by hand:
-  `gh workflow run watchdog.yml --ref main`.
-- The backup does not cover the 60-day switch-off: a disabled workflow cannot be
-  started by hand either. Turn it on first: `gh workflow enable watchdog.yml`.
+- GitHub's schedule is best effort. In the night of 2026-12-23 it started 2 runs
+  instead of about 55. That is why the server checks itself, see below.
+- The [ticket worker](ticket-autostart.md) also starts this workflow, every 3
+  hours from 07:17 to 22:17 Madrid time, if the last completed check is older
+  than 45 minutes. So a GitHub issue can come hours after the message in the
+  bot's chat. To check at once: `gh workflow run watchdog.yml --ref main`.
+- A dead server can only be noticed from outside, so by the workflow alone.
+- GitHub turns schedules off after 60 days without activity in the repository.
+  A disabled workflow cannot be started by hand either. Turn it on first: `gh workflow enable watchdog.yml`.
 - Before stopping production on purpose, set the repository variable
-  `WATCHDOG_DISABLED=true`, or the watchdog will start it again.
+  `WATCHDOG_DISABLED=true` and run `touch /opt/telegram-news-agent/.watchdog-disabled`
+  on the server, or a watchdog will start it again. Undo both afterwards.
 
-`npm run test:ops` drives every verdict and the restart path with a fake docker.
+## On the server, every 15 minutes
+
+A release puts `ops/watchdog-host.sh` in the deploy user's crontab
+(`ops/install-watchdog-cron.sh`). It makes the same check with the same single
+restart, and writes to the owner in the bot's private chat: once per incident,
+and once when it is over. The message does not go through the bot, which may be
+down. While its incident is open (`.watchdog-state`), the workflow restarts
+nothing either. `.watchdog.log` holds the last check only.
+
+The workflow log shows that it is alive: `HostCheck minutes_ago=` should stay
+under 20.
+
+`npm run test:ops` drives every verdict, the restart path and the messages with
+a fake docker and a fake Telegram.
 
 ## Error journal issues
 
