@@ -18,7 +18,8 @@ cd "$dir"
 docker="${DOCKER:-docker}"
 name="${WATCHDOG_CONTAINER:-telegram-news-agent-bot-1}"
 
-# The open incident, so that each is announced once.
+# The open incident, so that each is announced once. ops/watchdog.sh moves it to
+# .watchdog-recovered when the bot is well again.
 state_file="$dir/.watchdog-state"
 # What the owner has not been told yet, one line per event. Kept apart from the
 # incident: Telegram being down must not change what the watchdog does.
@@ -29,8 +30,8 @@ exec 8>> .watchdog-host-lock
 flock -n 8 || { echo "The previous check is still running"; exit 0; }
 
 # Kept on disk, because it cannot be read once the bot or the database is down.
+# "<channel> <chat>": the owner of another channel is never told.
 remember_chat() {
-  [[ -z "$(find "$chat_file" -mmin -1440 2>/dev/null)" ]] || return 0
   local chat
   chat="$(timeout 60 "$docker" exec -i "$name" node --input-type=module 2>/dev/null <<'NODE' || true
 import pg from "pg";
@@ -45,23 +46,26 @@ const { rows } = await client.query(
   [process.env.TELEGRAM_CHANNEL_ID],
 );
 await client.end();
-console.log(`chat=${rows[0]?.chat ?? ""}`);
+console.log(`chat=${process.env.TELEGRAM_CHANNEL_ID} ${rows[0]?.chat ?? ""}`);
 NODE
 )"
   # No answer: the bot or the database is down, so keep what is known.
   [[ "$chat" == chat=* ]] || return 0
   # A private chat has a positive id. Never a group or the public channel.
-  if [[ "$chat" =~ ^chat=([1-9][0-9]{0,19})$ ]]; then
+  if [[ "$chat" =~ ^chat=([^[:space:]]+\ [1-9][0-9]{0,19})$ ]]; then
     printf '%s\n' "${BASH_REMATCH[1]}" > "$chat_file"
   else
     echo "No private chat to report to"; rm -f "$chat_file"
   fi
 }
 
+setting() { sed -nE "s/^$1=[\"']?($2)[\"']?[[:space:]]*\$/\1/p" .env.production | tail -n 1; }
+
 tell_owner() {
-  local chat token
-  chat="$(cat "$chat_file" 2>/dev/null || true)"
-  token="$(sed -nE "s/^TELEGRAM_BOT_TOKEN=[\"']?([0-9]+:[A-Za-z0-9_-]+)[\"']?[[:space:]]*\$/\1/p" .env.production | tail -n 1)"
+  local channel="" chat="" token
+  read -r channel chat 2>/dev/null < "$chat_file" || true
+  [[ "$channel" == "$(setting TELEGRAM_CHANNEL_ID "[^\"'[:space:]]+")" ]] || chat=""
+  token="$(setting TELEGRAM_BOT_TOKEN '[0-9]+:[A-Za-z0-9_-]+')"
   [[ -n "$chat" && -n "$token" ]] || { echo "Cannot tell the owner: no chat or token"; return 1; }
   # The token goes in on stdin: arguments are visible to every process.
   if printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$token" |
@@ -88,6 +92,8 @@ describe() {
   esac
 }
 
+if [[ "${1:-}" == --remember-chat ]]; then remember_chat; exit 0; fi
+
 # A failing check is itself an incident, not a silent exit.
 output="$(cat ops/lib/watchdog-verdict.sh ops/watchdog.sh | WATCHDOG_ALLOW_RESTART=true WATCHDOG_HOST_DIR="$dir" bash -s 2>&1 8>&-)" || true
 printf '%s\n' "$output"
@@ -97,14 +103,12 @@ if [[ "$(tail -n 1 <<<"$output")" =~ ^Verdict\ action=(ok|restarted|incident)\ r
 fi
 
 open_reason="$(cat "$state_file" 2>/dev/null || true)"
-if [[ "$action" == ok ]]; then
-  # "starting" is not recovered yet; the next check decides.
-  if [[ -n "$open_reason" && "$reason" != starting ]]; then
-    # The message about a restart already says that the bot is back.
-    [[ "$open_reason" == restarted_* ]] || echo "🟢 Бот снова работает." >> "$outbox"
-    rm -f "$state_file"
-  fi
-else
+if [[ -e .watchdog-recovered ]]; then
+  # The message about a restart already says that the bot is back.
+  [[ "$(cat .watchdog-recovered)" == restarted_* ]] || echo "🟢 Бот снова работает." >> "$outbox"
+  rm -f .watchdog-recovered
+fi
+if [[ "$action" != ok ]]; then
   message="🔴 Сбой: $(describe "$reason"). Перезапуск не помог или не поможет, Claude получит задачу на починку."
   # The outcome of a restart does not make it another incident.
   key="${reason%_not_recovered}"; key="${key%_restart_failed}"
@@ -118,6 +122,10 @@ else
   fi
 fi
 
-remember_chat
-if [[ -s "$outbox" ]] && tell_owner "$(tail -n 10 "$outbox")"; then rm -f "$outbox"; fi
+[[ -n "$(find "$chat_file" -mmin -1440 2>/dev/null)" ]] || remember_chat
+# Ten lines fit in one message. Only what Telegram accepted is dropped.
+while [[ -s "$outbox" ]] && tell_owner "$(head -n 10 "$outbox")"; do
+  tail -n +11 "$outbox" > "$outbox.rest"
+  mv -f "$outbox.rest" "$outbox"
+done
 date -u +%s > .watchdog-last-run

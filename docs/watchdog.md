@@ -60,7 +60,7 @@ restart, and writes to the owner in the bot's private chat: once per incident,
 and once when it is over. The message does not go through the bot, which may be
 down; if Telegram refuses it, it waits in `.watchdog-outbox` for the next check.
 
-Both watchdogs and `ops/deploy.sh` take `.watchdog-lock`, so none restarts the
+Both watchdogs and the release job take `.watchdog-lock`, so none restarts the
 bot during a release. `.watchdog-restarted` exists from a restart until the bot is
 well, and while it does neither restarts again. `.watchdog.log` holds the last
 check only.

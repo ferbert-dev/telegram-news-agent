@@ -81,7 +81,14 @@ NODE
 
 finish() {
   # "starting" is not recovered yet.
-  if [[ "$1" == ok && "$2" != starting ]]; then rm -f "$restarted_file"; fi
+  if [[ "$1" == ok && "$2" != starting ]]; then
+    rm -f "$restarted_file"
+    # Whoever sees the recovery closes the server's incident;
+    # ops/watchdog-host.sh tells the owner at its next check.
+    if [[ -e "$host_dir/.watchdog-state" ]]; then
+      mv -f "$host_dir/.watchdog-state" "$host_dir/.watchdog-recovered"
+    fi
+  fi
   echo "Verdict action=$1 reason=$2"
   exit 0
 }
@@ -91,7 +98,7 @@ stand_aside() { echo "Standing aside: $1"; finish ok starting; }
 
 paused() { [[ -e "$host_dir/.watchdog-disabled" ]]; }
 
-# ops/deploy.sh holds the same lock, so a check never runs into a release, and
+# The release holds the same lock around ops/deploy.sh, so a check never runs into a release, and
 # two checks never restart the bot one after the other.
 if [[ -d "$host_dir" ]]; then
   exec 9>> "$host_dir/.watchdog-lock"

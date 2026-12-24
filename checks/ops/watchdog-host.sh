@@ -18,7 +18,7 @@ app="$work/app" bin="$work/bin"
 mkdir -p "$app/ops/lib" "$bin"
 cp "$repo/ops/watchdog-host.sh" "$repo/ops/watchdog.sh" "$repo/ops/install-watchdog-cron.sh" "$app/ops/"
 cp "$repo/ops/lib/watchdog-verdict.sh" "$app/ops/lib/"
-echo 'TELEGRAM_BOT_TOKEN=123:fake_token' > "$app/.env.production"
+printf 'TELEGRAM_BOT_TOKEN=123:fake_token\nTELEGRAM_CHANNEL_ID="@news"\n' > "$app/.env.production"
 
 cat > "$bin/docker" <<'FAKE'
 #!/usr/bin/env bash
@@ -58,7 +58,7 @@ export PATH="$bin:$PATH" FAKE="$work" WATCHDOG_HOST_DIR="$app"
 export WATCHDOG_CONFIRM_SECONDS=0 WATCHDOG_RECOVER_SECONDS=1 WATCHDOG_POLL_SECONDS=1
 
 : > "$work/messages"; : > "$work/restarts"
-echo chat=4242 > "$work/chat"
+echo "chat=@news 4242" > "$work/chat"
 echo "ok 720 automatic -60 published 5" > "$work/facts"
 # tick <health> <health after a restart>
 tick() { echo "$1" > "$work/health"; echo "$2" > "$work/health_after"; "$app/ops/watchdog-host.sh" > "$work/out" 2>&1; }
@@ -76,7 +76,7 @@ tick healthy healthy
 tick healthy healthy
 check "a healthy bot sends nothing" sent 0
 check "and records that the check ran" test -s "$app/.watchdog-last-run"
-check "and the private chat is remembered" grep -qx 4242 "$app/.watchdog-chat"
+check "and the private chat is remembered" grep -qx "@news 4242" "$app/.watchdog-chat"
 
 tick unhealthy healthy
 check "a hung bot is restarted" restarted 1
@@ -125,12 +125,30 @@ tick unhealthy unhealthy
 check "the server does not restart it a second time" restarted 5
 workflow unhealthy unhealthy
 check "nor does the workflow" restarted 5
+workflow healthy healthy
+: > "$work/messages"
+tick unhealthy unhealthy
+check "a recovery only the workflow saw is reported with the new incident" \
+  bash -c 'grep -q "снова работает" "$FAKE/messages" && tail -n 1 "$FAKE/messages" | grep -q "🔴"'
 tick healthy healthy
+
+sed 's/@news/@other/' "$app/.env.production" > "$app/env" && mv "$app/env" "$app/.env.production"
+: > "$work/messages"
+tick unhealthy healthy
+check "the owner of another channel is not told" sent 0
+sed 's/@other/@news/' "$app/.env.production" > "$app/env" && mv "$app/env" "$app/.env.production"
+tick healthy healthy
+check "the message waits for the right one" sent 1
+for i in {1..14}; do echo "event $i"; done > "$app/.watchdog-outbox"
+: > "$work/messages"
+tick healthy healthy
+check "a long backlog goes out in parts" sent 2
+check "all of it, oldest first" test "$(grep -oE 'event [0-9]+' "$work/messages" | tr -dc '0-9\n' | xargs)" = "$(seq 14 | xargs)"
 
 check "the token is never an argument" bash -c '! grep -q fake_token "$FAKE/messages" && grep -q fake_token "$FAKE/curl_stdin"'
 
 tick healthy healthy
-touch -t 200001010000 "$app/.watchdog-chat"; echo chat=-100777 > "$work/chat"
+touch -t 200001010000 "$app/.watchdog-chat"; echo "chat=@news -100777" > "$work/chat"
 tick healthy healthy
 check "a former owner is forgotten, and a group never becomes one" test ! -e "$app/.watchdog-chat"
 
@@ -140,15 +158,17 @@ check "nothing happens during a release" restarted "$before"
 touch "$app/.watchdog-disabled"; tick unhealthy healthy; rm "$app/.watchdog-disabled"
 check "nothing happens while it is paused" restarted "$before"
 
-echo chat=4242 > "$work/chat"
+echo "chat=@news 4242" > "$work/chat"
 check "the pause stops the workflow too" bash -c 'grep -q "Standing aside" "$FAKE/out"'
-mv "$app/ops/watchdog.sh" "$work/saved"; echo 4242 > "$app/.watchdog-chat"
+mv "$app/ops/watchdog.sh" "$work/saved"; echo "@news 4242" > "$app/.watchdog-chat"
 tick healthy healthy
 check "a check that breaks is reported" last "проверка бота не сработала"
 mv "$work/saved" "$app/ops/watchdog.sh"
 
 install_cron() { "$app/ops/install-watchdog-cron.sh" >/dev/null 2>&1; }
+rm -f "$app/.watchdog-chat"
 install_cron
+check "the owner is looked up while the release is healthy" grep -qx "@news 4242" "$app/.watchdog-chat"
 check "it is scheduled on an empty crontab" test "$(grep -c watchdog-host "$work/cron")" = 1
 echo '0 3 * * * /someone/else' >> "$work/cron"
 install_cron; install_cron
@@ -157,7 +177,7 @@ check "and other people's lines" grep -qx '0 3 \* \* \* /someone/else' "$work/cr
 touch "$work/cron_broken"; cp "$work/cron" "$work/cron.before"
 check "an unreadable crontab is left alone" bash -c '! "$0" >/dev/null 2>&1 && cmp -s "$FAKE/cron" "$FAKE/cron.before"' "$app/ops/install-watchdog-cron.sh"
 
-check "a release takes the lock the watchdog takes" bash -c 'grep -qF "exec 9>> .watchdog-lock" "$0/ops/deploy.sh" && grep -qF "/.watchdog-lock" "$0/ops/watchdog.sh"' "$repo"
+check "a release takes the lock the watchdog takes" bash -c 'grep -qF "flock -w 600 /opt/telegram-news-agent/.watchdog-lock" "$0/.github/workflows/deploy.yml" && grep -qF "/.watchdog-lock" "$0/ops/watchdog.sh"' "$repo"
 for file in ops/watchdog-host.sh ops/watchdog.sh ops/lib/watchdog-verdict.sh ops/install-watchdog-cron.sh; do
   check "the deployment bundle installs ${file}" grep -qF "$file deployment/$file" "$repo/.github/workflows/deploy.yml"
 done

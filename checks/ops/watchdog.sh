@@ -13,6 +13,9 @@ trap 'rm -rf "$work"' EXIT
 # shellcheck source=../../ops/lib/watchdog-verdict.sh
 . "$repo/ops/lib/watchdog-verdict.sh"
 
+# Never the real one, on a machine that has it.
+export WATCHDOG_HOST_DIR="$work/no-server"
+
 failures=0
 pass() { printf '  ok   %s\n' "$1"; }
 fail() { printf '  FAIL %s\n' "$1" >&2; failures=$((failures + 1)); }

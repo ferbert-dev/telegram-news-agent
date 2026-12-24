@@ -148,8 +148,6 @@ fi
 `,
     { mode: 0o755 },
   );
-  // macOS has no flock; the lock itself is covered by checks/ops/watchdog-host.sh.
-  writeFileSync(path.join(bin, "flock"), "#!/usr/bin/env bash\nexit 0\n", { mode: 0o755 });
   writeFileSync(path.join(bin, "sleep"), "#!/usr/bin/env bash\nexit 0\n", { mode: 0o755 });
   writeFileSync(
     path.join(bin, "sha256sum"),
