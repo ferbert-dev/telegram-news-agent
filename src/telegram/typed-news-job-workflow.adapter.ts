@@ -13,7 +13,9 @@ import type { PipelineLeaseApplicationPort } from "../operations/operations-appl
 import type { JsonObject } from "../database/schema/common.js";
 
 import {
+  assertTiersWereJudged,
   buildDraftEvidence,
+  emptyTierReason,
   type NewsWorkflowResearchPort,
   type ResearchSelection,
 } from "../scheduler/typed-scheduler-news-workflow.adapter.js";
@@ -225,6 +227,7 @@ export class TypedNewsJobWorkflowAdapter implements TelegramNewsJobWorkflowPort 
         windowHours: number;
       }>;
       let lastEmpty: unknown;
+      let reason: string | undefined;
       for (const tier of tiers) {
         signal?.throwIfAborted();
         heartbeat.assertOwned();
@@ -248,6 +251,7 @@ export class TypedNewsJobWorkflowAdapter implements TelegramNewsJobWorkflowPort 
           // immediately rather than being retried against more data.
           if (!isNoCandidates(error)) throw error;
           lastEmpty = error;
+          reason = emptyTierReason(reason, error);
           continue;
         }
 
@@ -275,6 +279,7 @@ export class TypedNewsJobWorkflowAdapter implements TelegramNewsJobWorkflowPort 
           windowHours: tier.windowHours,
         };
       }
+      assertTiersWereJudged(reason);
       // Every tier came back empty. Rethrowing the engine's own error keeps the
       // `no_candidates` classification in one place -- the caller's catch.
       throw lastEmpty ?? new Error("No research tiers were planned");

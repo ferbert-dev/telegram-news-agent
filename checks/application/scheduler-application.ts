@@ -458,9 +458,11 @@ test("recovery resumes durable draft and publication checkpoints without rerunni
 
 test("no candidates, pending review, lease busy/lost, stale owner and unresolved publication preserve legacy terminal identities", async () => {
   const noCandidates = fixture({
-    workflow: { async run() { return { status: "no_candidates" }; } },
+    workflow: { async run() { return { status: "no_candidates", reason: "stories_already_covered" }; } },
   });
-  assert.equal((await noCandidates.useCase.execute()).status, "no_candidates");
+  const empty = await noCandidates.useCase.execute();
+  assert.equal(empty.status, "no_candidates");
+  assert.equal(empty.reasonCode, "stories_already_covered");
 
   const pending = fixture({
     reviews: { async hasPendingTelegramReview() { return true; } },

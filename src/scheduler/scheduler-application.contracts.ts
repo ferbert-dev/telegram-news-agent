@@ -44,7 +44,7 @@ export type SchedulerNewsWorkflowInput = {
 };
 
 export type SchedulerNewsWorkflowResult =
-  | { status: "no_candidates" }
+  | { status: "no_candidates"; reason?: string }
   | {
       status: "review_ready";
       draftId: string;

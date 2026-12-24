@@ -1045,7 +1045,10 @@ test("a link that redirects to arXiv is skipped, and its summary is not used eit
 
 // The publisher blocks every page, and everything from the last 48 hours repeats
 // a published story. `older` is what only the seven-day window can see.
-async function runScheduledSearch(older: Array<typeof FEED_ENTRY>) {
+async function runScheduledSearch(
+  older: Array<typeof FEED_ENTRY>,
+  { recent = {} as Partial<typeof FEED_ENTRY>, aiDown = false } = {},
+) {
   const finished: Array<{ resultCount: number; metadata: Record<string, unknown> }> = [];
   const rejected = new Set<string>();
   const drafted: Array<{ url: string; text: string }> = [];
@@ -1070,7 +1073,7 @@ async function runScheduledSearch(older: Array<typeof FEED_ENTRY>) {
       async fetchFeed() { throw new Error("unused"); },
       async fetchSourceFeed() { throw new Error("unused"); },
       async fetchSource() {
-        return [{ ...FEED_ENTRY, title: repeated, canonicalUrl: "https://example.com/repeat" }, ...older];
+        return [{ ...FEED_ENTRY, title: repeated, canonicalUrl: "https://example.com/repeat", ...recent }, ...older];
       },
       async fetchReddit() { throw new Error("unused"); },
       async fetchGdelt() { throw new Error("unused"); },
@@ -1097,6 +1100,7 @@ async function runScheduledSearch(older: Array<typeof FEED_ENTRY>) {
     usage: fakeUsage(),
     ai: fakeAi({
       async generateStructuredOnce() {
+        if (aiDown) throw Object.assign(new Error("down"), { code: "ai_providers_exhausted" });
         return {
           value: { relation: "same_story", matchedPublishedArticleId: "published-1", confidence: 0.95, reason: "same" },
           provider: "openai",
@@ -1113,7 +1117,7 @@ async function runScheduledSearch(older: Array<typeof FEED_ENTRY>) {
       return { draft: { id: "draft-1" }, generation: { draft: { body: "Preview" } } };
     },
   });
-  const result = await adapter.run({
+  const run = () => adapter.run({
     settingsSnapshot: {
       channelId: "@channel", reviewChatId: 1, scheduleIntervalMinutes: 360, languageCode: "en",
       topicCodes: ["ai"], customTopics: [], excludedTopicCodes: [],
@@ -1122,18 +1126,21 @@ async function runScheduledSearch(older: Array<typeof FEED_ENTRY>) {
     },
     lease: { name: "news-pipeline", ownerId: "owner-1" },
   });
-  return { result, finished, drafted };
+  return { run, finished, drafted };
 }
 
+const OLDER_ENTRY = {
+  ...FEED_ENTRY,
+  title: "Hospital trial uses robots to sort laboratory samples",
+  canonicalUrl: "https://example.com/older",
+  summary: "The hospital reports the first results of its laboratory trial.",
+  publishedAt: "2026-06-23T18:00:00Z",
+  contentHash: "older-hash",
+};
+
 test("a scheduled run goes on to the seven-day window when no recent article can be used", async () => {
-  const { result, finished, drafted } = await runScheduledSearch([{
-    ...FEED_ENTRY,
-    title: "Hospital trial uses robots to sort laboratory samples",
-    canonicalUrl: "https://example.com/older",
-    summary: "The hospital reports the first results of its laboratory trial.",
-    publishedAt: "2026-06-23T18:00:00Z",
-    contentHash: "older-hash",
-  }]);
+  const { run, finished, drafted } = await runScheduledSearch([OLDER_ENTRY]);
+  const result = await run();
 
   assert.equal(result.status, "review_ready");
   assert.equal((result as { windowHours: number }).windowHours, 168);
@@ -1145,12 +1152,36 @@ test("a scheduled run goes on to the seven-day window when no recent article can
   assert.equal(finished[0].metadata.status, "no_candidates");
   assert.equal(finished[0].metadata.reason, "stories_already_covered");
   assert.equal(finished[0].metadata.duplicate_count, 1);
+  assert.equal(finished[0].metadata.window_hours, 48);
 });
 
 test("a scheduled run with nothing usable in any window ends as no_candidates, not as an error", async () => {
-  const { result, finished, drafted } = await runScheduledSearch([]);
+  const { run, finished, drafted } = await runScheduledSearch([]);
 
-  assert.deepEqual(result, { status: "no_candidates" });
+  // The reason comes from the first window: the second had nothing new at all.
+  assert.deepEqual(await run(), { status: "no_candidates", reason: "stories_already_covered" });
   assert.deepEqual(drafted, []);
   assert.equal(finished[0].metadata.reason, "stories_already_covered");
+});
+
+test("an AI outage in the duplicate check still widens the window, and is reported when nothing is left", async () => {
+  const helped = await runScheduledSearch([OLDER_ENTRY], { aiDown: true });
+  assert.equal((await helped.run()).status, "review_ready");
+
+  const { run, finished, drafted } = await runScheduledSearch([], { aiDown: true });
+  await assert.rejects(run(), { name: "StoryDeduplicationUnavailableError", code: "story_deduplication_unavailable" });
+  assert.deepEqual(finished.map(({ metadata }) => [metadata.window_hours, metadata.reason]), [
+    [48, "story_deduplication_unavailable"],
+    [168, "story_deduplication_unavailable"],
+  ]);
+  assert.deepEqual(drafted, []);
+});
+
+test("an article with no text at all is never drafted, and the next window is tried", async () => {
+  const { run, finished, drafted } = await runScheduledSearch([], { recent: { title: " ", summary: " " } });
+
+  assert.deepEqual(await run(), { status: "no_candidates", reason: "research_evidence_unavailable" });
+  assert.equal(finished.length, 2);
+  assert.equal((finished[0].metadata.extraction_errors as unknown[]).length, 1);
+  assert.deepEqual(drafted, []);
 });

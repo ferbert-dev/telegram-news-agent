@@ -28,7 +28,11 @@ Release evidence: [CI on the release commit](https://github.com/ferbert-dev/tele
 
 ## Known issues
 
-1. **The Exa daily search cap is counted per process**, so a restart resets it.
+1. **A run fails when every recent article is a duplicate or a possible one.** It
+   ends with an error instead of searching seven days back. Fixed on `main` in
+   #218, not yet released. Recorded on 2026-09-29 as a problem of blocked pages;
+   a blocked page alone falls back to the article's summary.
+2. **The Exa daily search cap is counted per process**, so a restart resets it.
    It bounds a run, not a calendar day.
 
 ## How v2.0.0 got here
