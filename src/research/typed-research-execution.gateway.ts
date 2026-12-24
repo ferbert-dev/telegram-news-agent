@@ -59,12 +59,15 @@ export class NoResearchCandidatesError extends Error {
   }
 }
 
-export class ResearchEvidenceUnavailableError extends Error {
-  readonly code = "research_evidence_unavailable";
-
-  constructor() {
-    super("No ranked news evidence could be extracted");
-    this.name = "ResearchEvidenceUnavailableError";
+/**
+ * Articles were found, but none of them could become a post.
+ *
+ * It is an empty tier, so callers widen the window on it. The code tells it
+ * apart from a tier that found nothing.
+ */
+class NoUsableEvidenceError extends NoResearchCandidatesError {
+  constructor(message: string, readonly code: "stories_already_covered" | "research_evidence_unavailable") {
+    super(message);
   }
 }
 
@@ -1126,7 +1129,33 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
           await finishPolicyFilteredSearchRun("selected_evidence");
           throw new NoResearchCandidatesError("No ranked news evidence remained after excluded-topic policy");
         }
-        throw new ResearchEvidenceUnavailableError();
+        // The same for a tier whose articles were all duplicates, uncertain or
+        // unreadable. This used to end the whole run, so an older story that
+        // could have been published was never looked at.
+        const allCovered = remainingAfterDeduplication.length === 0;
+        const reason = allCovered ? "stories_already_covered" : "research_evidence_unavailable";
+        throwIfAborted(signal);
+        await this.research.finishSearchRun(run.id, {
+          resultCount: 0,
+          metadata: {
+            status: "no_candidates",
+            reason,
+            terminal_stage: "selected_evidence",
+            article_count: articles.length,
+            extraction_errors: extractionErrors,
+            duplicate_count: storyDeduplication.duplicates,
+            uncertain_count: storyDeduplication.uncertain,
+            ...(excludedTopicCodes.length ? { excluded_topic_policy: excludedTopicPolicySummary() } : {}),
+            news_settings: settingsSnapshot,
+          },
+        });
+        terminalRunRecorded = true;
+        throw new NoUsableEvidenceError(
+          allCovered
+            ? "Every ranked article repeats, or may repeat, a published story"
+            : "No ranked news evidence could be extracted",
+          reason,
+        );
       }
 
       throwIfAborted(signal);

@@ -4,6 +4,8 @@ import test from "node:test";
 import { EvidenceCurationService } from "../../src/research/curation/evidence-curation.engine.js";
 import { NoResearchCandidatesError, rankCandidates, TypedResearchExecutionGateway } from "../../src/research/typed-research-execution.gateway.js";
 
+import { TypedSchedulerNewsWorkflowAdapter } from "../../src/scheduler/typed-scheduler-news-workflow.adapter.js";
+
 import type { CatalogPersistence, SourceWithTopics } from "../../src/catalog/catalog-persistence.js";
 import type { ResearchIngestionPersistence } from "../../src/research/research-persistence.contracts.js";
 import type { SourceAcquisition } from "../../src/research/source-acquisition.contracts.js";
@@ -925,7 +927,7 @@ test("semantic story classification stops at its budget and falls back determini
   // swallowed, so an unrelated throw cannot pass for the expected one.
   await assert.rejects(
     gateway.execute({ input: { query: "AI news" } }),
-    /No ranked news evidence could be extracted/,
+    { name: "NoResearchCandidatesError", code: "stories_already_covered" },
   );
 
   // The cap now comes from one named constant, SEMANTIC_ATTEMPT_CEILING, which
@@ -1039,4 +1041,116 @@ test("a link that redirects to arXiv is skipped, and its summary is not used eit
   entries = [{ ...FEED_ENTRY, canonicalUrl: "https://arxiv.org/abs/2612.36156" }];
   await assert.rejects(gateway.execute({ input: { query: "news" } }), NoResearchCandidatesError);
   assert.deepEqual(reasons, ["excluded_story_host"]);
+});
+
+// The publisher blocks every page, and everything from the last 48 hours repeats
+// a published story. `older` is what only the seven-day window can see.
+async function runScheduledSearch(older: Array<typeof FEED_ENTRY>) {
+  const finished: Array<{ resultCount: number; metadata: Record<string, unknown> }> = [];
+  const rejected = new Set<string>();
+  const drafted: Array<{ url: string; text: string }> = [];
+  const repeated = "OpenAI releases a new agent model for research teams";
+  const research: Partial<ResearchIngestionPersistence> = {
+    async startSearchRun() { return { id: `run-${finished.length + 1}` } as never; },
+    // As in the database: an article that was rejected is not handed out again.
+    async createOrResumeArticleCandidate(input) {
+      return rejected.has(input.canonical_url) ? null : ({ id: input.canonical_url, metadata: {}, ...input } as never);
+    },
+    async saveRawContent() { return {} as never; },
+    async transitionArticle(id) { rejected.add(id); return {} as never; },
+    async finishSearchRun(_id, details) { finished.push(details as never); return {} as never; },
+    async failSearchRun(_id, error) {
+      // The second window holds nothing new, which is recorded as before.
+      assert.equal((error as Error).name, "NoResearchCandidatesError");
+      return {} as never;
+    },
+  };
+  const gateway = buildGateway({
+    acquisition: {
+      async fetchFeed() { throw new Error("unused"); },
+      async fetchSourceFeed() { throw new Error("unused"); },
+      async fetchSource() {
+        return [{ ...FEED_ENTRY, title: repeated, canonicalUrl: "https://example.com/repeat" }, ...older];
+      },
+      async fetchReddit() { throw new Error("unused"); },
+      async fetchGdelt() { throw new Error("unused"); },
+      async searchNews() { throw new Error("must not reach paid search"); },
+      async discoverFeeds() { throw new Error("must not reach feed discovery"); },
+    },
+    catalog: { async listEnabledSources() { return [PRIMARY_SOURCE]; } } as Partial<CatalogPersistence> as CatalogPersistence,
+    research: research as ResearchIngestionPersistence,
+    storyDedup: {
+      async listRecentPublishedStories() {
+        return [{
+          article_id: "published-1",
+          title: repeated,
+          feed_summary: FEED_ENTRY.summary,
+          message_text: repeated,
+          telegram_channel_id: "@channel",
+          telegram_message_id: 1,
+          published_at: "2026-06-26T12:00:00Z",
+          story_fingerprint: "published-fingerprint",
+        }] as never;
+      },
+      async recordStoryDedupDecision() { return {} as never; },
+    },
+    usage: fakeUsage(),
+    ai: fakeAi({
+      async generateStructuredOnce() {
+        return {
+          value: { relation: "same_story", matchedPublishedArticleId: "published-1", confidence: 0.95, reason: "same" },
+          provider: "openai",
+          model: "test",
+          usageEvents: [],
+        } as never;
+      },
+    }),
+    fetchPinned: async () => new Response("blocked", { status: 403 }),
+  });
+  const adapter = new TypedSchedulerNewsWorkflowAdapter(gateway as never, {
+    async generateReviewDraft(input) {
+      drafted.push(...input.evidence.map(({ url, text }) => ({ url, text })));
+      return { draft: { id: "draft-1" }, generation: { draft: { body: "Preview" } } };
+    },
+  });
+  const result = await adapter.run({
+    settingsSnapshot: {
+      channelId: "@channel", reviewChatId: 1, scheduleIntervalMinutes: 360, languageCode: "en",
+      topicCodes: ["ai"], customTopics: [], excludedTopicCodes: [],
+      excludedTopicsProvenance: { source: "news_bot_settings", settingsVersion: 1 },
+      approvalPolicy: "manual", quietHoursEnabled: true, nextRunAt: null, version: 1, updatedBy: 1,
+    },
+    lease: { name: "news-pipeline", ownerId: "owner-1" },
+  });
+  return { result, finished, drafted };
+}
+
+test("a scheduled run goes on to the seven-day window when no recent article can be used", async () => {
+  const { result, finished, drafted } = await runScheduledSearch([{
+    ...FEED_ENTRY,
+    title: "Hospital trial uses robots to sort laboratory samples",
+    canonicalUrl: "https://example.com/older",
+    summary: "The hospital reports the first results of its laboratory trial.",
+    publishedAt: "2026-06-23T18:00:00Z",
+    contentHash: "older-hash",
+  }]);
+
+  assert.equal(result.status, "review_ready");
+  assert.equal((result as { windowHours: number }).windowHours, 168);
+  assert.deepEqual(drafted, [{
+    url: "https://example.com/older",
+    text: "The hospital reports the first results of its laboratory trial.",
+  }]);
+  assert.equal(finished[0].resultCount, 0);
+  assert.equal(finished[0].metadata.status, "no_candidates");
+  assert.equal(finished[0].metadata.reason, "stories_already_covered");
+  assert.equal(finished[0].metadata.duplicate_count, 1);
+});
+
+test("a scheduled run with nothing usable in any window ends as no_candidates, not as an error", async () => {
+  const { result, finished, drafted } = await runScheduledSearch([]);
+
+  assert.deepEqual(result, { status: "no_candidates" });
+  assert.deepEqual(drafted, []);
+  assert.equal(finished[0].metadata.reason, "stories_already_covered");
 });

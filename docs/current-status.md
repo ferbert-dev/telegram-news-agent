@@ -28,11 +28,7 @@ Release evidence: [CI on the release commit](https://github.com/ferbert-dev/tele
 
 ## Known issues
 
-1. **Scheduled runs fail when no ranked article yields readable text.** Some
-   publishers block extraction (the New York Times returned 403), and when every
-   ranked candidate is blocked the run ends with a plain error. Recorded on
-   2026-09-29; not re-checked since.
-2. **The Exa daily search cap is counted per process**, so a restart resets it.
+1. **The Exa daily search cap is counted per process**, so a restart resets it.
    It bounds a run, not a calendar day.
 
 ## How v2.0.0 got here
