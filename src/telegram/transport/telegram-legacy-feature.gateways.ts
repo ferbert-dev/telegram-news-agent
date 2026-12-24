@@ -1,9 +1,4 @@
 import {
-  handleSettingsCallback,
-  handleSettingsInput,
-  showSettings,
-} from "../../telegram-settings.js";
-import {
   handleLabsCallback,
   showLabs,
 } from "../../telegram-labs.js";
@@ -19,12 +14,19 @@ import type {
 } from "../telegram-application.contracts.js";
 import { TelegramControlError } from "../telegram-application.contracts.js";
 import type { TelegramBotApiCall } from "./telegram-bot-api.gateway.js";
+import {
+  handleSettingsCallback,
+  handleSettingsInput,
+  showSettings,
+  type SettingsCallbackAction,
+  type TelegramSettingsRepository,
+} from "./telegram-settings.js";
 
 type LegacyRepository = Record<string, unknown>;
 type SettingsOperations = {
-  show: typeof showSettings;
-  callback: typeof handleSettingsCallback;
-  input: typeof handleSettingsInput;
+  show: (...args: Parameters<typeof showSettings>) => Promise<unknown>;
+  callback: (...args: Parameters<typeof handleSettingsCallback>) => Promise<unknown>;
+  input: (...args: Parameters<typeof handleSettingsInput>) => Promise<unknown>;
 };
 type LabsOperations = {
   show: typeof showLabs;
@@ -109,7 +111,7 @@ function abortableDependency<T extends object>(dependency: T, signal?: AbortSign
   });
 }
 
-/** Reuses the verified legacy settings transport until its typed UI slice is extracted. */
+/** Runs the typed `/settings` screen; only the name still says legacy. */
 export class TelegramLegacySettingsGateway implements TelegramControlFeatureGateway {
   constructor(
     private readonly token: string,
@@ -126,7 +128,10 @@ export class TelegramLegacySettingsGateway implements TelegramControlFeatureGate
   async execute(request: TelegramControlRequest, signal?: AbortSignal): Promise<TelegramControlOutcome> {
     signal?.throwIfAborted();
     const callTelegram = abortableTelegramCall(this.callTelegram, signal);
-    const repository = abortableDependency(this.repository, signal);
+    const repository = abortableDependency(
+      this.repository,
+      signal,
+    ) as unknown as TelegramSettingsRepository;
     if (request.route.kind !== "settings") {
       throw new TelegramControlError("malformed_command", "Expected settings route");
     }
@@ -146,7 +151,7 @@ export class TelegramLegacySettingsGateway implements TelegramControlFeatureGate
       const payload = callbackPayload(request.route.payload);
       const result = await this.operations.callback(
         callback(request, payload),
-        payload.action,
+        payload.action as SettingsCallbackAction,
         {
           token: this.token,
           channelId: this.channelId,
@@ -169,9 +174,8 @@ export class TelegramLegacySettingsGateway implements TelegramControlFeatureGate
     const result = await this.operations.input(
       {
         text: payload.text,
-        from: { id: request.actorId },
-        chat: { id: request.chatId, type: request.chatType },
-        reply_to_message: { message_id: payload.replyToMessageId },
+        chat: { id: request.chatId },
+        reply_to_message: { message_id: payload.replyToMessageId as number },
       },
       {
         token: this.token,

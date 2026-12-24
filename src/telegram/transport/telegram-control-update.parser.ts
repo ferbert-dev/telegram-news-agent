@@ -5,9 +5,9 @@ import type {
 } from "../telegram-application.contracts.js";
 import { TelegramControlError } from "../telegram-application.contracts.js";
 import { parseLabsCallback } from "../../telegram-labs.js";
-import { parseSettingsCallback } from "../../telegram-settings.js";
 import { parseStatusCallback } from "../../telegram-status.js";
 import { PANEL_CALLBACK_PREFIX, parsePanelCallback } from "./telegram-panel.callback.js";
+import { parseSettingsCallback } from "./telegram-settings.js";
 
 type TelegramActor = { id?: number; is_bot?: boolean };
 type TelegramChat = { id?: number; type?: TelegramControlChatType };

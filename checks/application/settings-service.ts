@@ -38,7 +38,7 @@ import {
   normalizeNewsSettings,
   SCHEDULE_INTERVAL_MINUTES,
 } from "../../src/news-settings.js";
-import { renderSettingsKeyboard } from "../../src/telegram-settings.js";
+import { renderSettingsKeyboard } from "../../src/telegram/transport/telegram-settings.js";
 
 const SETTINGS_ROW: NewsSettingsRow = {
   telegram_channel_id: "@channel",
