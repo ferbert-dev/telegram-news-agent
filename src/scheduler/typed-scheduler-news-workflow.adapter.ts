@@ -83,12 +83,12 @@ function isNoCandidates(error: unknown): boolean {
 
 const DEDUPLICATION_UNAVAILABLE = "story_deduplication_unavailable";
 
-/** The most telling reason of the empty tiers so far. A last tier with nothing
- *  new gives no code, and must not hide why the one before it was empty. */
+/** Why the tiers so far were empty. The latest tier that gives a code decides,
+ *  because a wider window checks the earlier articles again. A last tier with
+ *  nothing new gives none, and must not hide why the one before it was empty. */
 export function emptyTierReason(current: string | undefined, error: unknown): string | undefined {
   const code = (error as { code?: unknown } | null)?.code;
-  if (current === DEDUPLICATION_UNAVAILABLE || typeof code !== "string") return current;
-  return code;
+  return typeof code === "string" ? code : current;
 }
 
 /** Every tier was empty, but only because the AI could not compare the stories.

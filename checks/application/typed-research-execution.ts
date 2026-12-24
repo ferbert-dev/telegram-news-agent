@@ -1047,7 +1047,7 @@ test("a link that redirects to arXiv is skipped, and its summary is not used eit
 // a published story. `older` is what only the seven-day window can see.
 async function runScheduledSearch(
   older: Array<typeof FEED_ENTRY>,
-  { recent = {} as Partial<typeof FEED_ENTRY>, aiDown = false } = {},
+  { recent = {} as Partial<typeof FEED_ENTRY>, aiFailures = 0 } = {},
 ) {
   const finished: Array<{ resultCount: number; metadata: Record<string, unknown> }> = [];
   const rejected = new Set<string>();
@@ -1100,7 +1100,7 @@ async function runScheduledSearch(
     usage: fakeUsage(),
     ai: fakeAi({
       async generateStructuredOnce() {
-        if (aiDown) throw Object.assign(new Error("down"), { code: "ai_providers_exhausted" });
+        if (aiFailures-- > 0) throw Object.assign(new Error("down"), { code: "ai_providers_exhausted" });
         return {
           value: { relation: "same_story", matchedPublishedArticleId: "published-1", confidence: 0.95, reason: "same" },
           provider: "openai",
@@ -1165,10 +1165,10 @@ test("a scheduled run with nothing usable in any window ends as no_candidates, n
 });
 
 test("an AI outage in the duplicate check still widens the window, and is reported when nothing is left", async () => {
-  const helped = await runScheduledSearch([OLDER_ENTRY], { aiDown: true });
+  const helped = await runScheduledSearch([OLDER_ENTRY], { aiFailures: Infinity });
   assert.equal((await helped.run()).status, "review_ready");
 
-  const { run, finished, drafted } = await runScheduledSearch([], { aiDown: true });
+  const { run, finished, drafted } = await runScheduledSearch([], { aiFailures: Infinity });
   await assert.rejects(run(), { name: "StoryDeduplicationUnavailableError", code: "story_deduplication_unavailable" });
   assert.deepEqual(finished.map(({ metadata }) => [metadata.window_hours, metadata.reason]), [
     [48, "story_deduplication_unavailable"],
@@ -1184,4 +1184,10 @@ test("an article with no text at all is never drafted, and the next window is tr
   assert.equal(finished.length, 2);
   assert.equal((finished[0].metadata.extraction_errors as unknown[]).length, 1);
   assert.deepEqual(drafted, []);
+});
+
+test("one failed duplicate check is no outage when the wider window judges the article", async () => {
+  const { run } = await runScheduledSearch([], { aiFailures: 1 });
+
+  assert.deepEqual(await run(), { status: "no_candidates", reason: "stories_already_covered" });
 });
