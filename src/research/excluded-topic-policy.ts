@@ -79,7 +79,7 @@ export function excludedTopicDefinitions(
   }));
 }
 
-export type PolicyArticle = { title: string; summary?: string | null; evidenceText?: string | null };
+export type PolicyArticle = { title: string; canonicalUrl?: string; summary?: string | null; evidenceText?: string | null };
 
 type StructuredProvider = {
   generateStructured(input: Record<string, unknown>): Promise<AiProviderResult>;
@@ -110,6 +110,8 @@ export type PolicyAudit = {
   semanticClassifiedCount: number;
   semanticBlockedCount: number;
   semanticEligibleCount: number;
+  /** Blocked by an earlier answer about the same text, so not asked about again. */
+  rememberedBlockedCount: number;
   /** Ranked articles no model was asked about. They are not eligible. */
   unclassifiedCount: number;
   requestCount: number;
@@ -119,6 +121,8 @@ export type PolicyAudit = {
 };
 
 export type PolicyResult<T> = {
+  /** False when no provider answered. The article is then blocked, but only for now. */
+  answered: boolean;
   eligible: T[];
   blocked: PolicyBlock<T>[];
   usageEvents: unknown[];
@@ -209,6 +213,29 @@ export class ScreeningBudget implements AiRequestBudget {
   }
 }
 
+/**
+ * Articles a model has judged and blocked, for as long as the process runs.
+ *
+ * They are not saved anywhere, and they still rank high in the wider window
+ * and in the next run. Without this, each of those would spend its limit on
+ * the same articles and never get to the ones below them.
+ */
+export class BlockedArticleMemory {
+  private readonly keys = new Set<string>();
+  constructor(private readonly capacity = 2_000) {}
+
+  private key(article: PolicyArticle, topicCodes: readonly string[]): string {
+    return JSON.stringify([[...topicCodes].sort(), article.canonicalUrl, article.title, article.summary]);
+  }
+  has(article: PolicyArticle, topicCodes: readonly string[]): boolean {
+    return this.keys.has(this.key(article, topicCodes));
+  }
+  remember(article: PolicyArticle, topicCodes: readonly string[]): void {
+    this.keys.add(this.key(article, topicCodes));
+    if (this.keys.size > this.capacity) this.keys.delete(this.keys.values().next().value!);
+  }
+}
+
 export type ScreeningStopReason =
   | "all_classified"
   | "enough_allowed"
@@ -259,10 +286,11 @@ async function untilAborted<T>(call: Promise<T>, signal: AbortSignal): Promise<T
  */
 export async function classifyRanked<T extends PolicyArticle>(
   ranked: T[],
-  { excludedTopicCodes, ai, budget, signal }: {
+  { excludedTopicCodes, ai, budget, memory, signal }: {
     excludedTopicCodes: readonly string[];
     ai: StructuredProvider;
     budget: ScreeningBudget;
+    memory?: BlockedArticleMemory;
     signal?: AbortSignal;
   },
 ): Promise<{
@@ -271,7 +299,7 @@ export async function classifyRanked<T extends PolicyArticle>(
   unclassifiedCount: number;
   requestCount: number;
   stopReason: ScreeningStopReason;
-  /** Nothing is allowed, and at least one article got no answer. */
+  /** Nothing is allowed, and that is because the AI did not answer. */
   unavailable: boolean;
   usageEvents: unknown[];
   providers: ProviderIdentity[];
@@ -288,7 +316,7 @@ export async function classifyRanked<T extends PolicyArticle>(
   const stop = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
 
   let stopReason: ScreeningStopReason = "all_classified";
-  let unanswered = false;
+  let unanswered = 0;
   try {
     for (const candidate of ranked) {
       if (signal?.aborted) { stopReason = "cancelled"; break; }
@@ -311,7 +339,7 @@ export async function classifyRanked<T extends PolicyArticle>(
         stopReason = "provider_unavailable";
         break;
       }
-      if (!verdict.answered) unanswered = true;
+      if (!verdict.answered) unanswered += 1;
       usageEvents.push(...verdict.usageEvents);
       if (verdict.provider) {
         providers.set(`${verdict.provider.provider}\u0000${verdict.provider.model}`, verdict.provider);
@@ -322,6 +350,7 @@ export async function classifyRanked<T extends PolicyArticle>(
           reason: `semantic_${verdict.blocking.relation}`,
           policyCode: verdict.blocking.topicCode,
         });
+        if (verdict.answered) memory?.remember(candidate, topicCodes);
       } else {
         allowed.push(candidate);
         budget.countAllowed();
@@ -338,7 +367,7 @@ export async function classifyRanked<T extends PolicyArticle>(
     unclassifiedCount: ranked.length - allowed.length - blocked.length,
     requestCount: budget.used - requestsBefore,
     stopReason,
-    unavailable: !allowed.length && (unanswered || stopReason === "provider_unavailable" || stopReason === "time_limit"),
+    unavailable: !allowed.length && (unanswered > blocked.length / 2 || stopReason === "provider_unavailable" || stopReason === "time_limit"),
     usageEvents,
     providers: [...providers.values()],
   };
@@ -348,7 +377,7 @@ export function policyAudit(
   stage: string,
   excludedTopicCodes: readonly string[],
   counts: Pick<PolicyAudit, "inputCount" | "eligibleCount" | "deterministicBlockedCount" | "semanticBlockedCount"
-    | "unclassifiedCount" | "requestCount" | "stopReason" | "usageEventCount" | "providers">,
+    | "rememberedBlockedCount" | "unclassifiedCount" | "requestCount" | "stopReason" | "usageEventCount" | "providers">,
 ): PolicyAudit {
   return {
     enabled: true,
@@ -356,7 +385,7 @@ export function policyAudit(
     stage,
     promptVersion: EXCLUDED_TOPIC_POLICY_PROMPT_VERSION,
     ...counts,
-    blockedCount: counts.deterministicBlockedCount + counts.semanticBlockedCount,
+    blockedCount: counts.deterministicBlockedCount + counts.semanticBlockedCount + counts.rememberedBlockedCount,
     semanticEligibleCount: counts.eligibleCount,
     semanticClassifiedCount: counts.eligibleCount + counts.semanticBlockedCount,
   };
@@ -388,6 +417,7 @@ export async function checkSelectedEvidence<T extends PolicyArticle>(
   const eligible = blocked.length ? [] : [candidate];
   const usageEvents = verdict?.usageEvents ?? [];
   return {
+    answered: verdict?.answered ?? true,
     eligible,
     blocked,
     usageEvents,
@@ -396,6 +426,7 @@ export async function checkSelectedEvidence<T extends PolicyArticle>(
       eligibleCount: eligible.length,
       deterministicBlockedCount: verdict ? 0 : 1,
       semanticBlockedCount: verdict?.blocking ? 1 : 0,
+      rememberedBlockedCount: 0,
       unclassifiedCount: 0,
       requestCount: 0,
       stopReason: null,

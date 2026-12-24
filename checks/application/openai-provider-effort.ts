@@ -31,7 +31,7 @@ async function effortFor(usageOperation: string | undefined, reasoningEffort: st
 
 test("ranking candidates runs at low effort, writing keeps the configured one", async () => {
   assert.deepEqual(await effortFor("feed_candidate_curation", "high"), ["low"]);
-  assert.deepEqual(await effortFor("excluded_topic_classification", "high"), ["low"]);
+  assert.deepEqual(await effortFor("excluded_topic_classification", "high"), ["high"]);
   assert.deepEqual(await effortFor("editorial_draft", "high"), ["high"]);
   assert.deepEqual(await effortFor(undefined, "high"), ["high"]);
 });
@@ -55,11 +55,12 @@ test("only counted work turns off the SDK's own retries", async () => {
   for (const reasoningEffort of ["high", "none"]) {
     used.length = 0;
     const adapter = openaiProviderDescriptor.createAdapter({ apiKey: "test", model: "gpt-5.4", reasoningEffort }, client);
-    for (const usageOperation of ["excluded_topic_classification", "feed_candidate_curation", "editorial_draft"]) {
+    for (const requestBudget of [{ tryConsume: () => true }, undefined]) {
       await adapter!.generateStructured!({
-        systemInstruction: "s", input: {}, schemaName: "x", zodSchema: z.object({ ok: z.boolean() }), usageOperation,
+        systemInstruction: "s", input: {}, schemaName: "x", zodSchema: z.object({ ok: z.boolean() }),
+        usageOperation: "excluded_topic_classification", requestBudget,
       });
     }
-    assert.deepEqual(used, ["no-retry", "standard", "standard"]);
+    assert.deepEqual(used, ["no-retry", "standard"]);
   }
 });

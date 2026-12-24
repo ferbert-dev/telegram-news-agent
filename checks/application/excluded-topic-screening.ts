@@ -193,11 +193,11 @@ async function search(
     () => NOW,
     log,
   );
-  const run = gateway.execute({ input: {
-    query: "news",
+  const again = (windowHours?: number) => gateway.execute({ input: {
+    query: "news", windowHours,
     newsSettings: { languageCode: "en", topicCodes: ["ai"], customTopics: [], excludedTopicCodes, version: 1 },
-  } });
-  return { seen, result: await run.catch((error: Error) => error) };
+  } }).catch((error: Error) => error);
+  return { seen, again, result: await again() };
 }
 
 /** 40 feeds of 32 articles: 1,280 in all, better ranked the lower the article number is. */
@@ -282,4 +282,46 @@ test("with no topic excluded no article is classified and the ranking is as befo
   assert.equal(seen.listed, 0);
   assert.equal(Object.hasOwn(seen.finished!.metadata, "excluded_topic_policy"), false);
   assert.equal(seen.logs.some((line) => line.includes("excluded_topic_policy")), false);
+});
+
+test("the wider window goes on below the articles the first one judged", async () => {
+  const target = `${SECRET} f30 a0`;
+  const asked: string[] = [];
+  const { again, result } = await search(manyFeeds(), async (input) => {
+    asked.push(titleOf(input));
+    return answer(titleOf(input) === target ? "unrelated" : "main_subject");
+  });
+  assert.equal((result as { code?: string }).code, "excluded_topic_policy");
+  assert.equal(((await again(168)) as { selected: { title: string } }).selected.title, target);
+  const screened = asked.slice(0, -1);
+  assert.equal(new Set(screened).size, screened.length, "no article is asked about twice");
+});
+
+test("an outage at the full-text check rejects nothing and is reported", async () => {
+  let calls = 0;
+  const { seen, result } = await search(manyFeeds(), async () => {
+    calls += 1;
+    if (calls > 3) throw rateLimited();
+    return answer("unrelated");
+  });
+  assert.equal((result as { code?: string }).code, "excluded_topic_check_unavailable");
+  assert.equal(seen.finished?.metadata.reason, "excluded_topic_check_unavailable");
+  assert.equal(seen.persisted.length, 3);
+  assert.deepEqual(seen.rejected, []);
+});
+
+test("an outage on a short list does not lead to paid search", async () => {
+  const { seen, result } = await search([manyFeeds()[0].slice(0, 3)], async () => { throw rateLimited(); });
+  assert.equal((result as { code?: string }).code, "excluded_topic_check_unavailable");
+  assert.equal(seen.paidSearches, 0);
+});
+
+test("one unanswered article among judged ones is no outage", async () => {
+  let calls = 0;
+  const { result } = await search([manyFeeds()[0].slice(0, 10)], async () => {
+    calls += 1;
+    if (calls === 4) throw rateLimited();
+    return answer("main_subject");
+  });
+  assert.equal((result as { code?: string }).code, "excluded_topic_policy");
 });

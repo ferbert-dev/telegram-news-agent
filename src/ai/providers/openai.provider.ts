@@ -11,17 +11,13 @@ type OpenAiConfig = NonNullable<ReturnType<typeof getOpenAiConfig>>;
  * (`high` in production) ranking 40 headlines never finished inside its
  * deadline; OpenAI recommends `low` for classification and routing.
  */
-const LOW_EFFORT_OPERATIONS: ReadonlySet<unknown> = new Set([
-  "feed_candidate_curation",
-  "excluded_topic_classification",
-]);
+const LOW_EFFORT_OPERATIONS: ReadonlySet<unknown> = new Set(["feed_candidate_curation"]);
 
 /**
- * Work whose requests are counted against a limit. The SDK repeats a failed
- * request twice on its own, which no limit above it would see.
+ * For calls that carry a `requestBudget`. The SDK repeats a failed request
+ * twice on its own, which the budget would not see. Such calls are short
+ * classifications too, so they run at `low` effort.
  */
-const NO_SDK_RETRY_OPERATIONS: ReadonlySet<unknown> = new Set(["excluded_topic_classification"]);
-
 function withoutSdkRetries(client: OpenAiSdkPort): OpenAiSdkPort {
   const sdk = client as Partial<Pick<OpenAI, "withOptions">>;
   return typeof sdk.withOptions === "function" ? sdk.withOptions({ maxRetries: 0 }) : client;
@@ -41,8 +37,9 @@ function createOpenAiAdapter(config: OpenAiConfig, client: OpenAiSdkPort): AiPro
   return {
     ...configured,
     generateStructured: (input) => {
-      if (!LOW_EFFORT_OPERATIONS.has(input.usageOperation)) return standard(input);
-      const chosen = NO_SDK_RETRY_OPERATIONS.has(input.usageOperation) ? counted : low;
+      const chosen = input.requestBudget
+        ? counted
+        : LOW_EFFORT_OPERATIONS.has(input.usageOperation) ? low : configured;
       return (chosen?.generateStructured ?? standard)(input);
     },
   };

@@ -21,6 +21,7 @@ import {
   SEMANTIC_ATTEMPT_CEILING,
 } from "./curation/evidence-curation.engine.js";
 import {
+  BlockedArticleMemory,
   checkSelectedEvidence,
   classifyRanked,
   excludedTopicDefinitions,
@@ -290,6 +291,8 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
 
 @Injectable()
 export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
+  private readonly blockedArticles = new BlockedArticleMemory();
+
   constructor(
     @Inject(SOURCE_ACQUISITION) private readonly acquisition: SourceAcquisition,
     // Explicit token rather than relying on emitted `design:paramtypes`:
@@ -338,7 +341,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
       const screeningBudget = new ScreeningBudget();
       // Articles were ranked, and screening left none of them.
       let screeningLeftNothing = false;
-      // The same, but the AI did not answer for at least one of them.
+      // The same, but because the AI did not answer.
       let screeningUnavailable = false;
       // Articles were ranked, and earlier runs had used or rejected all of them.
       let nothingNew = false;
@@ -390,9 +393,10 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
           fresh.length ? await this.research.listProcessedArticleUrls(fresh.map(({ canonicalUrl }) => canonicalUrl)) : [],
         );
         const available = fresh.filter(({ canonicalUrl }) => !processed.has(canonicalUrl));
+        const undecided = available.filter((candidate) => !this.blockedArticles.has(candidate, excludedTopicCodes));
         const screened = await classifyRanked(
-          this.curation.rankDeterministicFallback(available as never) as unknown as ScorableCandidate[],
-          { excludedTopicCodes, ai: this.ai, budget: screeningBudget, signal },
+          this.curation.rankDeterministicFallback(undecided as never) as unknown as ScorableCandidate[],
+          { excludedTopicCodes, ai: this.ai, budget: screeningBudget, memory: this.blockedArticles, signal },
         );
         await recordExcludedTopicPolicy(
           policyAudit(stage, excludedTopicCodes, {
@@ -400,6 +404,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
             eligibleCount: screened.allowed.length,
             deterministicBlockedCount: titles.blocked.length,
             semanticBlockedCount: screened.blocked.length,
+            rememberedBlockedCount: available.length - undecided.length,
             unclassifiedCount: screened.unclassifiedCount,
             requestCount: screened.requestCount,
             stopReason: screened.stopReason,
@@ -413,7 +418,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
         if (available.length && !allowed.size) screeningLeftNothing = true;
         if (screened.unavailable) screeningUnavailable = true;
         nothingNew = fresh.length > 0 && !available.length;
-        searchFurther = !nothingNew && screened.stopReason === "all_classified" && !screeningBudget.exhaustedBy();
+        searchFurther = !nothingNew && !screened.unavailable && screened.stopReason === "all_classified" && !screeningBudget.exhaustedBy();
         return available.filter((candidate) => allowed.has(candidate));
       };
 
@@ -438,6 +443,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
           blocked_count: sum(acquisitionAudits, "blockedCount"),
           deterministic_blocked_count: sum(acquisitionAudits, "deterministicBlockedCount"),
           semantic_classified_count: sum(acquisitionAudits, "semanticClassifiedCount"),
+          remembered_blocked_count: sum(acquisitionAudits, "rememberedBlockedCount"),
           unclassified_count: sum(acquisitionAudits, "unclassifiedCount"),
           screening_request_count: sum(acquisitionAudits, "requestCount"),
           evidence_checked_count: sum(evidenceAudits, "inputCount"),
@@ -452,6 +458,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
             deterministic_blocked_count: audit.deterministicBlockedCount,
             semantic_classified_count: audit.semanticClassifiedCount,
             semantic_blocked_count: audit.semanticBlockedCount,
+            remembered_blocked_count: audit.rememberedBlockedCount,
             unclassified_count: audit.unclassifiedCount,
             stop_reason: audit.stopReason,
             prompt_version: audit.promptVersion,
@@ -602,6 +609,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
 
       if (ranked.length === 0 && searchFurther) {
         throwIfAborted(signal);
+        let providerCandidates: ScorableCandidate[] = [];
         try {
           const providerRequest: Record<string, unknown> = { query, windowHours, limit: 8 };
           if (normalizedSettings) {
@@ -628,7 +636,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
             searchRunId: run.id,
           } as never);
           const seenWebPublishers = new Set<string>();
-          const providerCandidates = searchResult.items.flatMap((item, searchRank) => {
+          providerCandidates = searchResult.items.flatMap((item, searchRank) => {
             let canonicalUrl: string;
             let source: ResearchExecutionSource;
             try {
@@ -658,10 +666,11 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
               } as unknown as ScorableCandidate,
             ];
           });
-          ranked = await rankFound(providerCandidates, "provider_search");
         } catch (error) {
           providerDiscovery = { error: (error as { code?: string })?.code ?? "provider_search_failed" };
         }
+        // Outside the catch: a database failure here is not a failed search.
+        ranked = await rankFound(providerCandidates, "provider_search");
       }
 
       let candidateCuration: Record<string, unknown> | null = null;
@@ -813,6 +822,12 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
       // Set when the AI could not answer, as opposed to its call budget being used up.
       let deduplicationFailed = false;
       const exclusionRejectedArticleIds = new Set<string>();
+      // Set when the AI gave no answer about the full text of an article.
+      let evidenceCheckUnavailable = false;
+      const outageReason = (): NoUsableEvidenceReason | null =>
+        deduplicationFailed
+          ? "story_deduplication_unavailable"
+          : evidenceCheckUnavailable ? "excluded_topic_check_unavailable" : null;
       const since = new Date(this.now().valueOf() - STORY_HISTORY_DAYS * 24 * HOUR_MS).toISOString();
       const recentPublishedStories = await this.storyDedup.listRecentPublishedStories({
         channelId,
@@ -826,7 +841,14 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
         if (!excludedTopicCodes.length) return true;
         const result = await checkSelectedEvidence({ ...candidate, evidenceText }, { excludedTopicCodes, ai: this.ai, signal });
         await recordExcludedTopicPolicy(result.audit, result.usageEvents, candidate.article.id);
+        throwIfAborted(signal);
         if (result.eligible.length) return true;
+        if (!result.answered) {
+          // Not used now, and not rejected: a later run can check it again.
+          evidenceCheckUnavailable = true;
+          exclusionRejectedArticleIds.add(candidate.article.id);
+          return false;
+        }
         const rejection = result.blocked[0];
         await this.research.transitionArticle(candidate.article.id, "discovered", "rejected", {
           metadata: {
@@ -1196,11 +1218,11 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
         ) {
           // An empty tier, not a failure: callers widen the window on this error.
           if (excludedHostArticleIds.size > 0) {
-            const reason = deduplicationFailed ? "story_deduplication_unavailable" : "excluded_story_host";
+            const reason = outageReason() ?? "excluded_story_host";
             await finishPolicyFilteredSearchRun("selected_evidence", reason);
             throw new NoUsableEvidenceError("Only excluded hosts remained among the ranked news", reason);
           }
-          const reason = deduplicationFailed ? "story_deduplication_unavailable" : "excluded_topic_policy";
+          const reason = outageReason() ?? "excluded_topic_policy";
           await finishPolicyFilteredSearchRun("selected_evidence", reason);
           throw new NoUsableEvidenceError("No ranked news evidence remained after excluded-topic policy", reason);
         }
@@ -1209,11 +1231,8 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
         // been published was never looked at. An unreadable page alone does not
         // lead here: its summary or title stands in for the text.
         const allCovered = remainingAfterDeduplication.length === 0;
-        const reason: NoUsableEvidenceReason = deduplicationFailed
-          ? "story_deduplication_unavailable"
-          : allCovered
-            ? "stories_already_covered"
-            : "research_evidence_unavailable";
+        const reason: NoUsableEvidenceReason = outageReason()
+          ?? (allCovered ? "stories_already_covered" : "research_evidence_unavailable");
         throwIfAborted(signal);
         await this.research.finishSearchRun(run.id, {
           resultCount: 0,

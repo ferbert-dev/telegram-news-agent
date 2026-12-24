@@ -150,8 +150,10 @@ structured classifier is asked about one article at a time, best first and
 publishers in turn, until twelve are allowed. One search window may spend at
 most 24 provider requests and two minutes on this, and fallbacks, SDK retries
 and all acquisition stages count towards the same limit. An article that was not
-classified goes no further, and only counts are logged. If nothing is allowed
-and the AI did not answer, the run fails with `excluded_topic_check_unavailable`
+classified goes no further, and only counts are logged. Blocked articles are
+remembered in memory, so the wider window and later runs go on below them. If
+nothing is allowed because the AI did not answer for most of them, or it does
+not answer at the full-text check, no article is rejected and the run fails with `excluded_topic_check_unavailable`
 instead of ending as a day without news. `main_subject`, `uncertain`, malformed output, and
 provider exhaustion are ineligible; `incidental` and `unrelated` remain
 eligible. Tool-free curation receives only eligible IDs and cannot introduce a
