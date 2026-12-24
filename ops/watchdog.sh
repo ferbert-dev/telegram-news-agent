@@ -100,7 +100,7 @@ paused() { [[ -e "$host_dir/.watchdog-disabled" ]]; }
 
 # The release holds the same lock around ops/deploy.sh, so a check never runs into a release, and
 # two checks never restart the bot one after the other.
-if [[ -d "$host_dir" ]]; then
+if [[ -d "$host_dir" && "${WATCHDOG_LOCK_HELD:-false}" != true ]]; then
   exec 9>> "$host_dir/.watchdog-lock"
   flock -w "${WATCHDOG_LOCK_SECONDS:-300}" 9 || stand_aside "a release or another check is running"
 fi

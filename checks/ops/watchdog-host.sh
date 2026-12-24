@@ -52,7 +52,7 @@ FAKE
 # This flock refuses only the lock that a release holds.
 printf '#!/usr/bin/env bash\nshift\nexec "$@"\n' > "$bin/timeout"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$bin/systemctl"
-printf '#!/usr/bin/env bash\n[[ "$1" != -w || ! -e "$FAKE/releasing" ]]\n' > "$bin/flock"
+printf '#!/usr/bin/env bash\n[[ "$1" != -w || ! -e "$FAKE/releasing" ]] || exit 1\n[[ "$1" != -w ]] || echo lock >> "$FAKE/locks"\n' > "$bin/flock"
 chmod +x "$bin"/*
 export PATH="$bin:$PATH" FAKE="$work" WATCHDOG_HOST_DIR="$app"
 export WATCHDOG_CONFIRM_SECONDS=0 WATCHDOG_RECOVER_SECONDS=1 WATCHDOG_POLL_SECONDS=1
@@ -138,8 +138,14 @@ tick unhealthy healthy
 check "the owner of another channel is not told" sent 0
 sed 's/@other/@news/' "$app/.env.production" > "$app/env" && mv "$app/env" "$app/.env.production"
 tick healthy healthy
-check "the message waits for the right one" sent 1
-for i in {1..14}; do echo "event $i"; done > "$app/.watchdog-outbox"
+check "nor is this owner told about the other channel" sent 0
+sed 's/@news/@other/' "$app/.env.production" > "$app/env" && mv "$app/env" "$app/.env.production"
+echo "chat=@other 777" > "$work/chat"
+tick healthy healthy
+check "a new channel's owner is looked up at once, and gets what waited" last "chat_id=777"
+sed 's/@other/@news/' "$app/.env.production" > "$app/env" && mv "$app/env" "$app/.env.production"
+echo "chat=@news 4242" > "$work/chat"
+for i in {1..14}; do echo "event $i"; done > "$app/.watchdog-outbox-news"
 : > "$work/messages"
 tick healthy healthy
 check "a long backlog goes out in parts" sent 2
@@ -159,6 +165,11 @@ touch "$app/.watchdog-disabled"; tick unhealthy healthy; rm "$app/.watchdog-disa
 check "nothing happens while it is paused" restarted "$before"
 
 echo "chat=@news 4242" > "$work/chat"
+# The lock covers the check and the record of its result, taken once.
+: > "$work/locks"
+tick healthy healthy
+check "one check takes the shared lock once" test "$(grep -c . "$work/locks")" = 1
+touch "$app/.watchdog-disabled"; workflow unhealthy healthy; rm "$app/.watchdog-disabled"
 check "the pause stops the workflow too" bash -c 'grep -q "Standing aside" "$FAKE/out"'
 mv "$app/ops/watchdog.sh" "$work/saved"; echo "@news 4242" > "$app/.watchdog-chat"
 tick healthy healthy
@@ -167,7 +178,7 @@ mv "$work/saved" "$app/ops/watchdog.sh"
 
 install_cron() { "$app/ops/install-watchdog-cron.sh" >/dev/null 2>&1; }
 rm -f "$app/.watchdog-chat"
-install_cron
+touch "$work/releasing"; install_cron; rm "$work/releasing"
 check "the owner is looked up while the release is healthy" grep -qx "@news 4242" "$app/.watchdog-chat"
 check "it is scheduled on an empty crontab" test "$(grep -c watchdog-host "$work/cron")" = 1
 echo '0 3 * * * /someone/else' >> "$work/cron"

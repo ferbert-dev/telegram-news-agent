@@ -58,7 +58,7 @@ A release puts `ops/watchdog-host.sh` in the deploy user's crontab
 (`ops/install-watchdog-cron.sh`). It makes the same check with the same single
 restart, and writes to the owner in the bot's private chat: once per incident,
 and once when it is over. The message does not go through the bot, which may be
-down; if Telegram refuses it, it waits in `.watchdog-outbox` for the next check.
+down; if Telegram refuses it, it waits in `.watchdog-outbox*` for the next check.
 
 Both watchdogs and the release job take `.watchdog-lock`, so none restarts the
 bot during a release. `.watchdog-restarted` exists from a restart until the bot is
