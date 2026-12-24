@@ -189,7 +189,11 @@ Apply the PostgreSQL migrations, set `TELEGRAM_UPDATE_MODE=polling`, and run:
 npm run telegram:control
 ```
 
-Send `/settings` in a private chat with the bot to configure, in order:
+Send `/panel` in a private chat with the bot for everyday control in one message:
+search, posts, errors, settings, costs and pause. See
+`docs/telegram-admin-control.md`.
+
+Send `/settings` in the same chat to configure, in order:
 
 1. output language: English, Ukrainian, or German;
 2. preset topics plus up to five custom topic labels;

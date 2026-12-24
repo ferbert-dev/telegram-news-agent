@@ -6,6 +6,8 @@ import { pathToFileURL } from "node:url";
 import { callTelegram, getTelegramConfig } from "../telegram.js";
 import { ensurePollingMode, getPollingConfig } from "../telegram-polling.js";
 import type { DynamicModule } from "@nestjs/common";
+import { registerBotCommands } from "../telegram/transport/telegram-bot-commands.js";
+import type { TelegramBotApiCall } from "../telegram/transport/telegram-bot-api.gateway.js";
 import { ERROR_JOURNAL_RECORDER } from "../operations/operations-application.tokens.js";
 
 import { bootstrapRuntime, type RuntimeBootstrapRun } from "../runtime/runtime-bootstrap.js";
@@ -98,6 +100,7 @@ export async function startNewsAgentRuntime(
   const updateMode = VALIDATED_UPDATE_MODE;
 
   const identity = options.identity ?? (await resolveRuntimeIdentity(token, channelId));
+  await registerBotCommands(token, callTelegram as unknown as TelegramBotApiCall);
 
   // One reference, used once. bootstrapRuntime passes this same object to both
   // the bootstrap root and RuntimeModule, and Nest keys modules by reference —

@@ -8,9 +8,10 @@ export type TelegramControlRoute =
   | { kind: "stats"; malformed?: boolean }
   | { kind: "status"; action: "open" | "callback"; payload?: unknown; malformed?: boolean }
   | { kind: "labs"; action: "open" | "callback"; payload?: unknown; malformed?: boolean }
+  | { kind: "panel"; action: "open" | "callback"; payload?: unknown; malformed?: boolean }
   | {
       kind: "malformed";
-      target: "review" | "settings" | "labs" | "status";
+      target: "review" | "settings" | "labs" | "status" | "panel";
       errorCode: "malformed_callback";
     }
   | {

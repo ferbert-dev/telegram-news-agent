@@ -163,6 +163,7 @@ test("update routing is audited before atomic claim, finishes once, and duplicat
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
   const request: TelegramControlRequest = {
     ...BASE_REQUEST,
@@ -197,6 +198,7 @@ test("update routing is audited before atomic claim, finishes once, and duplicat
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
   assert.deepEqual(await terminalDuplicate.execute(request, async () => {}), {
     status: "duplicate",
@@ -217,6 +219,7 @@ test("update routing is audited before atomic claim, finishes once, and duplicat
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
   await assert.rejects(
     busy.execute(request, async () => {}),
@@ -259,6 +262,7 @@ test("required presentation fails the claim for retry and checkpoint recovery av
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
   const request: TelegramControlRequest = {
     ...BASE_REQUEST,
@@ -301,6 +305,7 @@ test("invalid application envelopes reject before claim, while claimed malformed
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
 
   await assert.rejects(
@@ -363,6 +368,7 @@ test("terminal control failures finish completed while retryable failures finish
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
   await assert.rejects(
     denied.execute({ ...BASE_REQUEST, route: { kind: "stats" } }, async () => {}),
@@ -386,6 +392,7 @@ test("terminal control failures finish completed while retryable failures finish
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
   await assert.rejects(
     retryable.execute({ ...BASE_REQUEST, route: { kind: "news" } }, async () => {}),
@@ -452,6 +459,7 @@ test("automatic policy-block notice is retryable while manual review block remai
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
   const newsRequest: TelegramControlRequest = {
     ...BASE_REQUEST,
@@ -653,6 +661,7 @@ test("Nest /news durably enqueues before presentation and suppresses a concurren
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
   await router.execute(
     { ...BASE_REQUEST, route: { kind: "news" } },
@@ -869,6 +878,7 @@ test("admin authorization cancellation is forwarded to Telegram and remains clai
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
 
   await assert.rejects(
@@ -1045,6 +1055,7 @@ test("every route requires an administrator, not just the one route a test happe
       reject as never,
       reject as never,
       reject as never,
+      { async execute() { throw new Error("unused panel"); } },
     );
 
     await assert.rejects(
@@ -1090,6 +1101,7 @@ test("an authorization failure denies every route rather than falling open", asy
       reject as never,
       reject as never,
       reject as never,
+      { async execute() { throw new Error("unused panel"); } },
     );
 
     await assert.rejects(

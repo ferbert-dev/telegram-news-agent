@@ -186,6 +186,11 @@ with no `excludedTopics` field. Manual approval remains required where already
 configured; the new final veto only adds a terminal safety outcome before a
 news send.
 
+The owner's `/panel` is another view of the same configuration. Its repository
+(`src/telegram/telegram-panel-repository.ts`) only reads: review sessions,
+drafts, published posts and `management.events`. Every write goes through the
+settings, news and review use cases that own those tables.
+
 ### Database access
 
 SQL migrations remain the executable source of truth. A modular Drizzle schema

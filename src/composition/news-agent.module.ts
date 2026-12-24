@@ -74,6 +74,7 @@ import {
   TelegramLegacyStatsGateway,
   TelegramLegacyStatusGateway,
 } from "../telegram/transport/telegram-legacy-feature.gateways.js";
+import { TelegramPanelGateway } from "../telegram/transport/telegram-panel.gateway.js";
 import { TelegramControlTransportHandler } from "../telegram/transport/telegram-control-transport.handler.js";
 import type { TelegramCall } from "../telegram/transport/telegram-call.adapter.js";
 import { TelegramNewsJobWorker } from "../telegram/telegram-news-job-worker.js";
@@ -110,6 +111,7 @@ import {
 } from "../operations/operations.tokens.js";
 import { randomUUID } from "node:crypto";
 
+import { PanelReleaseGateway } from "./panel-release.gateway.js";
 import { LateBoundPortRegistry } from "./late-bound-port.js";
 
 /** Worker tokens, in the coordinator's required start order. */
@@ -404,6 +406,11 @@ export class NewsAgentModule {
             () => aiProviderPort.port.names ?? [],
             appVersion,
           ),
+          panel: new TelegramPanelGateway(
+            token,
+            callTelegram as unknown as TelegramBotApiCall,
+          ),
+          release: new PanelReleaseGateway(appVersion),
         }),
 
         SchedulerApplicationModule.register({

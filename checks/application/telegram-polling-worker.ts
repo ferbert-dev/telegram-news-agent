@@ -375,6 +375,7 @@ test("lease loss fences the real poller control route before Bot API presentatio
     { async execute() { throw new Error("unused labs"); } },
     { async execute() { throw new Error("unused stats"); } },
     { async execute() { throw new Error("unused status"); } },
+    { async execute() { throw new Error("unused panel"); } },
   );
   const transport = new TelegramControlTransportHandler(
     { handle: (request, present, signal) => application.execute(request, present, signal) },

@@ -31,8 +31,9 @@ OpenAI / Gemini / Exa · Oracle Cloud ·
 5. **Publishes it** — automatically, or after an editor taps *Publish* in a
    private Telegram chat — exactly once, even across crashes and restarts.
 
-The whole desk is operated from Telegram: `/news`, `/settings`, `/stats`,
-`/status` and `/labs`.
+The whole desk is operated from Telegram. `/panel` is one Russian-language
+message with buttons for the everyday work; `/news`, `/settings`, `/stats`,
+`/status` and `/labs` remain as separate commands.
 
 ## What makes it interesting
 
