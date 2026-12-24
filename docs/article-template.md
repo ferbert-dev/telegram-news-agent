@@ -13,10 +13,10 @@ in the same way, and nothing in the repository said what right looked like.
 |---|---|---|
 | Headline | The news itself, concise and factual | One line. No intrigue, no colon-bait, **no publication name**. |
 | Hook | The consequence or tension that makes the story worth reading | One sentence. **Not a restatement of the headline.** |
-| What happened | Facts with their numbers: who, what, how many | One or two sentences. No opinion. |
-| Detail | The concrete thing only a full read gives you — a quote, a circumstance, a figure | One or two sentences. **This is where material from the other sources goes.** |
-| Why it matters | The consequence for an ordinary reader, not for politicians | One or two sentences. No forecasts the sources do not make. |
-| What next | What happens next, and what the people involved say about it | One or two sentences. Quote a person where the evidence gives you one. |
+| What happened | Facts with their numbers: who, what, how many | Three or four short sentences. No opinion. |
+| Detail | The concrete thing only a full read gives you — a quote, a circumstance, a figure | Three to five short sentences. **This is where material from the other sources goes.** |
+| Why it matters | The consequence for an ordinary reader, not for politicians | Three or four short sentences. No forecasts the sources do not make. |
+| What next | What happens next, and what the people involved say about it | Three or four short sentences. Quote a person where the evidence gives you one. |
 | Source | The one link, to the article this run actually read | **Exactly one. Never in the prose. Never another outlet.** |
 
 Headline line, then four paragraphs: hook + what happened, the detail, why it
@@ -41,7 +41,8 @@ be true. Where something genuinely is not settled, say it as a fact of the
 story — "the final tally is due on Tuesday" — not as a disclaimer.
 
 **Plain language, about B1 level.** Written for a reader who knows nothing about
-the subject: short sentences with one idea each, common words, and no technical
+the subject: sentences of about 12 words and never more than 20, one idea each,
+common words, and no technical
 term left unexplained, the headline included. An unfamiliar person or
 organisation gets a few words saying who they are, when the evidence says so.
 Paragraphs do not open with a formula such as "For readers…" or "The next test

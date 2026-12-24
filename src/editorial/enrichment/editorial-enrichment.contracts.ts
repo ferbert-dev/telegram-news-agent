@@ -40,7 +40,10 @@ export const DEFAULT_ENRICHMENT_LIMITS: EnrichmentLimits = {
   // told its own word count and asked again, rather than being discarded.
   minWords: 185,
   maxWords: 220,
-  maxSentences: 14,
+  // High enough for short sentences: 200 words in 16 sentences is about 12
+  // words each. At 14, with one or two sentences per paragraph, published
+  // posts averaged 22 to 25 words a sentence and were hard to read.
+  maxSentences: 22,
   maxPublishedSources: 1,
 };
 
