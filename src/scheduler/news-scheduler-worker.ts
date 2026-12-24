@@ -165,6 +165,7 @@ export async function runNewsSchedulerLoop(
         JSON.stringify({
           event: "scheduled_news_completed",
           status: result.status,
+          ...(result.reasonCode ? { reason_code: result.reasonCode } : {}),
           settings_version: result.settings?.version ?? null,
         }),
       );

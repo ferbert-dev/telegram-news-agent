@@ -262,6 +262,16 @@ test("a non-empty research failure surfaces immediately instead of escalating", 
   assert.ok(calls.includes("release"), "the lease must be released on failure");
 });
 
+test("an AI outage that empties the tiers is thrown for a retry, not checkpointed", async () => {
+  const unjudged = Object.assign(new NoResearchCandidatesError("no answer"), {
+    code: "story_deduplication_unavailable",
+  });
+  const { adapter, calls } = harness({ researchResults: [unjudged, "empty"] });
+
+  await assert.rejects(adapter.run(job(), {}), { code: "story_deduplication_unavailable" });
+  assert.deepEqual(calls, ["getCheckpoint", "acquire", "research:48", "research:168", "release"]);
+});
+
 test("every tier empty checkpoints no_candidates rather than throwing", async () => {
   const { adapter, calls } = harness({ researchResults: ["empty", "empty"] });
 

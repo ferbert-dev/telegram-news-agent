@@ -235,7 +235,12 @@ function workflowResult(
     throw new Error("Scheduler news workflow returned an invalid result");
   }
   if (value.status === "no_candidates") {
-    return { status: "no_candidates" };
+    return {
+      status: "no_candidates",
+      ...(typeof value.reason === "string" && CAUSE_CODE.test(value.reason)
+        ? { reason: value.reason }
+        : {}),
+    };
   }
   if (
     value.status !== "review_ready" ||
@@ -557,6 +562,7 @@ export class RunScheduledNewsOnceUseCase {
         `Pipeline lease "${lease.name}" could not be renewed`,
       );
       let noCandidates = false;
+      let reasonCode: string | undefined;
       try {
         signal?.throwIfAborted();
         const workflow = workflowResult(
@@ -572,6 +578,7 @@ export class RunScheduledNewsOnceUseCase {
         pipelineHeartbeat.assertOwned();
         if (workflow.status === "no_candidates") {
           noCandidates = true;
+          reasonCode = workflow.reason;
         } else {
           checkpoint = {
             id: workflow.draftId,
@@ -612,7 +619,7 @@ export class RunScheduledNewsOnceUseCase {
           scheduleHeartbeat,
         );
         signal?.throwIfAborted();
-        return { status: "no_candidates", settings };
+        return { status: "no_candidates", ...(reasonCode ? { reasonCode } : {}), settings };
       }
     }
     if (!checkpoint) {

@@ -81,6 +81,26 @@ function isNoCandidates(error: unknown): boolean {
   return (error as { name?: unknown } | null)?.name === "NoResearchCandidatesError";
 }
 
+const DEDUPLICATION_UNAVAILABLE = "story_deduplication_unavailable";
+
+/** Why the tiers so far were empty. The latest tier that gives a code decides,
+ *  because a wider window checks the earlier articles again. A last tier with
+ *  nothing new gives none, and must not hide why the one before it was empty. */
+export function emptyTierReason(current: string | undefined, error: unknown): string | undefined {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" ? code : current;
+}
+
+/** Every tier was empty, but only because the AI could not compare the stories.
+ *  That is an outage to report and retry, not a day without news. */
+export function assertTiersWereJudged(reason: string | undefined): void {
+  if (reason !== DEDUPLICATION_UNAVAILABLE) return;
+  throw Object.assign(new Error("Stories could not be checked for duplicates"), {
+    name: "StoryDeduplicationUnavailableError",
+    code: DEDUPLICATION_UNAVAILABLE,
+  });
+}
+
 /**
  * Ported verbatim from `buildDraftEvidence` in src/pipeline.js. The verification
  * cascade and the second Reddit-discussion evidence item are load-bearing: the
@@ -172,6 +192,7 @@ export class TypedSchedulerNewsWorkflowAdapter
       windowHours: number;
     }>;
 
+    let reason: string | undefined;
     for (const tier of tiers) {
       signal?.throwIfAborted();
       // Legacy re-acquired the lease per tier (each tier was a whole
@@ -195,8 +216,9 @@ export class TypedSchedulerNewsWorkflowAdapter
         // Only an empty tier escalates. Anything else (provider exhaustion,
         // persistence failure, cancellation) must surface immediately rather
         // than being retried against a wider window.
-        if (isNoCandidates(error)) continue;
-        throw error;
+        if (!isNoCandidates(error)) throw error;
+        reason = emptyTierReason(reason, error);
+        continue;
       }
 
       signal?.throwIfAborted();
@@ -225,7 +247,8 @@ export class TypedSchedulerNewsWorkflowAdapter
       };
     }
 
-    return { status: "no_candidates" };
+    assertTiersWereJudged(reason);
+    return { status: "no_candidates", ...(reason ? { reason } : {}) };
   }
 }
 

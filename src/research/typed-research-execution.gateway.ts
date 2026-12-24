@@ -59,12 +59,22 @@ export class NoResearchCandidatesError extends Error {
   }
 }
 
-export class ResearchEvidenceUnavailableError extends Error {
-  readonly code = "research_evidence_unavailable";
+type NoUsableEvidenceReason =
+  | "excluded_story_host"
+  | "excluded_topic_policy"
+  | "stories_already_covered"
+  | "story_deduplication_unavailable"
+  | "research_evidence_unavailable";
 
-  constructor() {
-    super("No ranked news evidence could be extracted");
-    this.name = "ResearchEvidenceUnavailableError";
+/**
+ * Articles were found, but none of them could become a post.
+ *
+ * It is an empty tier, so callers widen the window on it. The code tells it
+ * apart from a tier that found nothing.
+ */
+class NoUsableEvidenceError extends NoResearchCandidatesError {
+  constructor(message: string, readonly code: NoUsableEvidenceReason) {
+    super(message);
   }
 }
 
@@ -391,7 +401,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
 
       const finishPolicyFilteredSearchRun = async (
         terminalStage: string,
-        reason: "excluded_topic_policy" | "excluded_story_host" = "excluded_topic_policy",
+        reason: NoUsableEvidenceReason = "excluded_topic_policy",
       ) => {
         throwIfAborted(signal);
         await this.research.finishSearchRun(run.id, {
@@ -740,6 +750,8 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
       const excludedHostArticleIds = new Set<string>();
       const storyDeduplication = { enabled: true, compared: 0, duplicates: 0, followUps: 0, uncertain: 0, aiCalls: 0 };
       const deduplicationRejectedArticleIds = new Set<string>();
+      // Set when the AI could not answer, as opposed to its call budget being used up.
+      let deduplicationFailed = false;
       const exclusionRejectedArticleIds = new Set<string>();
       const since = new Date(this.now().valueOf() - STORY_HISTORY_DAYS * 24 * HOUR_MS).toISOString();
       const recentPublishedStories = await this.storyDedup.listRecentPublishedStories({
@@ -814,6 +826,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
           );
         } catch (error) {
           throwIfAborted(signal);
+          deduplicationFailed = true;
           storyDeduplication.uncertain += 1;
           deduplicationRejectedArticleIds.add(candidate.article.id);
           this.log.warn?.(
@@ -853,6 +866,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
           continue;
         }
         if (storyDecision.relation === "uncertain") {
+          if (storyDecision.classifierAttempted) deduplicationFailed = true;
           storyDeduplication.uncertain += 1;
           deduplicationRejectedArticleIds.add(candidate.article.id);
           continue;
@@ -1120,13 +1134,50 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
         ) {
           // An empty tier, not a failure: callers widen the window on this error.
           if (excludedHostArticleIds.size > 0) {
-            await finishPolicyFilteredSearchRun("selected_evidence", "excluded_story_host");
-            throw new NoResearchCandidatesError("Only excluded hosts remained among the ranked news");
+            const reason = deduplicationFailed ? "story_deduplication_unavailable" : "excluded_story_host";
+            await finishPolicyFilteredSearchRun("selected_evidence", reason);
+            throw new NoUsableEvidenceError("Only excluded hosts remained among the ranked news", reason);
           }
-          await finishPolicyFilteredSearchRun("selected_evidence");
-          throw new NoResearchCandidatesError("No ranked news evidence remained after excluded-topic policy");
+          const reason = deduplicationFailed ? "story_deduplication_unavailable" : "excluded_topic_policy";
+          await finishPolicyFilteredSearchRun("selected_evidence", reason);
+          throw new NoUsableEvidenceError("No ranked news evidence remained after excluded-topic policy", reason);
         }
-        throw new ResearchEvidenceUnavailableError();
+        // The same for a tier whose articles were all duplicates or uncertain.
+        // This used to end the whole run, so an older story that could have
+        // been published was never looked at. An unreadable page alone does not
+        // lead here: its summary or title stands in for the text.
+        const allCovered = remainingAfterDeduplication.length === 0;
+        const reason: NoUsableEvidenceReason = deduplicationFailed
+          ? "story_deduplication_unavailable"
+          : allCovered
+            ? "stories_already_covered"
+            : "research_evidence_unavailable";
+        throwIfAborted(signal);
+        await this.research.finishSearchRun(run.id, {
+          resultCount: 0,
+          metadata: {
+            status: "no_candidates",
+            reason,
+            terminal_stage: "selected_evidence",
+            keywords,
+            window_hours: windowHours,
+            feed_errors: feedErrors,
+            candidate_curation: candidateCuration,
+            article_count: articles.length,
+            extraction_errors: extractionErrors,
+            duplicate_count: storyDeduplication.duplicates,
+            uncertain_count: storyDeduplication.uncertain,
+            ...(excludedTopicCodes.length ? { excluded_topic_policy: excludedTopicPolicySummary() } : {}),
+            news_settings: settingsSnapshot,
+          },
+        });
+        terminalRunRecorded = true;
+        throw new NoUsableEvidenceError(
+          allCovered
+            ? "Every ranked article repeats, or may repeat, a published story"
+            : "No ranked news evidence could be extracted",
+          reason,
+        );
       }
 
       throwIfAborted(signal);
