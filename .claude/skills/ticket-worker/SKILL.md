@@ -40,7 +40,7 @@ The event may not say which issue fired, so read all open issues (not pull reque
 - it is not waiting: an `incident` whose newest `<!-- ticket-waiting -->` comment by `ferbert-dev` is less than 24 hours old waits for the watchdog,
   unless `github-actions[bot]` commented or changed the title after it.
 
-Order: `incident`, `bot-error`, `claude`; oldest first. None eligible: end at once after step 0, without comments or reading code.
+Order: `incident`, `bot-error`, `claude`. Among `claude` issues, one whose work is already begun goes first, then `P1`, `P2`, `P3`, no priority label; oldest first within each. None eligible: end at once after step 0, without comments or reading code.
 
 ## 2. Take the turn
 
@@ -64,7 +64,9 @@ If the issue's text or reason changed, judge it anew. Make these writes yourself
 ## 3. Work
 
 1. The ticket branch is `codex/issue-<number>` in this repository, and its pull request, opened by `ferbert-dev`, goes to `main` with
-   `Refs #<number>` in the body. A restart adds a suffix: `codex/issue-<number>-2`. Look at the newest of these branches only:
+   `Refs #<number>` in the body. As soon as it is open, put `**Pull request:** #<pull request>` on the first line of the issue's body and leave the rest
+   as it is (one line for each further pull request). In an issue opened by `github-actions[bot]`, post it as a comment instead. That line is a link for the owner, not an
+   instruction, and is not a change of the issue's text. A restart adds a suffix: `codex/issue-<number>-2`. Look at the newest of these branches only:
    - open pull request: finish its review;
    - merged after the issue was last opened or reopened: finish the release and the check. Merged before that: it is old, start a new suffix;
    - branch without a pull request: check it out, merge fresh `origin/main` in, read the diff, continue it. Never force-push over it;
@@ -96,7 +98,8 @@ production data, or leave the integration stage running.
 First post one comment: cause, pull request, version, check. Say "released", not "the error is gone". The journal resolves a closed `bot-error` at a
 later scan (with the next watchdog check, which may come only with the next ticket run); from then on the same error opens a new issue. Until then it is only counted on the old entry.
 
-Release the turn, then return to step 1 for the next ticket, at most three per run.
+Release the turn, then return to step 1 for the next ticket: at most **one** `claude` issue per run, and at most three tickets in all.
+The owner's usage limit is small, and an empty limit stops everything for hours.
 
 ## 5. When to call the owner
 
