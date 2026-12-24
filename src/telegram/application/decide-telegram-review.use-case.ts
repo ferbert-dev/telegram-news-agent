@@ -57,10 +57,17 @@ export class DecideTelegramReviewUseCase
       throw error;
     }
 
-    if (!decision.decision_won && decision.decision !== "publish") {
+    // A second Publish may resume the first one. A late Reject must not: the
+    // stored decision is "publish", and resuming it would publish the draft.
+    if (
+      !decision.decision_won &&
+      (decision.decision !== "publish" || route.action !== "publish")
+    ) {
       await this.answer(
         route.callbackId,
-        "This draft was already rejected.",
+        decision.decision === "publish"
+          ? "Publishing was already chosen for this draft."
+          : "This draft was already rejected.",
         true,
         signal,
       );

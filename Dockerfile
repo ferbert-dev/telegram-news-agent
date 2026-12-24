@@ -30,6 +30,8 @@ COPY --chown=node:node package.json package-lock.json ./
 COPY --chown=node:node src ./src
 COPY --chown=node:node scripts ./scripts
 COPY --chown=node:node db ./db
+# Shown by /panel, on its version page.
+COPY --chown=node:node release-notes ./release-notes
 # The compiled NestJS runtime. Shipped so that a cutover is a change of command
 # rather than a change of image -- the same artifact CI tested can be started
 # either way, and the health CLI can be run against a container.

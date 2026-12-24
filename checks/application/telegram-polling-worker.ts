@@ -294,6 +294,12 @@ test("retry jitter and classification errors remain bounded and stable", () => {
       terminal: false,
     }),
   );
+  for (const data of ["pnl:v:home", "status:refresh"]) {
+    assert.equal(
+      classifyTelegramUpdate({ update_id: 6, callback_query: { id: "x", data } }).kind,
+      "admin_callback",
+    );
+  }
 });
 
 test("lease loss aborts the transport handler and releases the owner", async () => {
@@ -375,6 +381,7 @@ test("lease loss fences the real poller control route before Bot API presentatio
     { async execute() { throw new Error("unused labs"); } },
     { async execute() { throw new Error("unused stats"); } },
     { async execute() { throw new Error("unused status"); } },
+    { async execute() { throw new Error("unused panel"); } },
   );
   const transport = new TelegramControlTransportHandler(
     { handle: (request, present, signal) => application.execute(request, present, signal) },

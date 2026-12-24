@@ -68,6 +68,8 @@ const moduleRef = await Test.createTestingModule({
       labs: unused,
       stats: unused,
       status: unused,
+      panel: { async show() {}, async answer() {} },
+      release: { async read() { return { version: "local", startedAt: new Date(0), notes: null }; } },
     }),
   ],
 })

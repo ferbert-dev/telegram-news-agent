@@ -89,6 +89,7 @@ test("transport parser keeps strict command addressing, opaque feature callbacks
     [32, `cfg:${"x".repeat(70)}`, "settings"],
     [33, "lab:s:unknown", "labs"],
     [34, "status:unknown", "status"],
+    [35, "pnl:v:unknown", "panel"],
   ] as const) {
     const malformed = parseTelegramControlUpdate({
       update_id: updateId,
@@ -715,6 +716,8 @@ test("TelegramControlApplicationModule exposes a real Nest application identity 
         labs: unused,
         stats: unused,
         status: unused,
+        panel: { async show() {}, async answer() {} },
+        release: { async read() { return { version: "local", startedAt: new Date(0), notes: null }; } },
       }),
     ],
   })

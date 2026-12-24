@@ -30,6 +30,41 @@ after the webhook has been removed. Pending updates are not dropped.
 `SIGINT` and `SIGTERM` stop the active long poll and release the database lease.
 The process has a 30-second hard deadline.
 
+## The panel
+
+Send `/panel` in the private admin chat. It answers with one message, in
+Russian, that its buttons edit in place:
+
+- **Search now** queues the same durable job as `/news`.
+- **Posts** lists the last five posts and, when a draft is waiting, opens it with
+  Publish and Reject. The decision runs through the review session the draft
+  already has, so its expiry, idempotency and reconciliation rules are the same
+  as for the buttons under the draft itself.
+- **Errors** lists the newest six entries of the error journal
+  (`management.events`): open ones first, then those seen in the last seven days,
+  with links to the GitHub issues.
+- **Settings** changes frequency, preset topics, language, publishing policy, the
+  night pause and the war-topic ban. Automatic publication and lifting the ban
+  each take a second tap. Custom topics are still added through `/settings`.
+- **Costs** shows today's AI spend; **What's new** shows the notes of the running
+  release, from `release-notes/` inside the image.
+- **Pause** clears the interval. The previous interval is not remembered, so
+  resuming asks for a frequency. As in `/settings`, the schedule cannot be
+  resumed while a publication is still unresolved.
+
+Every tap rechecks the channel administrator, like all control updates. A
+settings button carries the settings version it was drawn from; one drawn from
+an older version changes nothing and says so. The panel adds no table: it only
+reads, and every write goes through the use case the older command uses.
+
+At startup the bot registers its command menu with Telegram, `/panel` first. A
+failure there is logged as `bot_commands_not_registered` and does not stop the
+start. The panel exists only in the typed runtime; after a rollback to the legacy
+one the older commands work as before, while
+`/panel` stays in Telegram's command menu without an answer.
+
+## Settings, schedule and Labs
+
 The same process runs the persistent news scheduler. Send `/settings` in a
 private admin chat to choose language, preset/custom topics, publishing policy,
 frequency, and the night pause. The choices are stored in `news_bot_settings`, and every manual
@@ -101,7 +136,7 @@ sent draft is completed from its stored publication receipt without resending.
 
 Before production use, verify:
 
-1. Admin `/news`, `/settings`, `/labs`, Reject, and Publish in a private chat.
+1. Admin `/panel`, `/news`, `/settings`, `/labs`, Reject, and Publish in a private chat.
 2. Group chat, member, missing sender, and malformed command denials.
 3. Revoked administrator callback denial.
 4. Wrong message/chat, expired session, double Publish, and Publish/Reject race.

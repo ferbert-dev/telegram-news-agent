@@ -7,6 +7,7 @@ import { TelegramControlError } from "../telegram-application.contracts.js";
 import { parseLabsCallback } from "../../telegram-labs.js";
 import { parseSettingsCallback } from "../../telegram-settings.js";
 import { parseStatusCallback } from "../../telegram-status.js";
+import { PANEL_CALLBACK_PREFIX, parsePanelCallback } from "./telegram-panel.callback.js";
 
 type TelegramActor = { id?: number; is_bot?: boolean };
 type TelegramChat = { id?: number; type?: TelegramControlChatType };
@@ -36,7 +37,7 @@ const REVIEW_CALLBACK = /^news:([pr]):([a-f0-9]{32,64})$/;
 
 function command(
   text: string | undefined,
-  name: "news" | "settings" | "stats" | "status" | "labs",
+  name: "news" | "settings" | "stats" | "status" | "labs" | "panel",
 ): { botUsername: string | null; malformed: boolean } | null {
   if (typeof text !== "string") return null;
   const match = new RegExp(
@@ -80,6 +81,7 @@ function updateKindFor(route: TelegramControlRoute): string {
     case "stats": return "stats_command";
     case "status": return route.action === "callback" ? "status_callback" : "status_command";
     case "labs": return route.action === "callback" ? "labs_callback" : "labs_command";
+    case "panel": return route.action === "callback" ? "panel_callback" : "panel_command";
     case "malformed":
       return route.target === "review"
         ? "news_callback"
@@ -87,7 +89,9 @@ function updateKindFor(route: TelegramControlRoute): string {
           ? "settings_callback"
           : route.target === "labs"
             ? "labs_callback"
-            : "status_callback";
+            : route.target === "panel"
+              ? "panel_callback"
+              : "status_callback";
   }
 }
 
@@ -97,6 +101,7 @@ function routeFor(
   botId: number,
 ): TelegramControlRoute | null {
   for (const [name, route] of [
+    ["panel", "panel"],
     ["labs", "labs"],
     ["settings", "settings"],
     ["stats", "stats"],
@@ -106,6 +111,7 @@ function routeFor(
     const parsed = command(update.message?.text, name);
     if (!parsed) continue;
     if (addressedElsewhere(parsed, botUsername)) return null;
+    if (route === "panel") return { kind: "panel", action: "open", malformed: parsed.malformed };
     if (route === "labs") return { kind: "labs", action: "open", malformed: parsed.malformed };
     if (route === "settings") return { kind: "settings", action: "open", malformed: parsed.malformed };
     if (route === "status") return { kind: "status", action: "open", malformed: parsed.malformed };
@@ -183,6 +189,24 @@ function routeFor(
           errorCode: "malformed_callback",
         };
   }
+  if (typeof data === "string" && data.startsWith(PANEL_CALLBACK_PREFIX)) {
+    const parsed = parsePanelCallback(data);
+    return parsed
+      ? {
+          kind: "panel",
+          action: "callback",
+          payload: {
+            callbackId: update.callback_query?.id,
+            messageId: update.callback_query?.message?.message_id,
+            action: parsed,
+          },
+        }
+      : {
+          kind: "malformed",
+          target: "panel",
+          errorCode: "malformed_callback",
+        };
+  }
   if (settingsInput(update.message, botId)) {
     return {
       kind: "settings",
@@ -227,7 +251,9 @@ export function parseTelegramControlUpdate(
             ? "labs"
             : typeof callback.data === "string" && callback.data.startsWith("status:")
               ? "status"
-            : "review",
+              : typeof callback.data === "string" && callback.data.startsWith(PANEL_CALLBACK_PREFIX)
+                ? "panel"
+                : "review",
       errorCode: "malformed_callback",
     };
   }

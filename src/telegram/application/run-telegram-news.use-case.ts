@@ -76,7 +76,8 @@ export class RunTelegramNewsUseCase implements TelegramNewsApplicationPort {
     if (!job || typeof job.id !== "string" || !job.id) {
       throw new Error("Durable Telegram news enqueue returned an invalid job");
     }
-    if (job.enqueue_outcome === "queued" && job.job_status === "queued") {
+    // A redelivered update finds its own job, which a worker may have started.
+    if (job.enqueue_outcome === "queued" && job.job_status !== "suppressed") {
       return {
         status: "research_queued",
         jobId: job.id,

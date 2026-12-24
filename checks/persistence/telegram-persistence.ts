@@ -16,10 +16,12 @@ import type {
   TelegramReviewSessionsPersistence,
   TelegramUpdatesPersistence,
 } from "../../src/telegram/telegram-persistence.contracts.js";
+import { TelegramPanelRepository } from "../../src/telegram/telegram-panel-repository.js";
 import { TelegramPersistenceModule } from "../../src/telegram/telegram-persistence.module.js";
 import {
   TELEGRAM_CHECKPOINTS_PERSISTENCE,
   TELEGRAM_NEWS_JOBS_PERSISTENCE,
+  TELEGRAM_PANEL_PERSISTENCE,
   TELEGRAM_REVIEW_SESSIONS_PERSISTENCE,
   TELEGRAM_UPDATES_PERSISTENCE,
 } from "../../src/telegram/telegram-persistence.tokens.js";
@@ -592,6 +594,14 @@ const checkpointMethods = [
   "getTelegramNewsCheckpoint",
   "saveTelegramNewsCheckpoint",
 ] as const satisfies readonly (keyof TelegramCheckpointsPersistence)[];
+const panelMethods = [
+  "countUnresolvedEvents",
+  "findDraftStatus",
+  "findPendingReview",
+  "findReviewMessageId",
+  "listEvents",
+  "listRecentPosts",
+] as const;
 const reviewMethods = [
   "hasPendingTelegramReview",
   "createTelegramReviewSession",
@@ -621,7 +631,7 @@ class TelegramPersistenceConsumer {
 })
 class TelegramPersistenceConsumerModule {}
 
-test("TelegramPersistenceModule exports four Symbol aliases backed by four single repository instances and exactly eighteen methods", async () => {
+test("TelegramPersistenceModule exports five Symbol aliases backed by five single repository instances and an exact method list", async () => {
   const pool = new TelegramPool();
   const moduleRef = await Test.createTestingModule({
     imports: [TelegramPersistenceConsumerModule],
@@ -669,12 +679,19 @@ test("TelegramPersistenceModule exports four Symbol aliases backed by four singl
         .sort(),
       [...reviewMethods].sort(),
     );
+    assert.deepEqual(
+      Object.getOwnPropertyNames(TelegramPanelRepository.prototype)
+        .filter((name) => name !== "constructor")
+        .sort(),
+      [...panelMethods].sort(),
+    );
     assert.equal(
       updateMethods.length +
         newsJobMethods.length +
         checkpointMethods.length +
-        reviewMethods.length,
-      18,
+        reviewMethods.length +
+        panelMethods.length,
+      24,
     );
     assert.deepEqual(
       Reflect.getMetadata("exports", TelegramPersistenceModule),
@@ -683,6 +700,7 @@ test("TelegramPersistenceModule exports four Symbol aliases backed by four singl
         TELEGRAM_CHECKPOINTS_PERSISTENCE,
         TELEGRAM_REVIEW_SESSIONS_PERSISTENCE,
         TELEGRAM_NEWS_JOBS_PERSISTENCE,
+        TELEGRAM_PANEL_PERSISTENCE,
       ],
     );
   } finally {
