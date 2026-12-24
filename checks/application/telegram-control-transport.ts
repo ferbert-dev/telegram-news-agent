@@ -282,9 +282,9 @@ test("legacy feature adapters fence repository and provider calls between awaits
     async show() { throw new Error("unused"); },
     async callback() { throw new Error("unused"); },
     async input(_message, { repository }) {
-      await (repository as { beginTelegramSettingsInput(): Promise<void> }).beginTelegramSettingsInput();
-      await (repository as { consumeTelegramSettingsInput(): Promise<unknown> }).consumeTelegramSettingsInput();
-      await (repository as { updateNewsSettings(): Promise<void> }).updateNewsSettings();
+      await (repository as unknown as { beginTelegramSettingsInput(): Promise<void> }).beginTelegramSettingsInput();
+      await (repository as unknown as { consumeTelegramSettingsInput(): Promise<unknown> }).consumeTelegramSettingsInput();
+      await (repository as unknown as { updateNewsSettings(): Promise<void> }).updateNewsSettings();
       return { auditResult: "ok" };
     },
   });
@@ -328,7 +328,7 @@ test("legacy adapter rejection and post-operation abort cannot become a successf
   }, async () => ({}), {
     async show({ repository }) {
       try {
-        await (repository as { getNewsSettings(): Promise<unknown> }).getNewsSettings();
+        await (repository as unknown as { getNewsSettings(): Promise<unknown> }).getNewsSettings();
       } catch {
         return { settings: {}, messageId: 1 };
       }
@@ -346,7 +346,7 @@ test("legacy adapter rejection and post-operation abort cannot become a successf
     async getNewsSettings() { throw original; },
   }, async () => ({}), {
     async show({ repository }) {
-      await (repository as { getNewsSettings(): Promise<unknown> }).getNewsSettings();
+      await (repository as unknown as { getNewsSettings(): Promise<unknown> }).getNewsSettings();
       return { settings: {}, messageId: 1 };
     },
     async callback() { throw new Error("unused"); },

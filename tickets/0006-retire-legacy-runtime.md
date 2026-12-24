@@ -81,6 +81,14 @@ the legacy `telegram-bot.js` entrypoint's own require graph, not this one, so
 they do not appear in this count.) Retiring those three modules for real needs
 the legacy callers themselves ported, not just their typed siblings switched.
 
+**Re-measured 2026-12-24, after porting the `/settings` screen:** twenty-seven
+legacy modules are reached from `src/composition/runtime-entry.ts`, counted by
+the same rule (twenty-nine just before that change). `telegram-settings.js` got
+a typed twin, `src/telegram/transport/telegram-settings.ts`, and dropped out,
+and `quiet-hours.js` dropped out with it, because `telegram-settings.js` was
+its last importer on that path. `news-settings.js` is still reached through the
+other legacy modules listed above.
+
 ## Acceptance criteria
 
 - v2.0.0 (or a later 2.x) has run in production for at least 72 hours with no
