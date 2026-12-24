@@ -326,7 +326,7 @@ test("an unknown, expired, unresolved or failing review is never reported as pub
 
   const broken = harness({ review: async () => { throw new Error("database down"); } });
   await assert.rejects(broken.run(action), /database down/);
-  assert.match(broken.shown[0].view.notice ?? "", /не получилось/);
+  assert.match(broken.shown[0].view.notice ?? "", /не подтверждена\. Проверьте канал/);
 
   // A redraw that fails too must not hide why the publication stopped.
   const both = harness({

@@ -171,10 +171,12 @@ export class HandleTelegramPanelUseCase {
             "⚠️ Telegram не подтвердил публикацию. Проверьте канал. Второй раз бот этот пост сам не отправит.";
           failure = error;
         } else if (code !== "invalid_review_session") {
+          // No promise of a retry: this may be the last one, or a post that
+          // did go out. A retry that works replaces this text.
           notice =
             action.decision === "publish"
-              ? "⚠️ Опубликовать не получилось. Бот сам попробует ещё раз."
-              : "⚠️ Сохранить решение не получилось. Бот сам попробует ещё раз.";
+              ? "⚠️ Публикация не подтверждена. Проверьте канал через минуту. Если поста там нет, напишите Claude."
+              : "⚠️ Не удалось подтвердить, что решение сохранено. Откройте «Посты» и проверьте.";
           failure = error;
         }
       }
