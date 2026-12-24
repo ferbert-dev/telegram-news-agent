@@ -18,19 +18,15 @@ cd "$dir"
 docker="${DOCKER:-docker}"
 name="${WATCHDOG_CONTAINER:-telegram-news-agent-bot-1}"
 
-# First line: the reason of the open incident. Second line: "sent" once the
-# owner has been told. The file exists only while an incident is open, and
-# ops/watchdog.sh restarts nothing while it does.
+# The open incident, so that each is announced once.
 state_file="$dir/.watchdog-state"
+# What the owner has not been told yet, one line per event. Kept apart from the
+# incident: Telegram being down must not change what the watchdog does.
+outbox="$dir/.watchdog-outbox"
 chat_file="$dir/.watchdog-chat"
 
-[[ ! -e .watchdog-disabled ]] || { echo "Paused by .watchdog-disabled"; exit 0; }
-exec 9> .watchdog-lock
-flock -n 9 || { echo "The previous check is still running"; exit 0; }
-# A release replaces the container and has its own health gate and rollback.
-if pgrep -f "^(/usr/bin/env )?bash .*${dir}/ops/deploy\.sh" >/dev/null; then
-  echo "A release is running"; exit 0
-fi
+exec 8>> .watchdog-host-lock
+flock -n 8 || { echo "The previous check is still running"; exit 0; }
 
 # Kept on disk, because it cannot be read once the bot or the database is down.
 remember_chat() {
@@ -49,12 +45,17 @@ const { rows } = await client.query(
   [process.env.TELEGRAM_CHANNEL_ID],
 );
 await client.end();
-console.log(rows[0]?.chat ?? "");
+console.log(`chat=${rows[0]?.chat ?? ""}`);
 NODE
 )"
+  # No answer: the bot or the database is down, so keep what is known.
+  [[ "$chat" == chat=* ]] || return 0
   # A private chat has a positive id. Never a group or the public channel.
-  if [[ "$chat" =~ ^[1-9][0-9]{0,19}$ ]]; then printf '%s\n' "$chat" > "$chat_file"
-  else echo "No private chat to report to"; fi
+  if [[ "$chat" =~ ^chat=([1-9][0-9]{0,19})$ ]]; then
+    printf '%s\n' "${BASH_REMATCH[1]}" > "$chat_file"
+  else
+    echo "No private chat to report to"; rm -f "$chat_file"
+  fi
 }
 
 tell_owner() {
@@ -88,25 +89,21 @@ describe() {
 }
 
 # A failing check is itself an incident, not a silent exit.
-output="$(cat ops/lib/watchdog-verdict.sh ops/watchdog.sh | WATCHDOG_ALLOW_RESTART=true bash -s 2>&1 9>&-)" || true
+output="$(cat ops/lib/watchdog-verdict.sh ops/watchdog.sh | WATCHDOG_ALLOW_RESTART=true WATCHDOG_HOST_DIR="$dir" bash -s 2>&1 8>&-)" || true
 printf '%s\n' "$output"
 action=incident reason=watchdog_failed
 if [[ "$(tail -n 1 <<<"$output")" =~ ^Verdict\ action=(ok|restarted|incident)\ reason=([a-z_]+)$ ]]; then
   action="${BASH_REMATCH[1]}" reason="${BASH_REMATCH[2]}"
 fi
 
-open_reason="" told=""
-[[ ! -f "$state_file" ]] || { read -r open_reason || true; read -r told || true; } < "$state_file"
-
+open_reason="$(cat "$state_file" 2>/dev/null || true)"
 if [[ "$action" == ok ]]; then
   # "starting" is not recovered yet; the next check decides.
   if [[ -n "$open_reason" && "$reason" != starting ]]; then
-    # After a restart the owner has already read that the bot is back.
-    if [[ "$open_reason" == restarted_* || "$told" != sent ]] || tell_owner "🟢 Бот снова работает."; then
-      rm -f "$state_file"
-    fi
+    # The message about a restart already says that the bot is back.
+    [[ "$open_reason" == restarted_* ]] || echo "🟢 Бот снова работает." >> "$outbox"
+    rm -f "$state_file"
   fi
-  [[ "$reason" == starting ]] || remember_chat
 else
   message="🔴 Сбой: $(describe "$reason"). Перезапуск не помог или не поможет, Claude получит задачу на починку."
   # The outcome of a restart does not make it another incident.
@@ -115,9 +112,12 @@ else
     message="🟡 Был сбой: $(describe "$reason"). Перезапустил, бот снова работает."
     key="restarted_${reason}"
   fi
-  if [[ "$open_reason" != "$key" || "$told" != sent ]]; then
+  if [[ "$open_reason" != "$key" ]]; then
+    printf '%s\n' "$message" >> "$outbox"
     printf '%s\n' "$key" > "$state_file"
-    if tell_owner "$message"; then echo sent >> "$state_file"; fi
   fi
 fi
+
+remember_chat
+if [[ -s "$outbox" ]] && tell_owner "$(tail -n 10 "$outbox")"; then rm -f "$outbox"; fi
 date -u +%s > .watchdog-last-run

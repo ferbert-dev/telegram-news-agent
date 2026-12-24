@@ -47,9 +47,10 @@ again: a restart that did not cure it once would only hide the cause.
 - A dead server can only be noticed from outside, so by the workflow alone.
 - GitHub turns schedules off after 60 days without activity in the repository.
   A disabled workflow cannot be started by hand either. Turn it on first: `gh workflow enable watchdog.yml`.
-- Before stopping production on purpose, set the repository variable
-  `WATCHDOG_DISABLED=true` and run `touch /opt/telegram-news-agent/.watchdog-disabled`
-  on the server, or a watchdog will start it again. Undo both afterwards.
+- Before stopping production on purpose, run
+  `touch /opt/telegram-news-agent/.watchdog-disabled` on the server, or a watchdog
+  will start it again. It pauses both; delete it afterwards. Without access to the
+  server, the repository variable `WATCHDOG_DISABLED=true` pauses the workflow only.
 
 ## On the server, every 15 minutes
 
@@ -57,8 +58,12 @@ A release puts `ops/watchdog-host.sh` in the deploy user's crontab
 (`ops/install-watchdog-cron.sh`). It makes the same check with the same single
 restart, and writes to the owner in the bot's private chat: once per incident,
 and once when it is over. The message does not go through the bot, which may be
-down. While its incident is open (`.watchdog-state`), the workflow restarts
-nothing either. `.watchdog.log` holds the last check only.
+down; if Telegram refuses it, it waits in `.watchdog-outbox` for the next check.
+
+Both watchdogs and `ops/deploy.sh` take `.watchdog-lock`, so none restarts the
+bot during a release. `.watchdog-restarted` exists from a restart until the bot is
+well, and while it does neither restarts again. `.watchdog.log` holds the last
+check only.
 
 The workflow log shows that it is alive: `HostCheck minutes_ago=` should stay
 under 20.

@@ -16,5 +16,7 @@ if ! current="$(LC_ALL=C crontab -l 2>&1)"; then
 fi
 others="$(grep -vF "$marker" <<<"$current" || true)"
 { [[ -z "$others" ]] || printf '%s\n' "$others"; printf '%s\n' "$line"; } | crontab -
+# The release may have changed the channel: look the owner's chat up again.
+[[ ! -e "$dir/.watchdog-chat" ]] || touch -t 200001010000 "$dir/.watchdog-chat"
 systemctl is-active --quiet cron || { echo "The cron service is not running" >&2; exit 1; }
 echo "Watchdog scheduled on the server every 15 minutes"

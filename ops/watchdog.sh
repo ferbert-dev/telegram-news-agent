@@ -19,8 +19,11 @@ allow_restart="${WATCHDOG_ALLOW_RESTART:-false}"
 confirm_seconds="${WATCHDOG_CONFIRM_SECONDS:-60}"
 recover_seconds="${WATCHDOG_RECOVER_SECONDS:-300}"
 poll_seconds="${WATCHDOG_POLL_SECONDS:-10}"
-# Written by ops/watchdog-host.sh, the server's own schedule for this check.
+# What both callers share on the server: the workflow, and ops/watchdog-host.sh.
 host_dir="${WATCHDOG_HOST_DIR:-/opt/telegram-news-agent}"
+# Written before a restart, removed once the bot is well. While it exists,
+# nobody restarts the bot again.
+restarted_file="$host_dir/.watchdog-restarted"
 
 observe_container() {
   W_CONTAINER="$("$docker" ps -aq --filter "name=^/${name}\$")"
@@ -76,7 +79,25 @@ NODE
   echo "Observed state=${W_STATE} health=${W_HEALTH} restarts=${W_RESTARTS} db=${W_DB} interval_minutes=${W_INTERVAL} approval=${W_APPROVAL} overdue_minutes=${W_OVERDUE} last_run_status=${W_STATUS} last_post_hours=${W_POST_AGE}"
 }
 
-finish() { echo "Verdict action=$1 reason=$2"; exit 0; }
+finish() {
+  # "starting" is not recovered yet.
+  if [[ "$1" == ok && "$2" != starting ]]; then rm -f "$restarted_file"; fi
+  echo "Verdict action=$1 reason=$2"
+  exit 0
+}
+
+# "starting" is the verdict that opens nothing and closes nothing.
+stand_aside() { echo "Standing aside: $1"; finish ok starting; }
+
+paused() { [[ -e "$host_dir/.watchdog-disabled" ]]; }
+
+# ops/deploy.sh holds the same lock, so a check never runs into a release, and
+# two checks never restart the bot one after the other.
+if [[ -d "$host_dir" ]]; then
+  exec 9>> "$host_dir/.watchdog-lock"
+  flock -w "${WATCHDOG_LOCK_SECONDS:-300}" 9 || stand_aside "a release or another check is running"
+fi
+! paused || stand_aside "paused by .watchdog-disabled"
 
 last_host_run="$(cat "$host_dir/.watchdog-last-run" 2>/dev/null || true)"
 if [[ "$last_host_run" =~ ^[0-9]{1,12}$ ]]; then
@@ -99,7 +120,9 @@ case "$action" in
 esac
 
 # Once per incident. If the last restart did not cure it, neither will this one.
-[[ "$allow_restart" == true && ! -e "$host_dir/.watchdog-state" ]] || finish incident "$reason"
+[[ "$allow_restart" == true && ! -e "$restarted_file" ]] || finish incident "$reason"
+! paused || stand_aside "paused by .watchdog-disabled"
+if [[ -d "$host_dir" ]]; then : > "$restarted_file"; fi
 
 echo "Restarting the bot: ${reason}"
 "$docker" restart --time 45 "$W_CONTAINER" >/dev/null || finish incident "${reason}_restart_failed"

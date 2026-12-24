@@ -32,6 +32,14 @@ if [[ ! -f "$candidate_env" ]]; then
   exit 1
 fi
 
+# The watchdog restarts the bot under this lock. A check takes at most about
+# nine minutes; nothing has changed yet, so giving up here is safe.
+exec 9>> .watchdog-lock
+if ! flock -w "${DEPLOY_WATCHDOG_LOCK_SECONDS:-600}" 9; then
+  echo "The watchdog has been busy for too long; production was not touched" >&2
+  exit 1
+fi
+
 chmod 600 "$active_env" "$candidate_env"
 ops/validate-production-env.sh --rollback-base "$active_env"
 ops/validate-production-env.sh --complete "$candidate_env"

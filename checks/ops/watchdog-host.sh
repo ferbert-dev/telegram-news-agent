@@ -24,7 +24,7 @@ cat > "$bin/docker" <<'FAKE'
 #!/usr/bin/env bash
 case "$1" in
   ps) echo abc ;;
-  exec) if grep -q review_chat_id; then cat "$FAKE/chat"; else echo "ok 720 automatic -60 published 5"; fi ;;
+  exec) if grep -q review_chat_id; then cat "$FAKE/chat"; else cat "$FAKE/facts"; fi ;;
   restart) echo restart >> "$FAKE/restarts"; cp "$FAKE/health_after" "$FAKE/health" ;;
   inspect) case "$3" in
       *Health*) cat "$FAKE/health" ;;
@@ -49,21 +49,30 @@ if [[ "$1" == -l ]]; then
 else cat > "$FAKE/cron.new"; mv "$FAKE/cron.new" "$FAKE/cron"; fi
 FAKE
 # macOS has neither timeout nor flock, and CI has no cron service to ask.
+# This flock refuses only the lock that a release holds.
 printf '#!/usr/bin/env bash\nshift\nexec "$@"\n' > "$bin/timeout"
-printf '#!/usr/bin/env bash\nexit 0\n' | tee "$bin/flock" > "$bin/systemctl"
-printf '#!/usr/bin/env bash\n[[ -e "$FAKE/releasing" ]]\n' > "$bin/pgrep"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$bin/systemctl"
+printf '#!/usr/bin/env bash\n[[ "$1" != -w || ! -e "$FAKE/releasing" ]]\n' > "$bin/flock"
 chmod +x "$bin"/*
 export PATH="$bin:$PATH" FAKE="$work" WATCHDOG_HOST_DIR="$app"
 export WATCHDOG_CONFIRM_SECONDS=0 WATCHDOG_RECOVER_SECONDS=1 WATCHDOG_POLL_SECONDS=1
 
 : > "$work/messages"; : > "$work/restarts"
-echo 4242 > "$work/chat"
+echo chat=4242 > "$work/chat"
+echo "ok 720 automatic -60 published 5" > "$work/facts"
 # tick <health> <health after a restart>
 tick() { echo "$1" > "$work/health"; echo "$2" > "$work/health_after"; "$app/ops/watchdog-host.sh" > "$work/out" 2>&1; }
-sent() { [[ "$(grep -c . "$work/messages")" == "$1" ]]; }
+sent() { [[ "$(grep -c chat_id= "$work/messages")" == "$1" ]]; }
 restarted() { [[ "$(grep -c . "$work/restarts")" == "$1" ]]; }
 last() { tail -n 1 "$work/messages" | grep -qF -- "$1"; }
 
+# A first check that already finds trouble still knows whom to tell.
+echo "ok none automatic 0 publication_unresolved 5" > "$work/facts"
+tick healthy healthy
+check "an incident on the very first check is reported" sent 1
+echo "ok 720 automatic -60 published 5" > "$work/facts"
+tick healthy healthy
+: > "$work/messages"
 tick healthy healthy
 check "a healthy bot sends nothing" sent 0
 check "and records that the check ran" test -s "$app/.watchdog-last-run"
@@ -91,15 +100,39 @@ check "a starting bot is not called recovered" sent 2
 tick healthy healthy
 check "the recovery is reported" last "снова работает"
 check "once" sent 3
+# Telegram being down changes what is said, never what is done.
+touch "$work/telegram_down"
 tick unhealthy healthy
 check "a new incident may restart again" restarted 3
+tick healthy healthy
+tick unhealthy healthy
+check "undelivered messages do not stop the next restart" restarted 4
+rm "$work/telegram_down"
+tick healthy healthy
+check "they arrive together after the recovery" sent 4
+check "none lost" test "$(tail -n 2 "$work/messages" | grep -c "Перезапустил")" = 2
+tick healthy healthy
+check "and only once" sent 4
+
+# The workflow runs the same script over ssh, with its own idea of permission.
+workflow() {
+  echo "$1" > "$work/health"; echo "$2" > "$work/health_after"
+  cat "$app/ops/lib/watchdog-verdict.sh" "$app/ops/watchdog.sh" | WATCHDOG_ALLOW_RESTART=true bash -s > "$work/out"
+}
+workflow unhealthy unhealthy
+check "the workflow restarts it" restarted 5
+tick unhealthy unhealthy
+check "the server does not restart it a second time" restarted 5
+workflow unhealthy unhealthy
+check "nor does the workflow" restarted 5
+tick healthy healthy
 
 check "the token is never an argument" bash -c '! grep -q fake_token "$FAKE/messages" && grep -q fake_token "$FAKE/curl_stdin"'
 
 tick healthy healthy
-rm "$app/.watchdog-chat"; echo -100777 > "$work/chat"
+touch -t 200001010000 "$app/.watchdog-chat"; echo chat=-100777 > "$work/chat"
 tick healthy healthy
-check "a group or channel is never remembered as the owner" test ! -e "$app/.watchdog-chat"
+check "a former owner is forgotten, and a group never becomes one" test ! -e "$app/.watchdog-chat"
 
 before="$(grep -c . "$work/restarts")"
 touch "$work/releasing"; tick unhealthy healthy; rm "$work/releasing"
@@ -107,6 +140,8 @@ check "nothing happens during a release" restarted "$before"
 touch "$app/.watchdog-disabled"; tick unhealthy healthy; rm "$app/.watchdog-disabled"
 check "nothing happens while it is paused" restarted "$before"
 
+echo chat=4242 > "$work/chat"
+check "the pause stops the workflow too" bash -c 'grep -q "Standing aside" "$FAKE/out"'
 mv "$app/ops/watchdog.sh" "$work/saved"; echo 4242 > "$app/.watchdog-chat"
 tick healthy healthy
 check "a check that breaks is reported" last "проверка бота не сработала"
@@ -122,6 +157,7 @@ check "and other people's lines" grep -qx '0 3 \* \* \* /someone/else' "$work/cr
 touch "$work/cron_broken"; cp "$work/cron" "$work/cron.before"
 check "an unreadable crontab is left alone" bash -c '! "$0" >/dev/null 2>&1 && cmp -s "$FAKE/cron" "$FAKE/cron.before"' "$app/ops/install-watchdog-cron.sh"
 
+check "a release takes the lock the watchdog takes" bash -c 'grep -qF "exec 9>> .watchdog-lock" "$0/ops/deploy.sh" && grep -qF "/.watchdog-lock" "$0/ops/watchdog.sh"' "$repo"
 for file in ops/watchdog-host.sh ops/watchdog.sh ops/lib/watchdog-verdict.sh ops/install-watchdog-cron.sh; do
   check "the deployment bundle installs ${file}" grep -qF "$file deployment/$file" "$repo/.github/workflows/deploy.yml"
 done
