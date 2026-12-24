@@ -107,7 +107,7 @@ jobs:
           bash -n ops/deploy.sh ops/lib/deploy-gate.sh ops/configure-db-observer.sh \
             ops/notify-deployment.sh ops/deploy-integration.sh \
             ops/watchdog.sh ops/lib/watchdog-verdict.sh ops/error-journal-watchdog.sh \
-            ops/watchdog-host.sh ops/install-watchdog-cron.sh
+            ops/watchdog-host.sh ops/install-watchdog-timer.sh
           # The guards that keep the integration stage from starving or
           # overwriting production. Every one is a refusal, and the suite drives
           # each into refusing rather than trusting that it would.
@@ -2000,11 +2000,11 @@ jobs:
           install -m 755 ops/notify-deployment.sh deployment/ops/notify-deployment.sh
           # All four or none: a rollback checks out a tag that may predate them,
           # and then the server keeps the set it has.
-          if [[ -f ops/watchdog-host.sh ]]; then
+          if [[ -f ops/install-watchdog-timer.sh ]]; then
             install -m 755 ops/watchdog.sh deployment/ops/watchdog.sh
             install -m 644 ops/lib/watchdog-verdict.sh deployment/ops/lib/watchdog-verdict.sh
             install -m 755 ops/watchdog-host.sh deployment/ops/watchdog-host.sh
-            install -m 755 ops/install-watchdog-cron.sh deployment/ops/install-watchdog-cron.sh
+            install -m 755 ops/install-watchdog-timer.sh deployment/ops/install-watchdog-timer.sh
           fi
           install -m 755 ops/postgres/init/00-create-app-role.sh deployment/ops/postgres/init/00-create-app-role.sh
           install -m 644 package.json deployment/package.json
@@ -2064,7 +2064,7 @@ jobs:
           ORACLE_USER: ${{ vars.ORACLE_USER }}
         run: |
           ssh "${ORACLE_USER}@${ORACLE_HOST}" \
-            /opt/telegram-news-agent/ops/install-watchdog-cron.sh
+            /opt/telegram-news-agent/ops/install-watchdog-timer.sh
 
       # `latest` means what production is running. It moves here, after the
       # health gate, so a refused deploy leaves it alone -- and inside this job,

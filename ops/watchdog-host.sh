@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# The watchdog's own clock. cron on the server runs this every 15 minutes, so
+# The watchdog's own clock. systemd on the server runs this every 15 minutes, so
 # noticing an outage does not depend on GitHub starting a scheduled workflow.
 #
 # It runs ops/watchdog.sh, which restarts the bot once when that can help, and

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# The watchdog's schedule on the server, with a fake docker, curl and crontab.
+# The watchdog's schedule on the server, with a fake docker, curl and systemd.
 # It writes to the owner unattended, so what matters is that it says each thing
 # once, says it again if Telegram refused, and never restarts in a loop.
 #
@@ -16,7 +16,7 @@ check() { local label="$1"; shift; if "$@"; then pass "$label"; else fail "$labe
 
 app="$work/app" bin="$work/bin"
 mkdir -p "$app/ops/lib" "$bin"
-cp "$repo/ops/watchdog-host.sh" "$repo/ops/watchdog.sh" "$repo/ops/install-watchdog-cron.sh" "$app/ops/"
+cp "$repo/ops/watchdog-host.sh" "$repo/ops/watchdog.sh" "$repo/ops/install-watchdog-timer.sh" "$app/ops/"
 cp "$repo/ops/lib/watchdog-verdict.sh" "$app/ops/lib/"
 printf 'TELEGRAM_BOT_TOKEN=123:fake_token\nTELEGRAM_CHANNEL_ID="@news"\n' > "$app/.env.production"
 
@@ -40,15 +40,19 @@ cat >> "$FAKE/curl_stdin"
 [[ ! -e "$FAKE/telegram_down" ]] || exit 22
 printf '%s\n' "$*" >> "$FAKE/messages"
 FAKE
-cat > "$bin/crontab" <<'FAKE'
+# Runs nothing as root: it records the units and starts the service itself.
+cat > "$bin/sudo" <<'FAKE'
 #!/usr/bin/env bash
-if [[ "$1" == -l ]]; then
-  [[ ! -e "$FAKE/cron_broken" ]] || { echo "permission denied" >&2; exit 1; }
-  [[ -e "$FAKE/cron" ]] || { echo "no crontab for test" >&2; exit 1; }
-  cat "$FAKE/cron"
-else cat > "$FAKE/cron.new"; mv "$FAKE/cron.new" "$FAKE/cron"; fi
+[[ "$1" == -n && ! -e "$FAKE/no_sudo" ]] || exit 1
+case "$2" in
+  tee) cat > "$FAKE/$(basename "$3")" ;;
+  systemctl)
+    echo "${*:3}" >> "$FAKE/systemctl"
+    [[ "$3" != start ]] || "$(sed -n 's/^ExecStart=//p' "$FAKE/$4")" >/dev/null ;;
+  *) exit 2 ;;
+esac
 FAKE
-# macOS has neither timeout nor flock, and CI has no cron service to ask.
+# macOS has neither timeout nor flock, and CI must not touch its own systemd.
 # This flock refuses only the lock that a release holds.
 printf '#!/usr/bin/env bash\nshift\nexec "$@"\n' > "$bin/timeout"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$bin/systemctl"
@@ -176,20 +180,20 @@ tick healthy healthy
 check "a check that breaks is reported" last "проверка бота не сработала"
 mv "$work/saved" "$app/ops/watchdog.sh"
 
-install_cron() { "$app/ops/install-watchdog-cron.sh" >/dev/null 2>&1; }
-rm -f "$app/.watchdog-chat"
-touch "$work/releasing"; install_cron; rm "$work/releasing"
+install_timer() { "$app/ops/install-watchdog-timer.sh" >/dev/null 2>&1; }
+rm -f "$app/.watchdog-chat" "$app/.watchdog-last-run"
+check "the timer is installed" install_timer
 check "the owner is looked up while the release is healthy" grep -qx "@news 4242" "$app/.watchdog-chat"
-check "it is scheduled on an empty crontab" test "$(grep -c watchdog-host "$work/cron")" = 1
-echo '0 3 * * * /someone/else' >> "$work/cron"
-install_cron; install_cron
-check "repeating keeps one line" test "$(grep -c watchdog-host "$work/cron")" = 1
-check "and other people's lines" grep -qx '0 3 \* \* \* /someone/else' "$work/cron"
-touch "$work/cron_broken"; cp "$work/cron" "$work/cron.before"
-check "an unreadable crontab is left alone" bash -c '! "$0" >/dev/null 2>&1 && cmp -s "$FAKE/cron" "$FAKE/cron.before"' "$app/ops/install-watchdog-cron.sh"
+unit="$work/telegram-news-agent-watchdog"
+check "it runs as the deploy user, not as root" grep -qx "User=$(id -un)" "$unit.service"
+check "every 15 minutes" grep -qxF 'OnCalendar=*:11/15' "$unit.timer"
+check "and after a reboot" grep -qx 'enable --now telegram-news-agent-watchdog.timer' "$work/systemctl"
+check "and has run once" test -s "$app/.watchdog-last-run"
+touch "$work/no_sudo"
+check "without sudo the installation says it failed" bash -c '! "$0" >/dev/null 2>&1' "$app/ops/install-watchdog-timer.sh"
 
 check "a release takes the lock the watchdog takes" bash -c 'grep -qF "flock -w 600 /opt/telegram-news-agent/.watchdog-lock" "$0/.github/workflows/deploy.yml" && grep -qF "/.watchdog-lock" "$0/ops/watchdog.sh"' "$repo"
-for file in ops/watchdog-host.sh ops/watchdog.sh ops/lib/watchdog-verdict.sh ops/install-watchdog-cron.sh; do
+for file in ops/watchdog-host.sh ops/watchdog.sh ops/lib/watchdog-verdict.sh ops/install-watchdog-timer.sh; do
   check "the deployment bundle installs ${file}" grep -qF "$file deployment/$file" "$repo/.github/workflows/deploy.yml"
 done
 
