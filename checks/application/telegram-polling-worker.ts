@@ -294,6 +294,12 @@ test("retry jitter and classification errors remain bounded and stable", () => {
       terminal: false,
     }),
   );
+  for (const data of ["pnl:v:home", "status:refresh"]) {
+    assert.equal(
+      classifyTelegramUpdate({ update_id: 6, callback_query: { id: "x", data } }).kind,
+      "admin_callback",
+    );
+  }
 });
 
 test("lease loss aborts the transport handler and releases the owner", async () => {

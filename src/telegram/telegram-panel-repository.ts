@@ -18,6 +18,9 @@ import type {
   TelegramPanelPost,
 } from "./telegram-panel.contracts.js";
 
+/** Rows that match before the limit is applied. */
+const TOTAL = sql<number>`(count(*) over ())::int`;
+
 /** Read-only: the owner panel changes nothing through this class. */
 @Injectable()
 export class TelegramPanelRepository
@@ -41,6 +44,7 @@ export class TelegramPanelRepository
           sessionId: telegramReviewSessions.id,
           previewMessageId: telegramReviewSessions.previewMessageId,
           body: drafts.body,
+          waiting: TOTAL,
         })
         .from(telegramReviewSessions)
         .innerJoin(drafts, eq(drafts.id, telegramReviewSessions.draftId))
@@ -104,7 +108,10 @@ export class TelegramPanelRepository
     }));
   }
 
-  async listEvents(since: Date, limit: number): Promise<TelegramPanelEvent[]> {
+  async listEvents(
+    since: Date,
+    limit: number,
+  ): Promise<{ events: TelegramPanelEvent[]; total: number }> {
     const rows = await this.operation("List panel events", () =>
       this.database
         .select({
@@ -115,6 +122,7 @@ export class TelegramPanelRepository
           lastSeenAt: managementEvents.lastSeenAt,
           issueNumber: managementEvents.issueNumber,
           resolvedAt: managementEvents.resolvedAt,
+          total: TOTAL,
         })
         .from(managementEvents)
         .where(
@@ -129,11 +137,25 @@ export class TelegramPanelRepository
         )
         .limit(limit),
     );
-    return rows.map(({ resolvedAt, ...row }) => ({
-      ...row,
-      lastSeenAt: toIsoTimestamp(row.lastSeenAt),
-      resolved: resolvedAt !== null,
-    }));
+    return {
+      events: rows.map(({ resolvedAt, total: _total, ...row }) => ({
+        ...row,
+        lastSeenAt: toIsoTimestamp(row.lastSeenAt),
+        resolved: resolvedAt !== null,
+      })),
+      total: rows[0]?.total ?? 0,
+    };
+  }
+
+  async findDraftStatus(draftId: string): Promise<string | null> {
+    const rows = await this.operation("Find panel draft status", () =>
+      this.database
+        .select({ status: drafts.status })
+        .from(drafts)
+        .where(eq(drafts.id, draftId))
+        .limit(1),
+    );
+    return rows[0]?.status ?? null;
   }
 
   async countUnresolvedEvents(): Promise<number> {

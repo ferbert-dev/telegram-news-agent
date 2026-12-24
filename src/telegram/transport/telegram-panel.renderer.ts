@@ -227,7 +227,7 @@ function renderPage(view: TelegramPanelView): Page {
         ],
         rows: [
           [open("1 · Найти новость сейчас…", "search")],
-          [open(`2 · Посты${view.review ? " · 1 ждёт решения" : ""}`, "posts")],
+          [open(`2 · Посты${view.review ? ` · ждут решения: ${view.review.waiting}` : ""}`, "posts")],
           [
             open(
               `3 · Ошибки · ${
@@ -282,7 +282,16 @@ function renderPage(view: TelegramPanelView): Page {
       const url = latest && postUrl(view.channelId, latest.messageId);
       return {
         lines: [
-          ...(view.review ? ["Ждёт вашего решения", `«${title(view.review.body)}»`, ""] : []),
+          ...(view.review
+            ? [
+                "Ждёт вашего решения",
+                `«${title(view.review.body)}»`,
+                ...(view.review.waiting > 1
+                  ? [`Всего таких черновиков: ${view.review.waiting}. Следующий появится после этого.`]
+                  : []),
+                "",
+              ]
+            : []),
           "Последние посты",
           ...(view.posts.length
             ? view.posts.map((post) => `• ${when(post.publishedAt, now)} · ${title(post.text)}`)
@@ -317,6 +326,9 @@ function renderPage(view: TelegramPanelView): Page {
           ...(view.events.length
             ? [
                 ...view.events.flatMap((event) => [...eventLines(event, now), ""]),
+                ...(view.total > view.events.length
+                  ? [`Показаны ${view.events.length} из ${view.total}.`]
+                  : []),
                 "Жёлтый значит, что ошибка ещё не исправлена. Каждая ошибка сама становится задачей для Claude.",
               ]
             : ["🟢 Ошибок не было."]),
@@ -335,7 +347,7 @@ function renderPage(view: TelegramPanelView): Page {
         lines: [
           "Настройки",
           "",
-          "Каждое изменение действует сразу.",
+          "Изменения сохраняются сразу и действуют со следующего поиска.",
           `Следующий поиск: ${nextRun(view)}`,
         ],
         rows: [
@@ -351,11 +363,13 @@ function renderPage(view: TelegramPanelView): Page {
             }),
           ],
           [
-            tap(`6 · Новости о войне · ${war ? "пропускать" : "показывать"}`, {
-              kind: "war",
-              excluded: !war,
-              version,
-            }),
+            war
+              ? open("6 · Новости о войне · пропускать", "war")
+              : tap("6 · Новости о войне · показывать ⚠️", {
+                  kind: "war",
+                  excluded: true,
+                  version,
+                }),
           ],
           back("home"),
         ],
@@ -438,6 +452,20 @@ function renderPage(view: TelegramPanelView): Page {
               back("settings"),
             ],
           };
+    case "war":
+      return {
+        lines: [
+          "Показывать новости о войне? ⚠️",
+          "",
+          `Сейчас бот такие новости пропускает. Если разрешить, они смогут ${
+            automatic ? "сразу выйти в канале, без вашей проверки" : "прийти вам на проверку"
+          }.`,
+        ],
+        rows: [
+          [tap("Разрешить новости о войне ⚠️", { kind: "war", excluded: false, version })],
+          [open("Отмена", "settings")],
+        ],
+      };
     case "costs": {
       const { summary, posts } = view.usage;
       const partial = summary.priced_request_count < summary.request_count;
@@ -488,7 +516,7 @@ function renderPage(view: TelegramPanelView): Page {
         lines: [
           "Поставить бота на паузу?",
           "",
-          "Поисков и постов по расписанию не будет, пока вы не снимете паузу. Старые посты останутся в канале. Кнопка «Найти новость сейчас» продолжит работать.",
+          "Поисков и постов по расписанию не будет, пока вы не снимете паузу. Уже начатый поиск закончится. Старые посты останутся в канале. Кнопка «Найти новость сейчас» продолжит работать.",
         ],
         rows: [
           [tap("Поставить на паузу", { kind: "interval", minutes: null, version })],

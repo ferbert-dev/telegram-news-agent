@@ -12,6 +12,7 @@ export const TELEGRAM_PANEL_PAGES = [
   "topics",
   "language",
   "approval",
+  "war",
   "costs",
   "release",
   "pause",
@@ -46,6 +47,8 @@ export type TelegramPanelPendingReview = {
   sessionId: string;
   previewMessageId: number;
   body: string;
+  /** Every draft this chat can still decide, this one included. */
+  waiting: number;
 };
 
 export type TelegramPanelPost = {
@@ -75,8 +78,12 @@ export interface TelegramPanelPersistence {
   findReviewMessageId(sessionId: string, chatId: number): Promise<number | null>;
   listRecentPosts(channelId: string, limit: number): Promise<TelegramPanelPost[]>;
   /** Unresolved events first, then those resolved but seen since `since`. */
-  listEvents(since: Date, limit: number): Promise<TelegramPanelEvent[]>;
+  listEvents(
+    since: Date,
+    limit: number,
+  ): Promise<{ events: TelegramPanelEvent[]; total: number }>;
   countUnresolvedEvents(): Promise<number>;
+  findDraftStatus(draftId: string): Promise<string | null>;
 }
 
 export type TelegramPanelRelease = {
@@ -111,7 +118,7 @@ export type TelegramPanelView = {
       posts: TelegramPanelPost[];
     }
   | { page: "draft"; review: TelegramPanelPendingReview }
-  | { page: "errors"; events: TelegramPanelEvent[] }
+  | { page: "errors"; events: TelegramPanelEvent[]; total: number }
   | { page: "costs"; usage: DailyUsageDashboard }
   | { page: "release"; release: TelegramPanelRelease }
   | {
@@ -121,6 +128,7 @@ export type TelegramPanelView = {
         | "topics"
         | "language"
         | "approval"
+        | "war"
         | "pause";
     }
 );

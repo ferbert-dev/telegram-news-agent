@@ -7,6 +7,7 @@ import { PanelReleaseGateway } from "../../src/composition/panel-release.gateway
 import { TOPIC_PRESETS } from "../../src/settings/domain/news-settings.js";
 import type { NewsSettingsRow } from "../../src/settings/settings.contracts.js";
 import { HandleTelegramPanelUseCase } from "../../src/telegram/application/handle-telegram-panel.use-case.js";
+import { RunTelegramNewsUseCase } from "../../src/telegram/application/run-telegram-news.use-case.js";
 import type { TelegramControlRequest } from "../../src/telegram/telegram-application.contracts.js";
 import { TelegramControlError } from "../../src/telegram/telegram-application.contracts.js";
 import {
@@ -25,7 +26,7 @@ import { renderTelegramPanel } from "../../src/telegram/transport/telegram-panel
 
 const NOW = new Date("2026-12-24T09:00:00.000Z");
 const SESSION = "a".repeat(48);
-const REVIEW = { sessionId: SESSION, previewMessageId: 55, body: "Заголовок черновика\n\nТекст." };
+const REVIEW = { sessionId: SESSION, previewMessageId: 55, body: "Заголовок черновика\n\nТекст.", waiting: 2 };
 
 const SETTINGS = {
   telegram_channel_id: "@channel",
@@ -77,10 +78,12 @@ function request(action?: TelegramPanelAction): TelegramControlRequest {
 function harness(overrides: {
   settings?: Partial<NewsSettingsRow>;
   stale?: boolean;
-  review?: (request: TelegramControlRequest) => Promise<{ status: string }>;
+  review?: (request: TelegramControlRequest) => Promise<{ status: string; decision?: string }>;
   reviewMessageId?: number | null;
   pending?: typeof REVIEW | null;
   journalDown?: boolean;
+  showFails?: boolean;
+  draftStatus?: string;
 } = {}) {
   const settings = { ...SETTINGS, ...overrides.settings } as NewsSettingsRow;
   const shown: Array<{ messageId?: number; view: TelegramPanelView }> = [];
@@ -93,7 +96,8 @@ function harness(overrides: {
   };
   const useCase = new HandleTelegramPanelUseCase(
     {
-      async getOrCreateNewsSettings() { return settings; },
+      async getNewsSettings() { return settings; },
+      async getOrCreateNewsSettings() { throw new Error("looking must not write"); },
       updateNewsSettings: update,
       updateNewsExcludedTopics: update,
     } as never,
@@ -108,7 +112,8 @@ function harness(overrides: {
       async listRecentPosts() {
         return [{ messageId: 90, publishedAt: "2026-12-24T07:26:00.000Z", text: "Пост\n\nТекст" }];
       },
-      async listEvents() { return []; },
+      async listEvents() { return { events: [], total: 0 }; },
+      async findDraftStatus() { return overrides.draftStatus ?? null; },
       async countUnresolvedEvents() {
         if (overrides.journalDown) throw new Error("journal down");
         return 2;
@@ -122,7 +127,10 @@ function harness(overrides: {
     },
     { execute: overrides.review ?? (async () => { throw new Error("unused review"); }) },
     {
-      async show({ messageId, view }) { shown.push({ messageId, view }); },
+      async show({ messageId, view }) {
+        if (overrides.showFails) throw new Error("edit failed");
+        shown.push({ messageId, view });
+      },
       async answer({ text }) { answers.push(text); },
     },
     { async read() { return { version: "v2.2.0", startedAt: NOW, notes: "Новое" }; } },
@@ -220,7 +228,7 @@ test("/panel sends a new message with the bot's state in plain Russian", async (
   assert.match(text, /Следующий поиск: сегодня, 20:30/);
   assert.match(text, /Потрачено на ИИ сегодня: \$0\.08/);
   const labels = buttons(panel.shown[0].view).map((button) => button.text);
-  assert.ok(labels.includes("2 · Посты · 1 ждёт решения"));
+  assert.ok(labels.includes("2 · Посты · ждут решения: 2"));
   assert.ok(labels.includes("3 · Ошибки · не исправлено: 2"));
 });
 
@@ -318,7 +326,72 @@ test("an unknown, expired, unresolved or failing review is never reported as pub
 
   const broken = harness({ review: async () => { throw new Error("database down"); } });
   await assert.rejects(broken.run(action), /database down/);
-  assert.equal(broken.shown.length, 0);
+  assert.match(broken.shown[0].view.notice ?? "", /не получилось/);
+
+  // A redraw that fails too must not hide why the publication stopped.
+  const both = harness({
+    showFails: true,
+    review: async () => { throw new TelegramControlError("publication_unresolved", "unknown"); },
+  });
+  await assert.rejects(both.run(action), { code: "publication_unresolved" });
+
+  const late = harness({
+    review: async () => ({ status: "already_decided", decision: "publish" }),
+  });
+  await late.run({ ...action, decision: "reject" });
+  assert.match(late.shown[0].view.notice ?? "", /уже выбрана публикация/);
+});
+
+test("the schedule stays paused until an unconfirmed post is reconciled", async () => {
+  const settings = {
+    schedule_interval_minutes: null,
+    last_run_status: "publication_unresolved",
+    schedule_draft_id: "draft-1",
+  };
+  const action = { kind: "interval", minutes: 180, version: 7 } as const;
+  for (const draftStatus of ["publishing", undefined]) {
+    const refused = harness({ settings, draftStatus });
+    await refused.run(action);
+    assert.deepEqual(refused.updates, []);
+    assert.match(refused.answers[0] ?? "", /вышел ли последний пост/);
+  }
+  for (const draftStatus of ["approved", "published"]) {
+    const allowed = harness({ settings, draftStatus });
+    await allowed.run(action);
+    assert.equal(allowed.updates.length, 1);
+  }
+});
+
+test("a repeated tap whose change is already saved reports success without a write", async () => {
+  const panel = harness({ stale: true });
+  await panel.run({ kind: "interval", minutes: 720, version: 6 });
+  assert.deepEqual(panel.updates, []);
+  assert.match(panel.answers[0] ?? "", /Сохранено/);
+});
+
+test("the war ban is lifted only from its own confirmation page", async () => {
+  const settings = harness();
+  await settings.run({ kind: "view", page: "settings" });
+  const data = (view: TelegramPanelView) =>
+    buttons(view).flatMap((button) => ("callback_data" in button ? [button.callback_data] : []));
+  assert.ok(!data(settings.shown[0].view).some((value) => value.startsWith("pnl:w:0")));
+  assert.ok(data(settings.shown[0].view).includes("pnl:v:war"));
+  const confirm = harness();
+  await confirm.run({ kind: "view", page: "war" });
+  assert.ok(data(confirm.shown[0].view).includes("pnl:w:0:7"));
+});
+
+test("a search redelivered after a worker took the job is still accepted once", async () => {
+  const useCase = (row: object) =>
+    new RunTelegramNewsUseCase(
+      { async enqueueTelegramNewsJob() { return { id: "job", active_job_id: null, ...row }; } } as never,
+      { async getOrCreateNewsSettings() { return SETTINGS; } } as never,
+    ).execute({ ...request(), route: { kind: "news" } }, "claim");
+  assert.equal(
+    (await useCase({ enqueue_outcome: "queued", job_status: "processing" })).status,
+    "research_queued",
+  );
+  await assert.rejects(useCase({ enqueue_outcome: "queued", job_status: "suppressed" }));
 });
 
 test("a draft that is gone falls back to the list of posts", async () => {
@@ -332,7 +405,7 @@ test("errors show their state in words and link only open tasks", () => {
     kind: "error" as const, source: "ai", occurrences: 3, lastSeenAt: "2026-12-23T12:00:00.000Z",
   };
   const view: TelegramPanelView = {
-    page: "errors", now: NOW, channelId: "@channel", settings: SETTINGS,
+    page: "errors", now: NOW, channelId: "@channel", settings: SETTINGS, total: 9,
     events: [
       { ...event, code: "timeout", issueNumber: 196, resolved: false },
       { ...event, code: "something_new", issueNumber: 150, resolved: true, occurrences: 5 },
@@ -340,6 +413,7 @@ test("errors show their state in words and link only open tasks", () => {
   };
   const { text } = renderTelegramPanel(view);
   assert.match(text, /🟡 ИИ не ответил вовремя · 3 раза\n↳ последний раз вчера, 13:00\n↳ ещё не исправлено, задача #196/);
+  assert.match(text, /Показаны 2 из 9/);
   assert.match(text, /🟢 Неожиданная ошибка · 5 раз\n/);
   assert.deepEqual(
     buttons(view).flatMap((button) => ("url" in button ? [button.url] : [])),
@@ -390,7 +464,8 @@ test("the gateway edits in place, tolerates no change, replaces a lost panel and
 });
 
 test("release notes come from the image, only for a real version, and may be absent", async () => {
-  const notes = await new PanelReleaseGateway("v2.1.2", NOW).read();
+  const notes = await new PanelReleaseGateway("v2.1.2+v2.1.2", NOW).read();
+  assert.equal(notes.version, "v2.1.2");
   assert.match(notes.notes ?? "", /\S/);
   assert.equal((await new PanelReleaseGateway("v9.9.9", NOW).read()).notes, null);
   assert.equal((await new PanelReleaseGateway("rollback-abc1234", NOW).read()).notes, null);

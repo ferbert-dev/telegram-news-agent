@@ -740,6 +740,35 @@ test("manual review decision disables winning controls before reject/publish and
   assert.equal(publishCalls, 1);
   assert.deepEqual(presentationCalls.slice(1), ["disable", "answer:Publishing..."]);
 
+  // Publish won earlier and failed: a later Reject must not resume it.
+  const late = await new DecideTelegramReviewUseCase(
+    asReviews({
+      async decideTelegramReviewSession() {
+        return {
+          session_id: "s".repeat(48),
+          draft_id: DRAFT.id,
+          decision: "publish",
+          decision_won: false,
+          expires_at: "2026-08-13T10:00:00.000Z",
+        };
+      },
+    }),
+    editorial,
+    presentation,
+  ).execute({
+    ...BASE_REQUEST,
+    updateKind: "news_callback",
+    route: {
+      kind: "review",
+      action: "reject",
+      sessionId: "s".repeat(48),
+      messageId: 55,
+      callbackId: "callback-late",
+    },
+  });
+  assert.equal(late.status, "already_decided");
+  assert.equal(publishCalls, 1);
+
   const stale = new DecideTelegramReviewUseCase(
     asReviews({
       async decideTelegramReviewSession() {
@@ -1016,6 +1045,16 @@ const EVERY_ROUTE: Array<Record<string, unknown>> = [
   { kind: "labs" },
   { kind: "stats" },
   { kind: "status" },
+  { kind: "panel", action: "open" },
+  {
+    kind: "panel",
+    action: "callback",
+    payload: {
+      callbackId: "cb-authz",
+      messageId: 12,
+      action: { kind: "review", decision: "publish", sessionId: "a".repeat(48) },
+    },
+  },
 ];
 
 test("every route requires an administrator, not just the one route a test happened to pick", async () => {
@@ -1055,7 +1094,7 @@ test("every route requires an administrator, not just the one route a test happe
       reject as never,
       reject as never,
       reject as never,
-      { async execute() { throw new Error("unused panel"); } },
+      reject as never,
     );
 
     await assert.rejects(
@@ -1101,7 +1140,7 @@ test("an authorization failure denies every route rather than falling open", asy
       reject as never,
       reject as never,
       reject as never,
-      { async execute() { throw new Error("unused panel"); } },
+      reject as never,
     );
 
     await assert.rejects(

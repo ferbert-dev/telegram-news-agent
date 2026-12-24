@@ -47,7 +47,10 @@ test(
         sessionId,
         previewMessageId: 55,
         body: "Panel draft",
+        waiting: 1,
       });
+      assert.equal(await panel.findDraftStatus(draftId), "review");
+      assert.equal(await panel.findDraftStatus(randomUUID()), null);
       assert.equal(await panel.findPendingReview(channel, chatId + 1), null);
       assert.equal(await panel.findPendingReview(`${channel}_other`, chatId), null);
       assert.equal(await panel.findReviewMessageId(sessionId, chatId), 55);
@@ -83,8 +86,11 @@ test(
       await insertEvent("old_fixed", "30 days", true);
       await insertEvent("new_fixed", "1 hour", true);
       assert.equal(await panel.countUnresolvedEvents(), before + 1);
-      const events = (await panel.listEvents(new Date(Date.now() - 7 * 86_400_000), 1_000))
-        .filter((event) => event.source === source);
+      const since = new Date(Date.now() - 7 * 86_400_000);
+      const all = await panel.listEvents(since, 1_000);
+      assert.equal(all.total, all.events.length);
+      assert.equal((await panel.listEvents(since, 1)).total, all.total);
+      const events = all.events.filter((event) => event.source === source);
       assert.deepEqual(
         events.map(({ code, resolved }) => [code, resolved]),
         [["old_open", false], ["new_fixed", true]],

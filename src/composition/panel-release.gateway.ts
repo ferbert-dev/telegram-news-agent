@@ -14,7 +14,9 @@ export class PanelReleaseGateway implements TelegramPanelReleaseGateway {
     private readonly startedAt: Date = new Date(),
     private readonly notesDirectory = "release-notes",
   ) {
-    this.version = appVersion.replace(/[^A-Za-z0-9._+-]/g, "").slice(0, 40) || "local";
+    // ops/deploy.sh starts a release as "v2.1.2+<image tag>".
+    const name = appVersion.split("+", 1)[0] ?? "";
+    this.version = name.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 40) || "local";
   }
 
   async read(): Promise<TelegramPanelRelease> {

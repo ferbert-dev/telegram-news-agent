@@ -596,6 +596,7 @@ const checkpointMethods = [
 ] as const satisfies readonly (keyof TelegramCheckpointsPersistence)[];
 const panelMethods = [
   "countUnresolvedEvents",
+  "findDraftStatus",
   "findPendingReview",
   "findReviewMessageId",
   "listEvents",
@@ -690,7 +691,7 @@ test("TelegramPersistenceModule exports five Symbol aliases backed by five singl
         checkpointMethods.length +
         reviewMethods.length +
         panelMethods.length,
-      23,
+      24,
     );
     assert.deepEqual(
       Reflect.getMetadata("exports", TelegramPersistenceModule),

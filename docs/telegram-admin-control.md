@@ -40,15 +40,17 @@ Russian, that its buttons edit in place:
   Publish and Reject. The decision runs through the review session the draft
   already has, so its expiry, idempotency and reconciliation rules are the same
   as for the buttons under the draft itself.
-- **Errors** lists the error journal (`management.events`) for the last seven
-  days, plus everything still open, with a link to the GitHub issue.
+- **Errors** lists the newest six entries of the error journal
+  (`management.events`): open ones first, then those seen in the last seven days,
+  with links to the GitHub issues.
 - **Settings** changes frequency, preset topics, language, publishing policy, the
   night pause and the war-topic ban. Automatic publication and lifting the ban
   each take a second tap. Custom topics are still added through `/settings`.
 - **Costs** shows today's AI spend; **What's new** shows the notes of the running
   release, from `release-notes/` inside the image.
 - **Pause** clears the interval. The previous interval is not remembered, so
-  resuming asks for a frequency.
+  resuming asks for a frequency. As in `/settings`, the schedule cannot be
+  resumed while a publication is still unresolved.
 
 Every tap rechecks the channel administrator, like all control updates. A
 settings button carries the settings version it was drawn from; one drawn from

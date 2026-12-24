@@ -43,6 +43,8 @@ const RECENT_EVENTS = 6;
 const EVENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_TOPICS = 12;
 const WAR = "war_conflict";
+/** A started search works with the settings it was started with. */
+const RUNNING = "Уже начатый поиск закончится по старым настройкам.";
 
 type SettingsAction = Extract<TelegramPanelAction, { version: number }>;
 type SettingsChange = Partial<
@@ -159,7 +161,9 @@ export class HandleTelegramPanelUseCase {
             ? "✅ Пост опубликован в канале."
             : outcome.status === "blocked_by_policy"
               ? "Пост не вышел: его тема у вас в запрещённых."
-              : "Черновик отклонён. В канал ничего не ушло.";
+              : outcome.status === "already_decided" && outcome.decision === "publish"
+                ? "Для этого поста уже выбрана публикация, отклонить его нельзя."
+                : "Черновик отклонён. В канал ничего не ушло.";
       } catch (error) {
         const code = error instanceof TelegramControlError ? error.code : null;
         if (code === "publication_unresolved") {
@@ -167,13 +171,20 @@ export class HandleTelegramPanelUseCase {
             "⚠️ Telegram не подтвердил публикацию. Проверьте канал. Второй раз бот этот пост сам не отправит.";
           failure = error;
         } else if (code !== "invalid_review_session") {
-          throw error;
+          notice =
+            action.decision === "publish"
+              ? "⚠️ Опубликовать не получилось. Бот сам попробует ещё раз."
+              : "⚠️ Сохранить решение не получилось. Бот сам попробует ещё раз.";
+          failure = error;
         }
       }
     }
-    await this.show(request, messageId, "posts", { notice }, signal);
-    // Shown to the owner, and still reported like any unresolved publication.
-    if (failure) throw failure;
+    const redraw = this.show(request, messageId, "posts", { notice }, signal);
+    if (!failure) return redraw;
+    // The failure decides what happens to this update, so a redraw that fails
+    // as well must not take its place.
+    await redraw.catch(() => undefined);
+    throw failure;
   }
 
   private async change(
@@ -182,7 +193,25 @@ export class HandleTelegramPanelUseCase {
   ): Promise<{ page: TelegramPanelPage; notice: string }> {
     const current = await this.currentSettings(request);
     const page = pageAfter(action);
+    // A repeated tap, or the redelivery of one whose redraw failed.
+    if (holds(action, current)) return { page, notice: savedNotice(action) };
 
+    if (
+      action.kind === "interval" &&
+      current.last_run_status === "publication_unresolved" &&
+      current.schedule_draft_id
+    ) {
+      // As in /settings: restarting would clear the record of a post that
+      // nobody has checked yet.
+      const status = await this.panel.findDraftStatus(current.schedule_draft_id);
+      if (action.minutes !== null && status !== "approved" && status !== "published") {
+        return {
+          page,
+          notice:
+            "Сначала нужно выяснить, вышел ли последний пост. Пока бот остаётся на паузе.",
+        };
+      }
+    }
     if (action.kind === "topic") {
       const custom = current.custom_topics.length;
       const others = current.topic_codes.filter((code) => code !== action.code);
@@ -231,11 +260,14 @@ export class HandleTelegramPanelUseCase {
   private async currentSettings(
     request: TelegramControlRequest,
   ): Promise<NewsSettingsRow> {
-    const settings = await this.settings.getOrCreateNewsSettings({
-      channelId: request.channelId,
-      reviewChatId: request.chatId,
-      updatedBy: request.actorId,
-    });
+    // Creating also moves the news to this chat, and looking must not do that.
+    const settings =
+      (await this.settings.getNewsSettings(request.channelId)) ??
+      (await this.settings.getOrCreateNewsSettings({
+        channelId: request.channelId,
+        reviewChatId: request.chatId,
+        updatedBy: request.actorId,
+      }));
     if (!settings) throw new Error("News settings are unavailable");
     return settings;
   }
@@ -311,10 +343,10 @@ export class HandleTelegramPanelUseCase {
         return {
           ...base,
           page,
-          events: await this.panel.listEvents(
+          ...(await this.panel.listEvents(
             new Date(now.valueOf() - EVENT_WINDOW_MS),
             RECENT_EVENTS,
-          ),
+          )),
         };
       case "costs":
         return { ...base, page, usage: await usage() };
@@ -336,6 +368,23 @@ export class HandleTelegramPanelUseCase {
       review: await this.panel.findPendingReview(channelId, chatId),
       posts: await this.panel.listRecentPosts(channelId, RECENT_POSTS),
     };
+  }
+}
+
+function holds(action: SettingsAction, current: NewsSettingsRow): boolean {
+  switch (action.kind) {
+    case "interval":
+      return current.schedule_interval_minutes === action.minutes;
+    case "topic":
+      return current.topic_codes.includes(action.code) === action.selected;
+    case "language":
+      return current.language_code === action.code;
+    case "approval":
+      return current.approval_policy === action.policy;
+    case "quiet":
+      return current.quiet_hours_enabled === action.enabled;
+    case "war":
+      return current.excluded_topic_codes.includes(WAR) === action.excluded;
   }
 }
 
@@ -385,21 +434,21 @@ function savedNotice(action: SettingsAction): string {
   switch (action.kind) {
     case "interval":
       return action.minutes === null
-        ? "Бот на паузе. Новых постов по расписанию не будет."
+        ? `Бот на паузе. Новых поисков по расписанию не будет. ${RUNNING}`
         : "✅ Сохранено. Бот ищет новости по расписанию.";
     case "language":
       return "✅ Сохранено. Следующий пост выйдет на этом языке.";
     case "approval":
       return action.policy === "automatic"
         ? "Публикация сразу включена ⚠️ Посты выходят без вашей проверки."
-        : "✅ Посты снова ждут вашей проверки.";
+        : `✅ Посты снова ждут вашей проверки. ${RUNNING}`;
     case "quiet":
       return action.enabled
         ? "✅ Ночью бот молчит."
         : "✅ Бот будет искать новости и ночью.";
     case "war":
       return action.excluded
-        ? "✅ Новости о войне пропускаются."
+        ? `✅ Новости о войне пропускаются. ${RUNNING}`
         : "✅ Новости о войне разрешены.";
     case "topic":
       return "✅ Сохранено.";
