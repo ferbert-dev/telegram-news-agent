@@ -92,6 +92,8 @@ type ArticleVerdict = {
   blocking: { topicCode: string; relation: ExcludedTopicRelation } | null;
   /** False when no provider answered. The article is then blocked as uncertain. */
   answered: boolean;
+  /** True when the answer has one assessment for each topic, so it is a real verdict. */
+  wellFormed: boolean;
   usageEvents: unknown[];
   provider: ProviderIdentity | null;
 };
@@ -168,10 +170,15 @@ async function classifyArticle(
     },
   });
   const answer = generated as AiProviderResult | null;
+  const parsed = CLASSIFICATION_SCHEMA.safeParse(answer?.value);
+  const judged = parsed.success
+    ? parsed.data.assessments.map(({ topicCode }) => topicCode.trim().toLowerCase())
+    : [];
   return {
     blocking:
       assessments.find(({ relation }) => relation === "main_subject" || relation === "uncertain") ?? null,
     answered: answer !== null,
+    wellFormed: judged.length === topicCodes.length && topicCodes.every((code) => judged.includes(code)),
     usageEvents: [...(answer?.usageEvents ?? [])],
     provider: answer && (answer.provider || answer.model)
       ? { provider: safeIdentifier(answer.provider), model: safeIdentifier(answer.model) }
@@ -214,8 +221,7 @@ export class ScreeningBudget implements AiRequestBudget {
 }
 
 /**
- * Articles a model has clearly put into an excluded topic, for as long as the
- * process runs.
+ * Articles a model has judged and blocked, for as long as the process runs.
  *
  * They are not saved anywhere, and they still rank high in the wider window
  * and in the next run. Without this, each of those would spend its limit on
@@ -351,8 +357,8 @@ export async function classifyRanked<T extends PolicyArticle>(
           reason: `semantic_${verdict.blocking.relation}`,
           policyCode: verdict.blocking.topicCode,
         });
-        // Only a clear verdict. `uncertain` can also be a malformed answer.
-        if (verdict.blocking.relation === "main_subject") memory?.remember(candidate, topicCodes);
+        // Not a malformed answer, which is blocked as `uncertain` as well.
+        if (verdict.wellFormed) memory?.remember(candidate, topicCodes);
       } else {
         allowed.push(candidate);
         budget.countAllowed();

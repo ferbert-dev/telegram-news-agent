@@ -337,3 +337,11 @@ test("a malformed answer is asked about again by the next run", async () => {
   assert.equal((result as { code?: string }).code, "excluded_topic_policy");
   assert.equal(((await again()) as { selected: { title: string } }).selected.title, `${SECRET} f0 a0`);
 });
+
+test("a valid uncertain answer is not asked about again", async () => {
+  let calls = 0;
+  const { again, result } = await search([manyFeeds()[0].slice(0, 1)], async () => { calls += 1; return answer("uncertain"); });
+  assert.equal((result as { code?: string }).code, "excluded_topic_policy");
+  assert.equal((await again() as { code?: string }).code, "excluded_topic_policy");
+  assert.equal(calls, 1);
+});
