@@ -91,15 +91,15 @@ function prompt(limits: EnrichmentLimits, languageName: string): string {
 The baseline draft is already grounded. Rewrite it into a finished article in your own words, without changing its factual meaning.
 
 STRUCTURE. The article is a headline line, then exactly four paragraphs separated by blank lines. Each paragraph has one job:
-1. Hook, then what happened. Open on the consequence or the tension -- never a restatement of the headline -- then give the facts with their numbers, in one or two more sentences.
-2. The detail. One or two sentences of the concrete thing only a full read gives you: a quote, a circumstance, a specific figure. This is where material from the other supplied sources belongs.
-3. Why it matters, for an ordinary reader rather than for politicians. One or two sentences.
-4. What happens next, and what people involved are saying about it. One or two sentences. Quote a person where the evidence gives you a quote, and name what has to happen for the story to move.
+1. Hook, then what happened. Open on the consequence or the tension -- never a restatement of the headline -- then give the facts with their numbers. Four or five sentences.
+2. The detail. Three to five sentences on the concrete thing only a full read gives you: a quote, a circumstance, a specific figure. This is where material from the other supplied sources belongs.
+3. Why it matters, for an ordinary reader rather than for politicians. Three or four sentences.
+4. What happens next, and what people involved are saying about it. Three or four sentences. Quote a person where the evidence gives you a quote, and name what has to happen for the story to move.
 
 NEVER write about the material itself. No "this is a report about preliminary results", no "the figures may still change", no sentence whose subject is the sourcing rather than the news. If something genuinely is not settled -- a count still being tallied, a decision not yet taken -- say it as a fact of the story ("the final tally is due on Tuesday"), not as a warning about the article.
 
 LANGUAGE. Write for a reader who knows nothing about the subject, at about B1 level.
-- Short sentences, one idea in each. Common words. Say who did what.
+- Short sentences: about 12 words each, never more than 20. One idea in each. Split a long sentence at "which", "while", "after" or a comma instead of joining facts. Common words. Say who did what.
 - Replace every technical term with what it means. If a term cannot be avoided, explain it in a few plain words the first time, using only the supplied evidence. This applies to the headline too.
 - When a person or organisation is not widely known, say in a few words who they are, if the evidence says so.
 - Vary how paragraphs begin. Do not open one with "For readers", "For residents" or a similar formula, and do not use "The next question is" or "The next test is".
@@ -316,7 +316,7 @@ export class EditorialEnrichmentService {
       if (publishedSentences > this.limits.maxSentences) {
         lastDiagnostic = `too_many_sentences: ${publishedSentences}, maximum ${this.limits.maxSentences}`;
         previousAttempt = published;
-        retryFeedback = `Your previous attempt is supplied as previousAttempt. It uses ${publishedSentences} sentences, above the ${this.limits.maxSentences} allowed. Return it edited, not rewritten: combine or cut sentences, keep all four paragraphs.`;
+        retryFeedback = `Your previous attempt is supplied as previousAttempt. It uses ${publishedSentences} sentences, above the ${this.limits.maxSentences} allowed. Return it edited, not rewritten: cut the least important sentences, do not join them into longer ones, keep all four paragraphs.`;
         continue;
       }
 
