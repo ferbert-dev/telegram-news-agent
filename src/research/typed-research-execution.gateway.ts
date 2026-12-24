@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable, Optional } from "@nestjs/common";
 
-import { applyExcludedTopicPolicy, excludedTopicDefinitions, EXCLUDED_TOPIC_POLICY_PROMPT_VERSION } from "../excluded-topic-policy.js";
 import { newsSettingsSnapshot, normalizeNewsSettings } from "../settings/domain/news-settings.js";
 import { recordAiUsageEvents } from "../ai-usage.js";
 import { hashText, canonicalizeUrl, assertPublicHttpUrl } from "../feed.js";
@@ -21,6 +20,16 @@ import {
   EvidenceCurationService,
   SEMANTIC_ATTEMPT_CEILING,
 } from "./curation/evidence-curation.engine.js";
+import {
+  checkSelectedEvidence,
+  classifyRanked,
+  excludedTopicDefinitions,
+  EXCLUDED_TOPIC_POLICY_PROMPT_VERSION,
+  policyAudit,
+  ScreeningBudget,
+  screenTitles,
+  type PolicyAudit,
+} from "./excluded-topic-policy.js";
 import { SOURCE_ACQUISITION } from "./source-acquisition.tokens.js";
 import type { ArticleContentPort } from "./content/article-content.contracts.js";
 import { ARTICLE_CONTENT_PORT } from "./content/article-content.tokens.js";
@@ -62,6 +71,7 @@ export class NoResearchCandidatesError extends Error {
 type NoUsableEvidenceReason =
   | "excluded_story_host"
   | "excluded_topic_policy"
+  | "excluded_topic_check_unavailable"
   | "stories_already_covered"
   | "story_deduplication_unavailable"
   | "research_evidence_unavailable";
@@ -322,54 +332,102 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
     let terminalRunRecorded = false;
     let curationTraceId: string | null = null;
     const usageRepository = { recordAiUsage: (input: unknown) => this.usage.recordAiUsage(input as never) };
-    const aiAdapter = { generateStructured: (input: Record<string, unknown>) => this.ai.generateStructured({ ...input, signal }) };
 
     try {
-      const excludedTopicAudits: Array<Record<string, unknown>> = [];
+      const excludedTopicAudits: PolicyAudit[] = [];
+      const screeningBudget = new ScreeningBudget();
+      // Articles were ranked, and screening left none of them.
+      let screeningLeftNothing = false;
+      // The same, but the AI did not answer for at least one of them.
+      let screeningUnavailable = false;
+      // Articles were ranked, and earlier runs had used or rejected all of them.
+      let nothingNew = false;
+      // A further search is pointless when nothing it finds could be checked,
+      // and paid search is not a way to replace articles that were already used.
+      let searchFurther = true;
 
-      const recordExcludedTopicPolicy = async <T extends { audit: Record<string, unknown>; usageEvents: unknown[] }>(
-        policyResult: T,
-        { articleId = null as string | null } = {},
-      ): Promise<T> => {
-        excludedTopicAudits.push(policyResult.audit);
-        await recordAiUsageEvents(usageRepository, policyResult.usageEvents, {
+      const recordExcludedTopicPolicy = async (
+        audit: PolicyAudit,
+        usageEvents: unknown[],
+        articleId: string | null = null,
+      ): Promise<void> => {
+        excludedTopicAudits.push(audit);
+        await recordAiUsageEvents(usageRepository, usageEvents, {
           channelId: channelId,
           searchRunId: run.id,
           articleId,
         } as never);
-        if (policyResult.audit.enabled && (Number(policyResult.audit.blockedCount) > 0 || Number(policyResult.audit.semanticClassifiedCount) > 0)) {
+        if (audit.blockedCount > 0 || audit.semanticClassifiedCount > 0 || audit.unclassifiedCount > 0) {
           try {
-            this.log.info?.(JSON.stringify({ event: "excluded_topic_policy", ...policyResult.audit }));
+            this.log.info?.(JSON.stringify({ event: "excluded_topic_policy", ...audit }));
           } catch {
             // Observability is best-effort and must not alter policy decisions.
           }
         }
-        return policyResult;
       };
 
-      const applyPolicy = async (candidates: unknown[], stage: string, context: { articleId?: string | null } = {}) =>
-        recordExcludedTopicPolicy(
-          (await applyExcludedTopicPolicy({ candidates, excludedTopicCodes, aiProvider: aiAdapter, stage })) as {
-            audit: Record<string, unknown>;
-            usageEvents: unknown[];
-            eligible: ScorableCandidate[];
-            blocked: Array<{ reason?: string; policyCode?: string | null }>;
-          },
-          context,
+      // Every article found so far that no title check refused.
+      let candidates: ScorableCandidate[] = [];
+      /**
+       * Adds what a stage found and returns what may go on, ranked.
+       *
+       * With an exclusion on, the free title check sees everything and a model
+       * is asked only about the best-ranked articles. It takes publishers in
+       * turn, as curation does, so that one busy feed cannot use up the limit.
+       * An article already used or rejected by an earlier run is left out
+       * first: it could not be chosen, and would only spend the limit.
+       */
+      const rankFound = async (found: ScorableCandidate[], stage: string): Promise<ScorableCandidate[]> => {
+        const ranking = { now: this.now(), keywords, windowHours };
+        if (!excludedTopicCodes.length) {
+          candidates = [...candidates, ...found];
+          return rankCandidates(candidates, ranking);
+        }
+        const titles = screenTitles(found, excludedTopicCodes);
+        candidates = [...candidates, ...titles.passed];
+        const fresh = rankCandidates(titles.passed, ranking);
+        const processed = new Set(
+          fresh.length ? await this.research.listProcessedArticleUrls(fresh.map(({ canonicalUrl }) => canonicalUrl)) : [],
         );
+        const available = fresh.filter(({ canonicalUrl }) => !processed.has(canonicalUrl));
+        const screened = await classifyRanked(
+          this.curation.rankDeterministicFallback(available as never) as unknown as ScorableCandidate[],
+          { excludedTopicCodes, ai: this.ai, budget: screeningBudget, signal },
+        );
+        await recordExcludedTopicPolicy(
+          policyAudit(stage, excludedTopicCodes, {
+            inputCount: found.length,
+            eligibleCount: screened.allowed.length,
+            deterministicBlockedCount: titles.blocked.length,
+            semanticBlockedCount: screened.blocked.length,
+            unclassifiedCount: screened.unclassifiedCount,
+            requestCount: screened.requestCount,
+            stopReason: screened.stopReason,
+            usageEventCount: screened.usageEvents.length,
+            providers: screened.providers,
+          }),
+          screened.usageEvents,
+        );
+        throwIfAborted(signal);
+        const allowed = new Set(screened.allowed);
+        if (available.length && !allowed.size) screeningLeftNothing = true;
+        if (screened.unavailable) screeningUnavailable = true;
+        nothingNew = fresh.length > 0 && !available.length;
+        searchFurther = !nothingNew && screened.stopReason === "all_classified" && !screeningBudget.exhaustedBy();
+        return available.filter((candidate) => allowed.has(candidate));
+      };
 
       const excludedTopicPolicySummary = () => {
-        const enabledAudits = excludedTopicAudits.filter((audit) => audit.enabled);
+        const enabledAudits = excludedTopicAudits;
         const acquisitionAudits = enabledAudits.filter((audit) => audit.stage !== "selected_evidence");
         const evidenceAudits = enabledAudits.filter((audit) => audit.stage === "selected_evidence");
         const providers = new Map<string, unknown>();
         for (const audit of enabledAudits) {
-          for (const provider of (audit.providers as Array<{ provider?: string; model?: string }> | undefined) ?? []) {
-            const key = `${provider.provider ?? "unknown"}\u0000${provider.model ?? "unknown"}`;
-            providers.set(key, provider);
+          for (const provider of audit.providers) {
+            providers.set(`${provider.provider}\u0000${provider.model}`, provider);
           }
         }
-        const sum = (audits: Array<Record<string, unknown>>, field: string) =>
+        const sum = (audits: PolicyAudit[], field: keyof PolicyAudit) =>
           audits.reduce((total, audit) => total + Number(audit[field] ?? 0), 0);
         return {
           enabled: excludedTopicCodes.length > 0,
@@ -380,6 +438,8 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
           blocked_count: sum(acquisitionAudits, "blockedCount"),
           deterministic_blocked_count: sum(acquisitionAudits, "deterministicBlockedCount"),
           semantic_classified_count: sum(acquisitionAudits, "semanticClassifiedCount"),
+          unclassified_count: sum(acquisitionAudits, "unclassifiedCount"),
+          screening_request_count: sum(acquisitionAudits, "requestCount"),
           evidence_checked_count: sum(evidenceAudits, "inputCount"),
           evidence_blocked_count: sum(evidenceAudits, "blockedCount"),
           usage_event_count: sum(enabledAudits, "usageEventCount"),
@@ -392,6 +452,8 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
             deterministic_blocked_count: audit.deterministicBlockedCount,
             semantic_classified_count: audit.semanticClassifiedCount,
             semantic_blocked_count: audit.semanticBlockedCount,
+            unclassified_count: audit.unclassifiedCount,
+            stop_reason: audit.stopReason,
             prompt_version: audit.promptVersion,
             providers: audit.providers,
             usage_event_count: audit.usageEventCount,
@@ -487,7 +549,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
         });
       });
 
-      let candidates: ScorableCandidate[] = [
+      const foundCandidates: ScorableCandidate[] = [
         ...directCandidates,
         ...redditSettled.flatMap((result) => (result.status === "fulfilled" ? result.value : [])),
         ...gdeltSettled.flatMap((result) => (result.status === "fulfilled" ? result.value : [])),
@@ -513,14 +575,12 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
       // SourceAcquisitionGateway.fetchSource internally — no separate
       // markSourceFetchSuccess/Failure calls are needed here.
 
-      const initialPolicy = await applyPolicy(candidates, "discovery");
-      candidates = initialPolicy.eligible;
-      let ranked = rankCandidates(candidates, { now: this.now(), keywords, windowHours });
+      let ranked = await rankFound(foundCandidates, "discovery");
 
       let sourceDiscovery: Record<string, unknown> | null = null;
       let providerDiscovery: Record<string, unknown> | null = null;
 
-      if (ranked.length === 0) {
+      if (ranked.length === 0 && searchFurther) {
         throwIfAborted(signal);
         const discovery = await this.acquisition.discoverFeeds({
           newsSettings: normalizedSettings
@@ -537,12 +597,10 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
             discoveryKind: "discovered_rss_feed",
           })) as unknown as ScorableCandidate[],
         );
-        const discoveredPolicy = await applyPolicy(discoveredCandidates, "discovered_feed");
-        candidates = [...candidates, ...discoveredPolicy.eligible];
-        ranked = rankCandidates(candidates, { now: this.now(), keywords, windowHours });
+        ranked = await rankFound(discoveredCandidates, "discovered_feed");
       }
 
-      if (ranked.length === 0) {
+      if (ranked.length === 0 && searchFurther) {
         throwIfAborted(signal);
         try {
           const providerRequest: Record<string, unknown> = { query, windowHours, limit: 8 };
@@ -600,9 +658,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
               } as unknown as ScorableCandidate,
             ];
           });
-          const providerPolicy = await applyPolicy(providerCandidates, "provider_search");
-          candidates = [...candidates, ...providerPolicy.eligible];
-          ranked = rankCandidates(candidates, { now: this.now(), keywords, windowHours });
+          ranked = await rankFound(providerCandidates, "provider_search");
         } catch (error) {
           providerDiscovery = { error: (error as { code?: string })?.code ?? "provider_search_failed" };
         }
@@ -681,15 +737,19 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
 
       if (!ranked.length) {
         const policySummary = excludedTopicPolicySummary();
-        const allAcquiredCandidatesBlocked =
+        const everyTitleRefused =
           policySummary.input_count > 0
-          && policySummary.eligible_count === 0
           && policySummary.blocked_count === policySummary.input_count;
-        if (allAcquiredCandidatesBlocked) {
-          await finishPolicyFilteredSearchRun("acquisition");
+        if (everyTitleRefused || screeningLeftNothing) {
+          const reason = screeningUnavailable ? "excluded_topic_check_unavailable" : "excluded_topic_policy";
+          await finishPolicyFilteredSearchRun("acquisition", reason);
+          throw new NoUsableEvidenceError("No recent news candidates remained after excluded-topic policy", reason);
         } else if (candidates.some((candidate) => isExcludedStoryHost(candidate.canonicalUrl))) {
           await finishPolicyFilteredSearchRun("acquisition", "excluded_story_host");
           throw new NoResearchCandidatesError("Only excluded hosts were found among the recent news");
+        }
+        if (nothingNew) {
+          throw new NoResearchCandidatesError("No new news articles were found");
         }
         throw new NoResearchCandidatesError(
           policySummary.blocked_count > 0
@@ -763,7 +823,9 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
       let selected: (ScorableCandidate & { article: ResearchExecutionCandidate["article"]; evidenceText: string; evidenceUrl?: string; evidenceKind?: string }) | null = null;
 
       const evidenceAllowed = async (candidate: (typeof articles)[number], evidenceText: string): Promise<boolean> => {
-        const result = await applyPolicy([{ ...candidate, evidenceText }], "selected_evidence", { articleId: candidate.article.id });
+        if (!excludedTopicCodes.length) return true;
+        const result = await checkSelectedEvidence({ ...candidate, evidenceText }, { excludedTopicCodes, ai: this.ai, signal });
+        await recordExcludedTopicPolicy(result.audit, result.usageEvents, candidate.article.id);
         if (result.eligible.length) return true;
         const rejection = result.blocked[0];
         await this.research.transitionArticle(candidate.article.id, "discovered", "rejected", {

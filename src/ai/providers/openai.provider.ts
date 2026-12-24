@@ -11,21 +11,40 @@ type OpenAiConfig = NonNullable<ReturnType<typeof getOpenAiConfig>>;
  * (`high` in production) ranking 40 headlines never finished inside its
  * deadline; OpenAI recommends `low` for classification and routing.
  */
-const LOW_EFFORT_OPERATIONS: ReadonlySet<unknown> = new Set(["feed_candidate_curation"]);
+const LOW_EFFORT_OPERATIONS: ReadonlySet<unknown> = new Set([
+  "feed_candidate_curation",
+  "excluded_topic_classification",
+]);
 
-/** The frozen provider has one effort for everything, so a second one is composed beside it. */
+/**
+ * Work whose requests are counted against a limit. The SDK repeats a failed
+ * request twice on its own, which no limit above it would see.
+ */
+const NO_SDK_RETRY_OPERATIONS: ReadonlySet<unknown> = new Set(["excluded_topic_classification"]);
+
+function withoutSdkRetries(client: OpenAiSdkPort): OpenAiSdkPort {
+  const sdk = client as Partial<Pick<OpenAI, "withOptions">>;
+  return typeof sdk.withOptions === "function" ? sdk.withOptions({ maxRetries: 0 }) : client;
+}
+
+/** The frozen provider has one effort and one client for everything, so others are composed beside it. */
 function createOpenAiAdapter(config: OpenAiConfig, client: OpenAiSdkPort): AiProviderPort | null {
   const configured = createOpenAiProvider(config, { client }) as AiProviderPort | null;
-  if (!configured?.generateStructured || config.reasoningEffort === "none") return configured;
-  const low = createOpenAiProvider(
-    { ...config, reasoningEffort: "low" },
-    { client },
-  ) as AiProviderPort | null;
+  if (!configured?.generateStructured) return configured;
   const standard = configured.generateStructured;
+  const lowConfig = config.reasoningEffort === "none" ? config : { ...config, reasoningEffort: "low" };
+  const low = createOpenAiProvider(lowConfig, { client }) as AiProviderPort | null;
+  const counted = createOpenAiProvider(
+    lowConfig,
+    { client: withoutSdkRetries(client) },
+  ) as AiProviderPort | null;
   return {
     ...configured,
-    generateStructured: (input) =>
-      (LOW_EFFORT_OPERATIONS.has(input.usageOperation) ? low?.generateStructured ?? standard : standard)(input),
+    generateStructured: (input) => {
+      if (!LOW_EFFORT_OPERATIONS.has(input.usageOperation)) return standard(input);
+      const chosen = NO_SDK_RETRY_OPERATIONS.has(input.usageOperation) ? counted : low;
+      return (chosen?.generateStructured ?? standard)(input);
+    },
   };
 }
 

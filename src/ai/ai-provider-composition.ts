@@ -20,6 +20,7 @@ import type {
   AiProviderOperation,
   AiProviderPort,
   AiProviderResult,
+  AiRequestBudget,
 } from "./ai-provider.contracts.js";
 
 export class AiProvidersExhaustedError extends AggregateError {
@@ -164,6 +165,11 @@ function timeoutError() {
   error.name = "TimeoutError";
   error.code = "timeout";
   return error;
+}
+
+function requestBudgetOf(input: Record<string, unknown>): AiRequestBudget | null {
+  const budget = input.requestBudget as AiRequestBudget | undefined;
+  return typeof budget?.tryConsume === "function" ? budget : null;
 }
 
 function isAbortSignal(value: unknown): value is AbortSignal {
@@ -479,6 +485,8 @@ export function createFallbackAiProvider(
     const correlationId = typeof input.traceId === "string" ? input.traceId : newAttemptId();
     const parentSignal = isAbortSignal(input.signal) ? input.signal : null;
     throwIfAborted(parentSignal);
+    const requestBudget = requestBudgetOf(input);
+    const attemptsPerProvider = requestBudget ? 1 : FALLBACK_PROVIDER_ATTEMPTS;
     let attemptNumber = 0;
     // The last failure announced as recoverable. A planned retry may never run
     // because its delay uses up the deadline; the request has then failed
@@ -495,6 +503,10 @@ export function createFallbackAiProvider(
         continue;
       }
       throwIfAborted(parentSignal);
+      if (requestBudget && !requestBudget.tryConsume()) {
+        errors.push(new Error("The caller's request budget is used up"));
+        break;
+      }
       // The narrowest override wins: provider+operation, then operation, then
       // provider traits. This keeps OpenAI curation at 120s while Gemini and
       // unrelated OpenAI calls retain their existing ceilings.
@@ -508,7 +520,7 @@ export function createFallbackAiProvider(
       let providerAttempt = 0;
       try {
         while (
-          providerAttempt < FALLBACK_PROVIDER_ATTEMPTS
+          providerAttempt < attemptsPerProvider
           && !controller.signal.aborted
           && now().getTime() < deadlineAtMs
         ) {
@@ -535,7 +547,7 @@ export function createFallbackAiProvider(
             const haltCascade = traitsOf(provider.name, descriptors).haltsCascadeOnQuotaExhaustion
               && errorCode === "quota_exhausted";
             const canRetry = isTransientProviderError(error) && !(
-              providerAttempt >= FALLBACK_PROVIDER_ATTEMPTS
+              providerAttempt >= attemptsPerProvider
               || controller.signal.aborted
               || now().getTime() >= deadlineAtMs
             );

@@ -400,6 +400,7 @@ const researchMethods = [
   "finishSearchRun",
   "failSearchRun",
   "createOrResumeArticleCandidate",
+  "listProcessedArticleUrls",
   "saveRawContent",
   "transitionArticle",
   "replaceArticleTopics",

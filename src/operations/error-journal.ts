@@ -67,6 +67,7 @@ const PUBLIC_CODES: ReadonlySet<string> = new Set([
   "scheduler_unavailable",
   "schema_validation_failed",
   "story_deduplication_unavailable",
+  "excluded_topic_check_unavailable",
   "structured_output_missing",
   "timeout",
   "upstream_unavailable",

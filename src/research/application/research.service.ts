@@ -71,6 +71,10 @@ export class ResearchService implements ResearchIngestionPersistence {
     return this.research.createOrResumeArticleCandidate(input);
   }
 
+  listProcessedArticleUrls(canonicalUrls: string[]): Promise<string[]> {
+    return this.research.listProcessedArticleUrls(canonicalUrls);
+  }
+
   saveRawContent(input: SaveRawContentInput): Promise<RawContentRow> {
     return this.research.saveRawContent(input);
   }

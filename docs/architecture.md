@@ -23,8 +23,9 @@ Collects, normalizes, summarizes, and formats candidate news items.
 ```text
 PostgreSQL topic/source registry
   -> active RSS/Atom feeds + GDELT
-  -> normalize and apply the excluded-topic discovery policy
-  -> deduplicate and rank only eligible candidates
+  -> normalize and refuse titles that name an excluded topic (no AI)
+  -> deduplicate and rank
+  -> with an exclusion on: classify the best-ranked, at most 24 AI requests
   -> tool-free AI editorial curation
   -> direct article extraction
   -> recheck selected full evidence against excluded topics
@@ -141,10 +142,17 @@ Excluded-topic codes are a bounded taxonomy rather than free-form instructions.
 Their dedicated optimistic-CAS mutation keeps all existing settings function
 signatures compatible; an empty array is an explicit incident kill switch.
 The settings UI describes this as a preference. When codes are configured,
-every acquisition path reaches one policy before ranking: only unmistakable
-current conflict-event title patterns may be blocked deterministically, while
-all other candidates use the configured provider/model and the provider-neutral
-structured classifier. `main_subject`, `uncertain`, malformed output, and
+every acquisition path goes through one policy
+(`src/research/excluded-topic-policy.ts`). Unmistakable current conflict-event
+titles are blocked without AI, on everything that was found. The rest is ranked
+without AI, articles used by earlier runs are left out, and the provider-neutral
+structured classifier is asked about one article at a time, best first and
+publishers in turn, until twelve are allowed. One search window may spend at
+most 24 provider requests and two minutes on this, and fallbacks, SDK retries
+and all acquisition stages count towards the same limit. An article that was not
+classified goes no further, and only counts are logged. If nothing is allowed
+and the AI did not answer, the run fails with `excluded_topic_check_unavailable`
+instead of ending as a day without news. `main_subject`, `uncertain`, malformed output, and
 provider exhaustion are ineligible; `incidental` and `unrelated` remain
 eligible. Tool-free curation receives only eligible IDs and cannot introduce a
 new one. The selected full extracted evidence, or the persisted source summary
@@ -293,9 +301,9 @@ legacy-editorial-publication  -> telegram.js
 nothing imported it, so removing it needed no port before it.
 
 "Typed" means the orchestration is typed, not that the seam is gone.
-`typed-research-execution.gateway.ts` still reaches `feed.js`, `ai-usage.js`
-and `excluded-topic-policy.js` -- shared helpers that have not been ported
-yet. `news-settings.js` came off this list in "Port settings and scheduling
+`typed-research-execution.gateway.ts` still reaches `feed.js` and `ai-usage.js`
+-- shared helpers that have not been ported yet. `excluded-topic-policy.js` is
+still used by the publication check; research has its own typed policy. `news-settings.js` came off this list in "Port settings and scheduling
 helpers to TypeScript": the gateway now reaches the typed twin at
 `src/settings/domain/news-settings.ts` instead. That is what the gateway is
 for, and it is also the measure of how much is left.

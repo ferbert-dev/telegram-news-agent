@@ -29,6 +29,13 @@ export type AiProviderAttemptWriter = Pick<
   "startAiProviderAttempt" | "completeAiProviderAttempt"
 >;
 
+/**
+ * An optional `requestBudget` on a `generateStructured` input: a limit the
+ * caller shares between many calls. Each provider is then asked once instead
+ * of being retried, and every request is taken from the budget first.
+ */
+export type AiRequestBudget = { tryConsume(): boolean };
+
 export type AiProviderLogger = { warn?: (message: string) => void };
 
 export type AiProviderFailureContinuation =

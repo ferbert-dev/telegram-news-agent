@@ -81,7 +81,17 @@ function isNoCandidates(error: unknown): boolean {
   return (error as { name?: unknown } | null)?.name === "NoResearchCandidatesError";
 }
 
-const DEDUPLICATION_UNAVAILABLE = "story_deduplication_unavailable";
+/** Empty because the AI gave no answer, not because of what the news was. */
+const UNJUDGED_TIERS: Readonly<Record<string, { name: string; message: string }>> = {
+  story_deduplication_unavailable: {
+    name: "StoryDeduplicationUnavailableError",
+    message: "Stories could not be checked for duplicates",
+  },
+  excluded_topic_check_unavailable: {
+    name: "ExcludedTopicCheckUnavailableError",
+    message: "Stories could not be checked for excluded topics",
+  },
+};
 
 /** Why the tiers so far were empty. The latest tier that gives a code decides,
  *  because a wider window checks the earlier articles again. A last tier with
@@ -91,14 +101,12 @@ export function emptyTierReason(current: string | undefined, error: unknown): st
   return typeof code === "string" ? code : current;
 }
 
-/** Every tier was empty, but only because the AI could not compare the stories.
+/** Every tier was empty, but only because the AI could not check the stories.
  *  That is an outage to report and retry, not a day without news. */
 export function assertTiersWereJudged(reason: string | undefined): void {
-  if (reason !== DEDUPLICATION_UNAVAILABLE) return;
-  throw Object.assign(new Error("Stories could not be checked for duplicates"), {
-    name: "StoryDeduplicationUnavailableError",
-    code: DEDUPLICATION_UNAVAILABLE,
-  });
+  const outage = reason && Object.hasOwn(UNJUDGED_TIERS, reason) ? UNJUDGED_TIERS[reason] : null;
+  if (!outage) return;
+  throw Object.assign(new Error(outage.message), { name: outage.name, code: reason });
 }
 
 /**

@@ -119,6 +119,11 @@ test(
       );
       assert.equal(rawCount.rows[0].count, "1");
 
+      const unknownUrl = `${canonicalUrl}/never-seen`;
+      assert.deepEqual(
+        await repository.listProcessedArticleUrls([canonicalUrl, unknownUrl]),
+        [],
+      );
       const extracted = await repository.transitionArticle(
         articleId,
         "discovered",
@@ -146,6 +151,11 @@ test(
         }),
         null,
       );
+      assert.deepEqual(
+        await repository.listProcessedArticleUrls([canonicalUrl, unknownUrl]),
+        [canonicalUrl],
+      );
+      assert.deepEqual(await repository.listProcessedArticleUrls([]), []);
 
       const assigned = await repository.replaceArticleTopics({
         articleId,

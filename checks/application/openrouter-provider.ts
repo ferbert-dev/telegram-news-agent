@@ -438,3 +438,27 @@ test("a model that stops working stops being preferred", async () => {
   // anything that works.
   assert.deepEqual(tried, ["second/one:free"]);
 });
+
+test("a request budget covers every model of the walk and turns off the SDK's own retries", async () => {
+  const options: unknown[] = [];
+  const provider = createOpenRouterProvider(
+    { ...config, preferredModels: [] },
+    {
+      client: {
+        chat: { completions: { create: async (_body: unknown, option: unknown) => {
+          options.push((option as { maxRetries?: number }).maxRetries);
+          throw new Error("rate limited");
+        } } },
+      } as never,
+      discover: async () => ["a:free", "b:free", "c:free", "d:free"],
+      perModelTimeoutMs: 50,
+    },
+  );
+  let left = 1;
+  await assert.rejects(provider!.generateStructured!({
+    systemInstruction: "s", input: {}, zodSchema: Schema, schemaName: "verdict",
+    requestBudget: { tryConsume: () => left-- > 0 },
+  }), /rate limited/);
+  // The cascade pays for the first model, the budget held one more.
+  assert.deepEqual(options, [0, 0]);
+});

@@ -146,6 +146,8 @@ export interface ResearchIngestionPersistence {
   createOrResumeArticleCandidate(
     input: CreateOrResumeArticleCandidateInput,
   ): Promise<ArticleRow | null>;
+  /** Of these addresses, the ones whose article is past `discovered` and cannot be taken again. */
+  listProcessedArticleUrls(canonicalUrls: string[]): Promise<string[]>;
   saveRawContent(input: SaveRawContentInput): Promise<RawContentRow>;
   transitionArticle(
     id: string,

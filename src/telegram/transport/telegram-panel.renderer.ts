@@ -71,6 +71,7 @@ const ERRORS: Readonly<Record<string, string>> = {
   scheduled_run_failed: "Запуск по расписанию не удался",
   schema_validation_failed: "ИИ ответил непонятно",
   story_deduplication_unavailable: "ИИ не смог проверить новости на повторы",
+  excluded_topic_check_unavailable: "ИИ не смог проверить новости на исключённые темы",
   structured_output_missing: "ИИ ответил непонятно",
   timeout: "ИИ не ответил вовремя",
   upstream_unavailable: "Сервис ИИ недоступен",
