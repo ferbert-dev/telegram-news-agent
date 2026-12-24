@@ -22,6 +22,7 @@ import { TELEGRAM_UPDATES_PERSISTENCE } from "../telegram-persistence.tokens.js"
 import { DecideTelegramReviewUseCase } from "./decide-telegram-review.use-case.js";
 import { GetTelegramStatsUseCase } from "./get-telegram-stats.use-case.js";
 import { HandleTelegramLabsUseCase } from "./handle-telegram-labs.use-case.js";
+import { HandleTelegramPanelUseCase } from "./handle-telegram-panel.use-case.js";
 import { HandleTelegramSettingsUseCase } from "./handle-telegram-settings.use-case.js";
 import { HandleTelegramStatusUseCase } from "./handle-telegram-status.use-case.js";
 import { RunTelegramNewsUseCase } from "./run-telegram-news.use-case.js";
@@ -48,6 +49,8 @@ export class HandleTelegramControlUpdateUseCase
     private readonly stats: TelegramControlFeatureGateway,
     @Inject(HandleTelegramStatusUseCase)
     private readonly status: TelegramControlFeatureGateway,
+    @Inject(HandleTelegramPanelUseCase)
+    private readonly panel: TelegramNewsApplicationPort,
   ) {}
 
   async execute(
@@ -178,7 +181,8 @@ export class HandleTelegramControlUpdateUseCase
     if (
       (request.route.kind === "settings" ||
         request.route.kind === "labs" ||
-        request.route.kind === "status") &&
+        request.route.kind === "status" ||
+        request.route.kind === "panel") &&
       request.route.action === "callback"
     ) {
       const payload = request.route.payload as {
@@ -238,6 +242,8 @@ export class HandleTelegramControlUpdateUseCase
         return this.stats.execute(request, signal);
       case "status":
         return this.status.execute(request, signal);
+      case "panel":
+        return this.panel.execute(request, updateClaimToken, signal);
       case "malformed":
         throw new TelegramControlError(request.route.errorCode, "Malformed callback");
     }

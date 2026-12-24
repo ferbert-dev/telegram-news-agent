@@ -163,6 +163,7 @@ test("update routing is audited before atomic claim, finishes once, and duplicat
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
   const request: TelegramControlRequest = {
     ...BASE_REQUEST,
@@ -197,6 +198,7 @@ test("update routing is audited before atomic claim, finishes once, and duplicat
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
   assert.deepEqual(await terminalDuplicate.execute(request, async () => {}), {
     status: "duplicate",
@@ -217,6 +219,7 @@ test("update routing is audited before atomic claim, finishes once, and duplicat
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
   await assert.rejects(
     busy.execute(request, async () => {}),
@@ -259,6 +262,7 @@ test("required presentation fails the claim for retry and checkpoint recovery av
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
   const request: TelegramControlRequest = {
     ...BASE_REQUEST,
@@ -301,6 +305,7 @@ test("invalid application envelopes reject before claim, while claimed malformed
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
 
   await assert.rejects(
@@ -363,6 +368,7 @@ test("terminal control failures finish completed while retryable failures finish
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
   await assert.rejects(
     denied.execute({ ...BASE_REQUEST, route: { kind: "stats" } }, async () => {}),
@@ -386,6 +392,7 @@ test("terminal control failures finish completed while retryable failures finish
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
   await assert.rejects(
     retryable.execute({ ...BASE_REQUEST, route: { kind: "news" } }, async () => {}),
@@ -452,6 +459,7 @@ test("automatic policy-block notice is retryable while manual review block remai
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
   const newsRequest: TelegramControlRequest = {
     ...BASE_REQUEST,
@@ -653,6 +661,7 @@ test("Nest /news durably enqueues before presentation and suppresses a concurren
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
   await router.execute(
     { ...BASE_REQUEST, route: { kind: "news" } },
@@ -730,6 +739,35 @@ test("manual review decision disables winning controls before reject/publish and
   assert.equal(winner.status, "blocked_by_policy");
   assert.equal(publishCalls, 1);
   assert.deepEqual(presentationCalls.slice(1), ["disable", "answer:Publishing..."]);
+
+  // Publish won earlier and failed: a later Reject must not resume it.
+  const late = await new DecideTelegramReviewUseCase(
+    asReviews({
+      async decideTelegramReviewSession() {
+        return {
+          session_id: "s".repeat(48),
+          draft_id: DRAFT.id,
+          decision: "publish",
+          decision_won: false,
+          expires_at: "2026-08-13T10:00:00.000Z",
+        };
+      },
+    }),
+    editorial,
+    presentation,
+  ).execute({
+    ...BASE_REQUEST,
+    updateKind: "news_callback",
+    route: {
+      kind: "review",
+      action: "reject",
+      sessionId: "s".repeat(48),
+      messageId: 55,
+      callbackId: "callback-late",
+    },
+  });
+  assert.equal(late.status, "already_decided");
+  assert.equal(publishCalls, 1);
 
   const stale = new DecideTelegramReviewUseCase(
     asReviews({
@@ -869,6 +907,7 @@ test("admin authorization cancellation is forwarded to Telegram and remains clai
     unusedFeature,
     unusedFeature,
     unusedFeature,
+    { async execute() { throw new Error("unused panel"); } },
   );
 
   await assert.rejects(
@@ -1006,6 +1045,16 @@ const EVERY_ROUTE: Array<Record<string, unknown>> = [
   { kind: "labs" },
   { kind: "stats" },
   { kind: "status" },
+  { kind: "panel", action: "open" },
+  {
+    kind: "panel",
+    action: "callback",
+    payload: {
+      callbackId: "cb-authz",
+      messageId: 12,
+      action: { kind: "review", decision: "publish", sessionId: "a".repeat(48) },
+    },
+  },
 ];
 
 test("every route requires an administrator, not just the one route a test happened to pick", async () => {
@@ -1039,6 +1088,7 @@ test("every route requires an administrator, not just the one route a test happe
       }),
       { async isChannelAdmin() { return false; } },
       passAudit,
+      reject as never,
       reject as never,
       reject as never,
       reject as never,
@@ -1084,6 +1134,7 @@ test("an authorization failure denies every route rather than falling open", asy
       }),
       { async isChannelAdmin() { throw new Error("telegram unreachable"); } },
       passAudit,
+      reject as never,
       reject as never,
       reject as never,
       reject as never,

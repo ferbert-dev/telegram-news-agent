@@ -173,7 +173,7 @@ export function classifyTelegramUpdate(update: unknown): TelegramUpdateClassific
     }
     if (
       typeof data === "string" &&
-      ["lab:", "cfg:", "news:"].some((prefix) => data.startsWith(prefix))
+      ["lab:", "cfg:", "news:", "status:", "pnl:"].some((prefix) => data.startsWith(prefix))
     ) {
       return { updateId, kind: "admin_callback", terminal: false };
     }
