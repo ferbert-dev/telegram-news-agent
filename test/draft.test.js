@@ -154,6 +154,30 @@ test("validateGroundedDraft rejects more than five prose sentences", () => {
   );
 });
 
+test("validateGroundedDraft does not count an abbreviation as a sentence end", () => {
+  const headline = "U.S. and China extend their trade truce";
+  const body = [
+    "The U.S. and China will keep their truce for six months.",
+    "Officials from the U.S. side announced it at 9 a.m. on Thursday.",
+    "Dr. Lee says tariffs stay low.",
+    "Prices may stay stable.",
+    "The full text is not public.",
+  ];
+  const draft = (sentences) =>
+    structuredDraft({
+      headline,
+      telegramText: `${headline}\n\n${sentences.join(" ")}`,
+      claims: [{ text: headline, sourceUrl: SOURCE_URL }],
+    });
+  const evidence = [{ url: SOURCE_URL }];
+
+  assert.doesNotThrow(() => validateGroundedDraft(draft(body), evidence));
+  assert.throws(
+    () => validateGroundedDraft(draft([...body, "A sixth one."]), evidence),
+    /5-sentence limit/,
+  );
+});
+
 test("validateGroundedDraft supports the explicit six-sentence editorial limit", () => {
   assert.doesNotThrow(() =>
     validateGroundedDraft(

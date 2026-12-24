@@ -99,13 +99,25 @@ function newDraftValidationError(traceId, cause) {
   return error;
 }
 
+// Dots inside a name or title ("U.S.", "Dr.") do not end a sentence. The typed
+// twin is src/editorial/enrichment/sentence-count.ts.
+const ABBREVIATION =
+  /(?<![\p{L}\p{N}])(?:(?:\p{L}\.){2,}|(?:Mr|Mrs|Ms|Dr|Prof|St|Sen|Rep|Gov|Gen|Jr|Sr|vs)\.)/gu;
+
 function proseMetrics(text) {
   const prose = text
     .split(/\n\s*(?:Sources?|Quellen?|Джерела):\s*\n/iu, 1)[0]
     .trim();
   const words = prose ? prose.split(/\s+/).length : 0;
   const sentences = prose
-    ? Math.max(1, (prose.match(/[.!?]+(?=\s|$)/g) ?? []).length)
+    ? Math.max(
+        1,
+        (
+          prose
+            .replace(ABBREVIATION, (match) => match.replaceAll(".", ""))
+            .match(/[.!?]+(?=\s|$)/g) ?? []
+        ).length,
+      )
     : 0;
   return { words, sentences };
 }

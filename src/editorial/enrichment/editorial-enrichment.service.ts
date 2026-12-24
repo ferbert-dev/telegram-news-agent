@@ -10,6 +10,7 @@ import {
   type EnrichmentEvidenceMapEntry,
   type EnrichmentLimits,
 } from "./editorial-enrichment.contracts.js";
+import { countSentences } from "./sentence-count.js";
 import { linklessProse, withSourceBlock } from "../single-source.js";
 import { EDITORIAL_ENRICHMENT_LIMITS } from "./editorial-enrichment.tokens.js";
 
@@ -412,7 +413,7 @@ function withSingleSource(
 /** Sentences before the source block, counted the way proseMetrics does. */
 function proseSentenceCount(telegramText: string): number {
   const prose = proseOf(telegramText);
-  return prose ? (prose.match(/[.!?]+(?=\s|$)/gu) ?? []).length : 0;
+  return prose ? countSentences(prose) : 0;
 }
 
 /** The text without the one source block this service appends at the end. */
