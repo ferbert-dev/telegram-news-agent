@@ -2059,6 +2059,8 @@ jobs:
       # looks after it.
       - name: Schedule the watchdog on the server
         continue-on-error: true
+        # A first check that hangs must not cost the job its remaining steps.
+        timeout-minutes: 3
         env:
           ORACLE_HOST: ${{ secrets.ORACLE_HOST }}
           ORACLE_USER: ${{ vars.ORACLE_USER }}
