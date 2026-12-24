@@ -155,6 +155,7 @@ function fixturePorts() {
     async finishSearchRun() { return { ...RUN, status: "completed" }; },
     async failSearchRun() { return { ...RUN, status: "failed" }; },
     async createOrResumeArticleCandidate() { return ARTICLE; },
+    async listProcessedArticleUrls() { return []; },
     async saveRawContent() { return RAW; },
     async transitionArticle() { return ARTICLE; },
     async replaceArticleTopics() { return []; },

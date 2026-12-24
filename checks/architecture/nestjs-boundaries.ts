@@ -457,7 +457,7 @@ test("typed research execution engine has no direct database or legacy-runtime d
   const legacyJsImports = [...gateway.matchAll(/from "\.\.\/([^"/]+\.js)"/g)].map((match) => match[1]);
   assert.deepEqual(
     [...new Set(legacyJsImports)].sort(),
-    ["ai-usage.js", "excluded-topic-policy.js", "feed.js"],
+    ["ai-usage.js", "feed.js"],
     "legacy JS reuse must stay exactly this narrow set — extending it is a deliberate change, not an accident",
   );
 

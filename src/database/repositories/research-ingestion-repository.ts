@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import type { Pool } from "pg";
 
 import { assertTransition } from "../../operations/domain/pipeline-states.js";
@@ -182,6 +182,22 @@ export class ResearchIngestionRepository
     );
     const row = this.optionalOne(rows, "Create or resume article candidate");
     return row === null ? null : mapArticleRow(row);
+  }
+
+  async listProcessedArticleUrls(canonicalUrls: string[]): Promise<string[]> {
+    if (!canonicalUrls.length) return [];
+    const rows = await this.operation("List processed article URLs", () =>
+      this.database
+        .select({ canonicalUrl: articles.canonicalUrl })
+        .from(articles)
+        .where(
+          and(
+            inArray(articles.canonicalUrl, canonicalUrls),
+            ne(articles.status, "discovered"),
+          ),
+        ),
+    );
+    return rows.map(({ canonicalUrl }) => canonicalUrl);
   }
 
   async saveRawContent({

@@ -521,7 +521,7 @@ test("excluded-topic policy deterministically blocks a conflict-event title at t
     async fetchSourceFeed() { throw new Error("unused"); },
     async fetchSource() {
       // Matches the deterministic conflict-event regex in
-      // excluded-topic-policy.js — blocked without any AI call.
+      // excluded-topic-policy.ts — blocked without any AI call.
       return [{ ...FEED_ENTRY, title: "Missile strike kills dozens in border town" }];
     },
     async fetchReddit() { throw new Error("unused"); },

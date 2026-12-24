@@ -13,19 +13,35 @@ type OpenAiConfig = NonNullable<ReturnType<typeof getOpenAiConfig>>;
  */
 const LOW_EFFORT_OPERATIONS: ReadonlySet<unknown> = new Set(["feed_candidate_curation"]);
 
-/** The frozen provider has one effort for everything, so a second one is composed beside it. */
+/**
+ * For calls that carry a `requestBudget`. The SDK repeats a failed request
+ * twice on its own, which the budget would not see. Such calls are short
+ * classifications too, so they run at `low` effort.
+ */
+function withoutSdkRetries(client: OpenAiSdkPort): OpenAiSdkPort {
+  const sdk = client as Partial<Pick<OpenAI, "withOptions">>;
+  return typeof sdk.withOptions === "function" ? sdk.withOptions({ maxRetries: 0 }) : client;
+}
+
+/** The frozen provider has one effort and one client for everything, so others are composed beside it. */
 function createOpenAiAdapter(config: OpenAiConfig, client: OpenAiSdkPort): AiProviderPort | null {
   const configured = createOpenAiProvider(config, { client }) as AiProviderPort | null;
-  if (!configured?.generateStructured || config.reasoningEffort === "none") return configured;
-  const low = createOpenAiProvider(
-    { ...config, reasoningEffort: "low" },
-    { client },
-  ) as AiProviderPort | null;
+  if (!configured?.generateStructured) return configured;
   const standard = configured.generateStructured;
+  const lowConfig = config.reasoningEffort === "none" ? config : { ...config, reasoningEffort: "low" };
+  const low = createOpenAiProvider(lowConfig, { client }) as AiProviderPort | null;
+  const counted = createOpenAiProvider(
+    lowConfig,
+    { client: withoutSdkRetries(client) },
+  ) as AiProviderPort | null;
   return {
     ...configured,
-    generateStructured: (input) =>
-      (LOW_EFFORT_OPERATIONS.has(input.usageOperation) ? low?.generateStructured ?? standard : standard)(input),
+    generateStructured: (input) => {
+      const chosen = input.requestBudget
+        ? counted
+        : LOW_EFFORT_OPERATIONS.has(input.usageOperation) ? low : configured;
+      return (chosen?.generateStructured ?? standard)(input);
+    },
   };
 }
 

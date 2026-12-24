@@ -3,7 +3,7 @@ import type { ZodType } from "zod";
 
 import { providerDiagnosticError } from "../../telemetry/ai-provider-attempts.adapters.js";
 import { openRouterUsageEvent } from "../../telemetry/ai-usage.adapters.js";
-import type { AiProviderPort, AiProviderResult } from "../ai-provider.contracts.js";
+import type { AiProviderPort, AiProviderResult, AiRequestBudget } from "../ai-provider.contracts.js";
 
 export const OPEN_ROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 
@@ -205,7 +205,7 @@ type ChatCompletionsClient = {
     completions: {
       create: (
         body: Record<string, unknown>,
-        options?: { signal?: AbortSignal },
+        options?: { signal?: AbortSignal; maxRetries?: number },
       ) => Promise<{
         id?: string | null;
         usage?: unknown;
@@ -282,6 +282,7 @@ export function createOpenRouterProvider(
         schemaName,
         usageOperation = "structured_generation",
         signal,
+        requestBudget,
       } = input as {
         systemInstruction: string;
         input: unknown;
@@ -289,6 +290,7 @@ export function createOpenRouterProvider(
         schemaName: string;
         usageOperation?: string;
         signal?: AbortSignal;
+        requestBudget?: AiRequestBudget;
       };
 
       const callModel = async (
@@ -313,7 +315,8 @@ export function createOpenRouterProvider(
             // failing expensively.
             provider: { require_parameters: true },
           },
-          { signal: attemptSignal },
+          // The SDK repeats a failed request on its own, unseen by a budget.
+          { signal: attemptSignal, ...(requestBudget ? { maxRetries: 0 } : {}) },
         );
 
         const usage = openRouterUsageEvent(response, {
@@ -387,7 +390,9 @@ export function createOpenRouterProvider(
         "OpenRouter had no candidate model to call",
       );
 
-      for (const model of candidates) {
+      for (const [index, model] of candidates.entries()) {
+        // The cascade paid for the first model. Every further one is another request.
+        if (index > 0 && requestBudget && !requestBudget.tryConsume()) break;
         // Each model gets its own budget, so one that never answers cannot eat
         // the whole allowance and starve the models after it. The caller's
         // signal still wins: an outer abort stops the walk immediately rather

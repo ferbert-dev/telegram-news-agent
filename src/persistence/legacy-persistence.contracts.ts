@@ -33,7 +33,8 @@ import type { UsageReportingPersistence } from "../usage/usage-persistence.contr
 export interface LegacyPersistence
   extends
     CatalogPersistence,
-    ResearchIngestionPersistence,
+    // Added after the legacy surface was frozen; NewsRepository has no such method.
+    Omit<ResearchIngestionPersistence, "listProcessedArticleUrls">,
     AiProviderAttemptsPersistence,
     StoryDeduplicationPersistence,
     EditorialPersistence,
