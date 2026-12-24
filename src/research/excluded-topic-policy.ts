@@ -214,7 +214,8 @@ export class ScreeningBudget implements AiRequestBudget {
 }
 
 /**
- * Articles a model has judged and blocked, for as long as the process runs.
+ * Articles a model has clearly put into an excluded topic, for as long as the
+ * process runs.
  *
  * They are not saved anywhere, and they still rank high in the wider window
  * and in the next run. Without this, each of those would spend its limit on
@@ -350,7 +351,8 @@ export async function classifyRanked<T extends PolicyArticle>(
           reason: `semantic_${verdict.blocking.relation}`,
           policyCode: verdict.blocking.topicCode,
         });
-        if (verdict.answered) memory?.remember(candidate, topicCodes);
+        // Only a clear verdict. `uncertain` can also be a malformed answer.
+        if (verdict.blocking.relation === "main_subject") memory?.remember(candidate, topicCodes);
       } else {
         allowed.push(candidate);
         budget.countAllowed();
@@ -358,7 +360,8 @@ export async function classifyRanked<T extends PolicyArticle>(
     }
   } finally {
     clearTimeout(timer);
-    budget.spendTime(performance.now() - startedAt);
+    // The timer may fire a moment before the clock shows the full limit.
+    budget.spendTime(deadline.signal.aborted ? budget.remainingMs : performance.now() - startedAt);
   }
 
   return {
