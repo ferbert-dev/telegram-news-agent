@@ -26,7 +26,7 @@ Never document assumptions as implemented facts. Never store secrets, tokens, pa
 - Read and change the board with `gh project` on a machine whose GitHub CLI has the `project` scope, currently the owner's Mac. Cloud sessions cannot reach GitHub Projects. For them the start-of-task gate is met by a ticket brief instead: title, status, scope, dependencies, and acceptance criteria. The brief comes from a session on the Mac that read the board, or from the owner's own request when no ticket exists yet. If neither gives the scope and dependencies, get the brief before starting. The pull request repeats the title and states the needed status, and the board is changed from the Mac.
 - An Epic is a draft item. Its tickets name it on a `Parent:` line in their body, and dependencies on a `Depends on:` line.
 - Pull requests are public. When a ticket title would reveal an unfixed vulnerability or another private detail, use a neutral title in public text and note the pull request number in the ticket.
-- A ticket and its pull request link to each other: the pull request says `Refs #<issue>`, and the issue's first line says `**Pull request:** #<number>`. A ticket that is only a draft item gets the pull request's address in its body.
+- A ticket and its pull request link to each other: the pull request says `Refs #<issue>`, and the issue's first line says `**Pull request:** #<number>`. An issue opened by `github-actions[bot]` gets that line as a comment instead. A ticket that is only a draft item gets the pull request's address in its body.
 - If the board and a pull request disagree, the merged code decides, and the board is corrected.
 
 ## Start-of-task gate
