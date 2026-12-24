@@ -110,7 +110,7 @@ export interface TelegramSettingsRepository {
     channelId: string;
     reviewChatId: number;
     updatedBy: number;
-  }): Promise<TelegramSettingsRow>;
+  }): Promise<TelegramSettingsRow | null>;
   getNewsSettings(channelId: string): Promise<TelegramSettingsRow | null>;
   updateNewsSettings(
     input: TelegramSettingsUpdate,
@@ -124,7 +124,7 @@ export interface TelegramSettingsRepository {
   beginTelegramSettingsInput(input: {
     controlChatId: number;
     requestedBy: number;
-    promptMessageId: unknown;
+    promptMessageId: number;
     expiresAt: string;
   }): Promise<unknown>;
   consumeTelegramSettingsInput(input: {
@@ -750,11 +750,11 @@ export async function showSettings({
   settings: TelegramSettingsRow;
   messageId: unknown;
 }> {
-  const settings = await repository.getOrCreateNewsSettings({
+  const settings = (await repository.getOrCreateNewsSettings({
     channelId,
     reviewChatId: chatId,
     updatedBy: userId,
-  });
+  })) as TelegramSettingsRow;
   const sent = await callTelegram(token, "sendMessage", {
     chat_id: chatId,
     text: renderSettingsText(settings),
@@ -851,7 +851,7 @@ export async function handleSettingsCallback(
       await repository.beginTelegramSettingsInput({
         controlChatId: chatId,
         requestedBy: userId,
-        promptMessageId: prompt.message_id,
+        promptMessageId: prompt.message_id as number,
         expiresAt: new Date(now().valueOf() + INPUT_TTL_MS).toISOString(),
       });
       await answer("Send the topic as a reply.");

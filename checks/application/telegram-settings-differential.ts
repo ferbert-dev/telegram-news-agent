@@ -14,6 +14,8 @@ import test from "node:test";
 
 import * as legacy from "../../src/telegram-settings.js";
 import * as typed from "../../src/telegram/transport/telegram-settings.js";
+import type { LegacyPersistenceFacade } from "../../src/persistence/legacy-persistence.facade.js";
+import { TelegramLegacySettingsGateway } from "../../src/telegram/transport/telegram-legacy-feature.gateways.js";
 import { LANGUAGE_OPTIONS, TOPIC_PRESETS } from "../../src/settings/domain/news-settings.js";
 
 type Row = Record<string, unknown>;
@@ -126,7 +128,7 @@ test("buttons are encoded the same, and the same input is refused", async () => 
   const values = [
     ...PAGES, ...Object.keys(LANGUAGE_OPTIONS), ...ALL_TOPICS,
     "all", "set", "manual", "automatic", "enabled", "disabled", "war_conflict", "applied",
-    0, 5, 60, 180, 360, 720, 1440, "180", "", "nope", null, undefined,
+    0, 5, 90, 60, 180, 360, 720, 1440, "180", "", "nope", null, undefined,
   ];
   const versions = [1, 3, Number.MAX_SAFE_INTEGER, 0, -1, 1.5, "3", undefined];
   let encoded = 0;
@@ -146,7 +148,7 @@ test("button data is decoded the same, including malformed data", async () => {
   const codes = ["v", "l", "ta", "tr", "tb", "cp", "cc", "a", "i", "q", "x", "s", "z", ""];
   const values = [
     ...PAGES, ...Object.keys(LANGUAGE_OPTIONS), ...ALL_TOPICS,
-    "all", "set", "m", "a", "e", "d", "w", "ok", "0", "5", "60", "180", "360", "720", "1440",
+    "all", "set", "m", "a", "e", "d", "w", "ok", "0", "5", "90", "60", "180", "360", "720", "1440",
     "", " ", "1e2", "0x3c", "nope",
   ];
   const versions = ["1", "3", "007", "0", "-1", "1.5", "", "x", "999999999999999", "1000000000000000", "9999999999999999"];
@@ -290,6 +292,7 @@ test("every tap makes the same calls and gives the same answer", async () => {
     { row: null },
     { stale: true },
     { fail: { editMessageText: new Error("Bad Request: message is not modified") } },
+    { fail: { editMessageText: new Error("Bad Request: Message Is Not Modified") } },
     { fail: { editMessageText: new Error("Bad Request: chat not found") } },
     { fail: { editMessageText: null } },
     { fail: { sendMessage: new Error("blocked") } },
@@ -361,4 +364,48 @@ test("opening the screen makes the same calls", async () => {
   }
   await sameFlow("send fails", { fail: { sendMessage: new Error("blocked") } }, (screen, context) =>
     screen.showSettings({ ...context, chatId: 9 }));
+});
+
+// The gateway casts its repository, so a mismatch with the real facade would
+// compile silently there. It fails `npm run typecheck` here instead.
+type FacadeFits = LegacyPersistenceFacade extends typed.TelegramSettingsRepository ? true : false;
+const facadeFits: FacadeFits = true;
+
+test("the gateway hands the real screen the reply it was bound to, on the real clock", async () => {
+  assert.equal(facadeFits, true);
+  const { calls, context } = rig({});
+  const gateway = new TelegramLegacySettingsGateway(
+    "token", "@channel", context.repository, context.callTelegram,
+  );
+  const request = {
+    updateId: 1, updateKind: "settings", channelId: "@channel", actorId: 5, chatId: 9,
+    chatType: "private" as const,
+  };
+  const payloadOf = (name: string) =>
+    (calls.find((call) => (call as [string])[0] === name) as [string, Row])[1];
+
+  const before = Date.now();
+  await gateway.execute({
+    ...request,
+    route: {
+      kind: "settings", action: "callback",
+      payload: {
+        callbackId: "cb", messageId: 77, action: { action: "custom_prompt", value: "set", version: 3 },
+      },
+    },
+  });
+  const after = Date.now();
+  const { expiresAt, ...binding } = payloadOf("beginInput");
+  assert.deepEqual(binding, { controlChatId: 9, requestedBy: 5, promptMessageId: 88 });
+  const expiry = Date.parse(String(expiresAt)) - 15 * 60 * 1000;
+  assert.ok(expiry >= before && expiry <= after, String(expiresAt));
+
+  await gateway.execute({
+    ...request,
+    route: { kind: "settings", action: "input", payload: { text: "chess", replyToMessageId: 13 } },
+  });
+  assert.deepEqual(payloadOf("consumeInput"), {
+    controlChatId: 9, requestedBy: 5, promptMessageId: 13,
+  });
+  assert.deepEqual(payloadOf("update").customTopics, ["chess"]);
 });
