@@ -54,16 +54,16 @@ again: a restart that did not cure it once would only hide the cause.
 
 ## On the server, every 15 minutes
 
-A release puts `ops/watchdog-host.sh` in the deploy user's crontab
-(`ops/install-watchdog-cron.sh`). It makes the same check with the same single
-restart, and writes to the owner in the bot's private chat: once per incident,
-and once when it is over. The message does not go through the bot, which may be
+A release sets up the systemd timer `telegram-news-agent-watchdog`, which runs
+`ops/watchdog-host.sh` as the deploy user (`ops/install-watchdog-timer.sh`). It
+makes the same check with the same single restart, and writes to the owner in the
+bot's private chat: once per incident, and once when it is over. The message does not go through the bot, which may be
 down; if Telegram refuses it, it waits in `.watchdog-outbox*` for the next check.
 
 Both watchdogs and the release job take `.watchdog-lock`, so none restarts the
 bot during a release. `.watchdog-restarted` exists from a restart until the bot is
-well, and while it does neither restarts again. `.watchdog.log` holds the last
-check only.
+well, and while it does neither restarts again. The log is in
+`journalctl -u telegram-news-agent-watchdog`.
 
 The workflow log shows that it is alive: `HostCheck minutes_ago=` should stay
 under 20.
