@@ -1137,24 +1137,22 @@ jobs:
             process.exit(1);
           }
 
-          // The channel, chat and actor are copied from the last real /news. So
-          // is the settings snapshot, because its shape is the pipeline's
-          // contract, but its values are replaced with the current ones below.
+          // The channel, chat and actor are copied from the last real /news.
           const { rows: last } = await client.query(
-            `select telegram_channel_id, control_chat_id, requested_by, settings_snapshot
+            `select telegram_channel_id, control_chat_id, requested_by
                from public.telegram_news_jobs order by created_at desc limit 1`);
           if (!last.length) {
-            console.log("RunNews refused: no previous job to copy channel and settings from");
+            console.log("RunNews refused: no previous job to copy the channel from");
             await client.end();
             process.exit(1);
           }
           const seed = last[0];
 
-          // What /settings can change is read fresh, as a real /news does. With
-          // the last run's copy the stage would test settings nobody chose.
+          // The settings are the current ones, as for a real /news. Keep this in
+          // step with snapshot() in run-telegram-news.use-case.ts. pg returns
+          // bigint columns as strings, and the bot stores them as numbers.
           const { rows: [current] } = await client.query(
-            `select language_code, topic_codes, custom_topics, excluded_topic_codes,
-                    approval_policy, version
+            `select *
                from public.news_bot_settings where telegram_channel_id = $1`,
             [seed.telegram_channel_id]);
           if (!current) {
@@ -1163,7 +1161,9 @@ jobs:
             process.exit(1);
           }
           const settingsSnapshot = {
-            ...seed.settings_snapshot,
+            channelId: current.telegram_channel_id,
+            reviewChatId: current.review_chat_id === null ? null : Number(current.review_chat_id),
+            scheduleIntervalMinutes: current.schedule_interval_minutes,
             languageCode: current.language_code,
             topicCodes: current.topic_codes,
             customTopics: current.custom_topics,
@@ -1173,7 +1173,10 @@ jobs:
               settingsVersion: current.version,
             },
             approvalPolicy: current.approval_policy,
+            quietHoursEnabled: current.quiet_hours_enabled,
+            nextRunAt: current.next_run_at,
             version: current.version,
+            updatedBy: Number(current.updated_by),
           };
 
           const { rows: maxUpdate } = await client.query(
