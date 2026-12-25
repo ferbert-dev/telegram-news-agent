@@ -23,7 +23,7 @@ flowchart TD
 
 ## How to give it a task
 
-Open an issue in this repository and add the label `claude`, and `P1`, `P2` or `P3` if the order matters. A scheduled run takes one such issue (until 2027-01-03 it goes on until none is left), the most important first. The repository is public: a task with private detail belongs on the
+Open an issue in this repository and add the label `claude`, and `P1`, `P2` or `P3` if the order matters. A scheduled run takes one such issue, the most important first. The repository is public: a task with private detail belongs on the
 [board](https://github.com/users/ferbert-dev/projects/1) instead, which does not start anything.
 
 ## Setup
@@ -48,9 +48,8 @@ The issues for errors and outages come from `ops/error-journal-watchdog.sh` and 
 
 - Anyone can open an issue here, but only people with triage access can label one, and Claude cannot filter issue events by label. So the run itself checks author and label.
   Keep `claude`, `bot-error` and `incident` out of issue templates, which would let outsiders set them.
-- Several runs may work at once, each on a ticket it has claimed with a comment there. Merging, the integration stage and releasing go one run at a time, by turns on the locked
-  [issue 191](https://github.com/ferbert-dev/telegram-news-agent/issues/191); the others wait. A run that finds every ticket claimed ends. A claim or a turn expires 3 hours after its last edit, and the
-  next run continues the unfinished pull request.
+- One run at a time, by turns on the locked [issue 191](https://github.com/ferbert-dev/telegram-news-agent/issues/191). A run that starts while another holds the turn ends at once without work, so frequent runs do not collide. A turn expires 3 hours after its last edit, and the next run continues the
+  unfinished pull request.
 - GitHub events over Claude's hourly cap are dropped. The next scheduled run picks up what was missed.
 - A run may fix code and release it. Any other production change waits for the owner.
 - `needs-owner` stops the work on an issue. Answer in the issue and remove the label, in any order. The next scheduled run goes on.
