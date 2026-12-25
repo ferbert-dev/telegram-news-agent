@@ -32,7 +32,7 @@ gh api -X POST repos/ferbert-dev/telegram-news-agent/actions/workflows/watchdog.
 ```
 
 Then look for a dead run, also when no ticket is eligible: a turn on issue 191 that still says `active` but was last updated 3 hours ago or more, while no
-turn is live. It may have left the integration stage up beside production. Take a turn (step 2.2 and 2.3, with the word `cleanup` instead of an issue number),
+turn is live. It may have left the integration stage up beside production. Take a turn (step 2, with the word `cleanup` instead of an issue number; if another run is quicker, leave it to that run),
 run `stop-integration` (step 3.8 says how; it is harmless when nothing is up), check that it succeeded, change the dead turn's first line to
 `<!-- ticket-turn released -->`, and release yours. If the cleanup fails, leave the dead turn as it is, so that the next run tries again.
 
@@ -42,29 +42,48 @@ The event may not say which issue fired, so read all open issues (not pull reque
 
 - `ferbert-dev` opened it and it carries `claude`; or `github-actions[bot]` opened it and it carries `bot-error` or `incident`;
 - it does not carry `needs-owner`;
+- no other run holds a live claim on it (step 2);
 - it is not waiting: an `incident` whose newest `<!-- ticket-waiting -->` comment by `ferbert-dev` is less than 24 hours old waits for the watchdog,
   unless `github-actions[bot]` commented or changed the title after it.
 
 Order: `incident`, `bot-error`, `claude`. Among `claude` issues, one whose work is already begun goes first, then `P1`, `P2`, `P3`, no priority label; oldest first within each. None eligible: end at once after step 0, without comments or reading code.
 
-## 2. Take the turn
+## 2. Claim the ticket, and later take the turn
 
-One run works at a time across the whole repository. Turns are comments by `ferbert-dev` on the
-[lock issue 191](https://github.com/ferbert-dev/telegram-news-agent/issues/191), which is locked to outsiders.
+Several runs may work at once, each on its own ticket. Two kinds of comment by `ferbert-dev` keep them apart. The same words by anyone else count for nothing.
 
-1. A turn is **live** when its first line is `<!-- ticket-turn active -->` and it was updated less than 3 hours ago.
-   If one is live, end; that run takes the next ticket itself.
-2. Check that you can finish: `gh api user` answers `ferbert-dev`, and the repository's `permissions.push` is true. If not, end without a claim and say
-   what is missing. Then post your turn: that first line, this session's link, the issue number.
-3. Your comment must show `ferbert-dev` as its author. If it does not, this session has the wrong GitHub identity: remove it, end, and say so.
-   Wait 20 seconds and read the comments again. The live turn with the **lowest comment id** wins. If it is not yours, or you cannot see yours,
-   change your first line to `<!-- ticket-turn released -->` and end.
-4. Read the issue again. If it is closed or no longer eligible, release the turn and go back to step 1.
+| | Claim | Turn |
+|---|---|---|
+| Where | on the ticket itself | on the [lock issue 191](https://github.com/ferbert-dev/telegram-news-agent/issues/191), locked to outsiders |
+| First line | `<!-- ticket-claim active -->` | `<!-- ticket-turn active -->` |
+| Then | this session's link | this session's link, the issue number |
+| Covers | all work on that ticket | everything that touches `main`, the integration stage or production |
+| Held | from the pick to the end | from just before the merge until the change is released and checked, or until merged if nothing needs a release |
+| When taken by another | go to the next ticket | wait: set a reminder of 5 to 10 minutes and look again |
 
-Keep the turn by editing the comment at least once an hour, for example before each wait for CI. **Before every push, merge, release or issue change**, check that
-your turn is still live and still wins, and that the issue is still open and eligible. If your turn ran out, do not revive it: stop.
+Either is **live** when its first line says `active` and it was updated less than 3 hours ago. A live turn that names an issue also counts as a claim on that issue,
+because runs that began before 2026-12-25 13:00 UTC post no claims.
+
+To take either one:
+
+1. Check that you can finish: `gh api user` answers `ferbert-dev`, and the repository's `permissions.push` is true. If not, end without a comment and say
+   what is missing. If a live one by another run is there, do as the table says. Otherwise post yours.
+2. Your comment must show `ferbert-dev` as its author. If it does not, this session has the wrong GitHub identity: remove it, end, and say so.
+   Wait 20 seconds and read the comments again. The live one with the **lowest comment id** wins. If it is not yours, or you cannot see yours,
+   change `active` to `released` in your first line and do as the table says.
+3. Read the issue again. If it is closed or no longer eligible, release what you hold and go back to step 1.
+
+Keep what you hold by editing the comment at least once an hour, for example before each wait for CI or for the turn. **Before every push and issue change**, check that
+your claim is still live and still wins, and that the issue is still open and eligible. **Before every merge, integration operation, release and push to `release/*`**, check the
+same for your turn too. If one ran out, do not revive it: stop.
+
+Others may have merged while you worked. With the turn in hand and before the merge, fetch `main`. If it conflicts with your branch, or changed a file or
+a migration that your change touches or relies on, release the turn, merge `main` into the branch, and get green CI and a review of the new head, as `CLAUDE.md` says. Then
+take the turn again.
+
 If the issue's text or reason changed, judge it anew. Make these writes yourself. The only subagent that writes is
-`release-manager`: give it your turn's comment id and the issue number, and it checks both before every push and before the deploy. Always release the turn when you end, whatever the reason.
+`release-manager`: give it your turn's comment id and the issue number, and it checks both before every push and before the deploy. Always release the claim and the turn when
+you end, whatever the reason.
 
 ## 3. Work
 
@@ -120,15 +139,15 @@ production data, or leave the integration stage running.
 First post one comment: cause, pull request, version, check. Say "released", not "the error is gone". The journal resolves a closed `bot-error` at a
 later scan (with the next watchdog check, which may come only with the next ticket run); from then on the same error opens a new issue. Until then it is only counted on the old entry.
 
-Release the turn, then return to step 1 for the next ticket: at most **one** `claude` issue per run, and at most three tickets in all.
+Release the turn and the claim, then return to step 1 for the next ticket: at most **one** `claude` issue per run, and at most three tickets in all.
 The owner's usage limit is small, and an empty limit stops everything for hours.
-**Until 2027-01-03 00:00 Europe/Madrid** the owner has limit to spare: check the time, and before then all three tickets may be `claude` issues.
+**Until 2027-01-03 00:00 Europe/Madrid** the owner wants the spare limit used: check the time, and before then go on until no eligible ticket is left.
 
 ## 5. When to call the owner
 
 Only for the cases under "Calling the owner" in `CLAUDE.md`, a production change from step 3.4, or a ticket that leaves open
 what the owner wants. Post one question in Russian that starts with `<!-- ticket-question -->`, add `needs-owner`, release the
-turn and end. The owner answers in the issue and removes the label.
+claim and the turn and end. The owner answers in the issue and removes the label.
 
 A ticket that has a question may resume only when all of these hold; otherwise leave it alone:
 
