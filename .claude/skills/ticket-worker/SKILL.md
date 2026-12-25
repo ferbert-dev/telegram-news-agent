@@ -31,6 +31,11 @@ If that is older than 45 minutes, or empty, start a check. It needs no turn. Do 
 gh api -X POST repos/ferbert-dev/telegram-news-agent/actions/workflows/watchdog.yml/dispatches -f ref=main
 ```
 
+Then look for a dead run, also when no ticket is eligible: a turn on issue 191 that still says `active` but was last updated 3 hours ago or more, while no
+turn is live. It may have left the integration stage up beside production. Take a turn (step 2.2 and 2.3, with the word `cleanup` instead of an issue number),
+run `stop-integration` (step 3.8 says how; it is harmless when nothing is up), check that it succeeded, change the dead turn's first line to
+`<!-- ticket-turn released -->`, and release yours. If the cleanup fails, leave the dead turn as it is, so that the next run tries again.
+
 ## 1. Pick, or stop
 
 The event may not say which issue fired, so read all open issues (not pull requests). One is **eligible** when:
@@ -82,9 +87,26 @@ If the issue's text or reason changed, judge it anew. Make these writes yourself
    allowed. Any other change to production (redeploy, manual rollback, restart, reconciling a publication) needs the owner: step 5.
 5. The pull request states scope, checks, rollback and the Agent Run record, and says `Refs #<number>`, not `Closes`: a merged fix is not yet running.
 6. Review, merge and release follow `CLAUDE.md`: Codex or `fallback-reviewer`, at most three rounds, green CI, merge of the reviewed commit. When
-   production code changed, hand the release to `release-manager`.
+   production code changed, try it on the integration stage first (step 8), then hand the release to `release-manager`.
 7. Waiting for CI: always set a reminder of a few minutes, then read the `test` job of the head commit itself. "Check suite completed" also
-   comes for GitGuardian alone, and the event of the green test run may never arrive.
+   comes for GitGuardian alone, and the event of the green test run may never arrive. A manual operation on the same commit adds a skipped `test`
+   job, so take the one from the pull request's own run.
+8. Integration stage: use it when a merged change affects what the running bot does (research, writing, Telegram, database, container), not for
+   documents, CI or operator commands. Skip it for an `incident`, and whenever production is down or a scheduled post is overdue: release that fix at once. It has its own bot, channel and database. Your turn is what keeps two runs off it, so never use it without one.
+   Operations are `gh api -X POST repos/ferbert-dev/telegram-news-agent/actions/workflows/deploy.yml/dispatches -f ref=main -f 'inputs[operation]=<name>'`.
+   They share one queue with the CI of `main`, and a new one cancels a waiting one. So before each, check that no run of `deploy.yml` on `main` is
+   queued, pending or in progress, the CI of your merge included, and wait for each to finish before the next.
+   - After the merge and before the release: `inspect-production`. If the next scheduled post is due within 30 minutes, wait until it is out.
+   - `deploy-integration`, always from `main`: GitHub refuses ticket branches. The stage soon starts its own overdue scheduled post, so
+     look with `inspect-integration` before `run-integration-news`, which fails while another run is going.
+   - Judge the part you changed, with `inspect-integration` and `integration-logs`. One news run is enough, because it costs AI calls.
+   - `stop-integration`, always, also after a failure, and check that it succeeded.
+   - The change fails there, or a migration or the bot does not start, or the cause is unknown: do not release. At once open an issue
+     titled `Integration trial failed: <commit>` with the labels `claude` and `P1` and the cause in public-safe words. While it is open, nobody releases a
+     `main` that contains that commit, whatever their ticket. It is closed when a fix or a revert is merged and has passed its own trial; that trial and
+     the release of an `incident` fix after a revert are the only exceptions. Only when
+     the log shows that the host or GitHub refused before the new version started, for example for lack of memory, go on and say so in the closing
+     comment.
 
 Never edit frozen `src/*.js` outside the exception in `CLAUDE.md`, weaken or skip a test, retry an uncertain Telegram publication, delete
 production data, or leave the integration stage running.
@@ -100,6 +122,7 @@ later scan (with the next watchdog check, which may come only with the next tick
 
 Release the turn, then return to step 1 for the next ticket: at most **one** `claude` issue per run, and at most three tickets in all.
 The owner's usage limit is small, and an empty limit stops everything for hours.
+**Until 2027-01-03 00:00 Europe/Madrid** the owner has limit to spare: check the time, and before then all three tickets may be `claude` issues.
 
 ## 5. When to call the owner
 

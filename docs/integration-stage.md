@@ -124,9 +124,10 @@ which for a test stage is the right failure.
 # Read-only: what the host actually has.
 gh workflow run deploy.yml -f operation=inspect-host-capacity
 
-# Deploy the current branch to integration. Builds, ships, preflights, deploys,
+# Deploy to integration. GitHub's protection of the production environment
+# refused a working branch on 2026-12-25; main works. Builds, ships, preflights, deploys,
 # then confirms production is still healthy.
-gh workflow run deploy.yml -f operation=deploy-integration --ref <branch>
+gh workflow run deploy.yml -f operation=deploy-integration --ref main
 
 # Read the integration bot's own log — the last 200 lines, timestamped.
 # Integration only, by explicit container name: production's log is not this
@@ -153,8 +154,10 @@ ops/deploy-integration.sh --check-only
 npm run test:ops
 ```
 
-`deploy-integration` is **manual only** and deploys whatever ref it is
-dispatched on — that is the point, it is where a change is tried before `main`.
+`deploy-integration` is **manual only** and deploys the ref it is dispatched on.
+Since the environment protection refuses working branches, a change is tried
+after its merge to `main` and before the release. Unattended ticket runs do that
+under their turn, see step 8 in `.claude/skills/ticket-worker/SKILL.md`.
 It deliberately does not require the full test gate first: the guards below
 contain the blast radius, and requiring a six-minute gate would defeat the fast
 iteration the stage exists for. The gate still runs on the way to production.
