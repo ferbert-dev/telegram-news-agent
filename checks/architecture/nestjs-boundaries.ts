@@ -96,7 +96,7 @@ function resolveRelativeImport(from: string, specifier: string): string | null {
 }
 
 // These legacy modules have typed twins under src/settings/domain,
-// src/scheduler/domain, src/operations/domain, and src/telegram/transport. A text grep for ".js"
+// src/scheduler/domain, src/operations/domain, src/telegram/transport, and src/usage. A text grep for ".js"
 // would false-negative here: under NodeNext a .ts file importing a .ts twin
 // also uses a ".js" specifier (see CLAUDE.md, "How a task starts"), so this
 // resolves each relative specifier to its actual file on disk instead.
@@ -106,9 +106,10 @@ const FORBIDDEN_LEGACY_SETTINGS_MODULES = new Set([
   path.join(sourceRoot, "pipeline-states.js"),
   path.join(sourceRoot, "excluded-topics.js"),
   path.join(sourceRoot, "telegram-settings.js"),
+  path.join(sourceRoot, "telegram-stats.js"),
 ]);
 
-test("no typed module reaches the legacy news-settings, quiet-hours, pipeline-states, excluded-topics, or telegram-settings modules directly", async () => {
+test("no typed module reaches the legacy news-settings, quiet-hours, pipeline-states, excluded-topics, telegram-settings, or telegram-stats modules directly", async () => {
   for (const file of await sourceFiles(sourceRoot)) {
     const source = await readFile(file, "utf8");
     for (const specifier of importsOf(file, source)) {

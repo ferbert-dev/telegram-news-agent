@@ -2,11 +2,14 @@ import {
   handleLabsCallback,
   showLabs,
 } from "../../telegram-labs.js";
-import { showUsageDashboard } from "../../telegram-stats.js";
 import {
   handleStatusCallback,
   showSystemStatus,
 } from "../../telegram-status.js";
+import {
+  showUsageDashboard,
+  type UsageDashboardSource,
+} from "../../usage/usage-dashboard-text.js";
 import type {
   TelegramControlFeatureGateway,
   TelegramControlOutcome,
@@ -239,7 +242,7 @@ export class TelegramLegacyLabsGateway implements TelegramControlFeatureGateway 
   }
 }
 
-/** Keeps the existing DST-safe usage dashboard query and Telegram rendering together. */
+/** Runs the typed `/stats` screen; only the name still says legacy. */
 export class TelegramLegacyStatsGateway implements TelegramControlFeatureGateway {
   constructor(
     private readonly token: string,
@@ -259,7 +262,10 @@ export class TelegramLegacyStatsGateway implements TelegramControlFeatureGateway
       token: this.token,
       channelId: this.channelId,
       chatId: request.chatId,
-      repository: abortableDependency(this.repository, signal),
+      repository: abortableDependency(
+        this.repository,
+        signal,
+      ) as unknown as UsageDashboardSource,
       callTelegram: abortableTelegramCall(this.callTelegram, signal),
       now: this.now,
     });
