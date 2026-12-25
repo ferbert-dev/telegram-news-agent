@@ -1137,40 +1137,46 @@ jobs:
             process.exit(1);
           }
 
-          // The channel, chat, actor and settings snapshot are copied from the
-          // last real /news rather than rebuilt here. The snapshot's shape is
-          // the pipeline's contract, and a hand-assembled one would be a
-          // second copy of it that can drift.
+          // The channel, chat and actor are copied from the last real /news.
           const { rows: last } = await client.query(
-            `select telegram_channel_id, control_chat_id, requested_by, settings_snapshot
+            `select telegram_channel_id, control_chat_id, requested_by
                from public.telegram_news_jobs order by created_at desc limit 1`);
           if (!last.length) {
-            console.log("RunNews refused: no previous job to copy channel and settings from");
+            console.log("RunNews refused: no previous job to copy the channel from");
             await client.end();
             process.exit(1);
           }
           const seed = last[0];
 
-          // The excluded topics are the exception: they are read fresh, as a
-          // real /news does. With the last run's copy, a topic excluded since
-          // then would be checked before publishing but not during research.
-          const { rows: current } = await client.query(
-            `select excluded_topic_codes, version
+          // The settings are the current ones, as for a real /news. Keep this in
+          // step with snapshot() in run-telegram-news.use-case.ts. pg returns
+          // bigint columns as strings, and the bot stores them as numbers.
+          const { rows: [current] } = await client.query(
+            `select *
                from public.news_bot_settings where telegram_channel_id = $1`,
             [seed.telegram_channel_id]);
-          if (!current.length) {
+          if (!current) {
             console.log("RunNews refused: the channel has no settings row");
             await client.end();
             process.exit(1);
           }
           const settingsSnapshot = {
-            ...seed.settings_snapshot,
-            excludedTopicCodes: current[0].excluded_topic_codes,
+            channelId: current.telegram_channel_id,
+            reviewChatId: current.review_chat_id === null ? null : Number(current.review_chat_id),
+            scheduleIntervalMinutes: current.schedule_interval_minutes,
+            languageCode: current.language_code,
+            topicCodes: current.topic_codes,
+            customTopics: current.custom_topics,
+            excludedTopicCodes: current.excluded_topic_codes,
             excludedTopicsProvenance: {
               source: "news_bot_settings",
-              settingsVersion: current[0].version,
+              settingsVersion: current.version,
             },
-            version: current[0].version,
+            approvalPolicy: current.approval_policy,
+            quietHoursEnabled: current.quiet_hours_enabled,
+            nextRunAt: current.next_run_at,
+            version: current.version,
+            updatedBy: Number(current.updated_by),
           };
 
           const { rows: maxUpdate } = await client.query(
@@ -1191,7 +1197,7 @@ jobs:
             "select * from public.enqueue_telegram_news_job($1, $2, $3, $4, $5, $6)",
             [updateId, claimToken, seed.telegram_channel_id, seed.control_chat_id,
              seed.requested_by, settingsSnapshot]);
-          console.log(`RunNews enqueued id=${job[0]?.id} outcome=${job[0]?.enqueue_outcome} status=${job[0]?.job_status} update=${updateId} channel=${seed.telegram_channel_id} excluded=[${current[0].excluded_topic_codes.join(",")}]`);
+          console.log(`RunNews enqueued id=${job[0]?.id} outcome=${job[0]?.enqueue_outcome} status=${job[0]?.job_status} update=${updateId} channel=${seed.telegram_channel_id} language=${current.language_code} approval=${current.approval_policy} excluded=[${current.excluded_topic_codes.join(",")}]`);
           await client.end();
           NODE
           echo "The worker claims it on its next poll (2s). Inspect with operation=inspect-integration."
