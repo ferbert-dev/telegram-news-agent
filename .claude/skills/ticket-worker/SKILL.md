@@ -31,6 +31,11 @@ If that is older than 45 minutes, or empty, start a check. It needs no turn. Do 
 gh api -X POST repos/ferbert-dev/telegram-news-agent/actions/workflows/watchdog.yml/dispatches -f ref=main
 ```
 
+Then look for a dead run, also when no ticket is eligible: a turn on issue 191 that still says `active` but was last updated 3 hours ago or more, while no
+turn is live. It may have left the integration stage up beside production. Take a turn (step 2.2 and 2.3, with the word `cleanup` instead of an issue number),
+run `stop-integration` (step 3.8 says how; it is harmless when nothing is up), check that it succeeded, change the dead turn's first line to
+`<!-- ticket-turn released -->`, and release yours. If the cleanup fails, leave the dead turn as it is, so that the next run tries again.
+
 ## 1. Pick, or stop
 
 The event may not say which issue fired, so read all open issues (not pull requests). One is **eligible** when:
@@ -54,9 +59,7 @@ One run works at a time across the whole repository. Turns are comments by `ferb
 3. Your comment must show `ferbert-dev` as its author. If it does not, this session has the wrong GitHub identity: remove it, end, and say so.
    Wait 20 seconds and read the comments again. The live turn with the **lowest comment id** wins. If it is not yours, or you cannot see yours,
    change your first line to `<!-- ticket-turn released -->` and end.
-4. Did an earlier turn run out without being released? That run may have left the integration stage up beside production. Run `stop-integration` now
-   (step 3.8 says how; it is harmless when nothing is up) and check that it succeeded, whatever your ticket is about.
-5. Read the issue again. If it is closed or no longer eligible, release the turn and go back to step 1.
+4. Read the issue again. If it is closed or no longer eligible, release the turn and go back to step 1.
 
 Keep the turn by editing the comment at least once an hour, for example before each wait for CI. **Before every push, merge, release or issue change**, check that
 your turn is still live and still wins, and that the issue is still open and eligible. If your turn ran out, do not revive it: stop.
@@ -89,7 +92,7 @@ If the issue's text or reason changed, judge it anew. Make these writes yourself
    comes for GitGuardian alone, and the event of the green test run may never arrive. A manual operation on the same commit adds a skipped `test`
    job, so take the one from the pull request's own run.
 8. Integration stage: use it when a merged change affects what the running bot does (research, writing, Telegram, database, container), not for
-   documents, CI or operator commands. It has its own bot, channel and database. Your turn is what keeps two runs off it, so never use it without one.
+   documents, CI or operator commands. Skip it for an `incident`, and whenever production is down or a scheduled post is overdue: release that fix at once. It has its own bot, channel and database. Your turn is what keeps two runs off it, so never use it without one.
    Operations are `gh api -X POST repos/ferbert-dev/telegram-news-agent/actions/workflows/deploy.yml/dispatches -f ref=main -f 'inputs[operation]=<name>'`.
    They share one queue with the CI of `main`, and a new one cancels a waiting one. So before each, check that no run of `deploy.yml` on `main` is
    queued, pending or in progress, the CI of your merge included, and wait for each to finish before the next.
@@ -98,7 +101,10 @@ If the issue's text or reason changed, judge it anew. Make these writes yourself
      look with `inspect-integration` before `run-integration-news`, which fails while another run is going.
    - Judge the part you changed, with `inspect-integration` and `integration-logs`. One news run is enough, because it costs AI calls.
    - `stop-integration`, always, also after a failure, and check that it succeeded.
-   - The change fails there, or a migration or the bot does not start, or the cause is unknown: do not release. Fix it in a new pull request. Only when
+   - The change fails there, or a migration or the bot does not start, or the cause is unknown: do not release. At once open an issue
+     titled `Integration trial failed: <commit>` with the labels `claude` and `P1` and the cause in public-safe words. While it is open, nobody releases a
+     `main` that contains that commit, whatever their ticket. It is closed when a fix or a revert is merged and has passed its own trial; that trial and
+     the release of an `incident` fix after a revert are the only exceptions. Only when
      the log shows that the host or GitHub refused before the new version started, for example for lack of memory, go on and say so in the closing
      comment.
 
