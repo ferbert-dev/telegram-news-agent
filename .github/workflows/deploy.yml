@@ -530,7 +530,7 @@ jobs:
               -e 's#[0-9]{8,}:[A-Za-z0-9_-]{20,}#[REDACTED_TELEGRAM_TOKEN]#g' \
               -e 's#(sk|exa)[-_][A-Za-z0-9_-]{16,}#[REDACTED_API_KEY]#g' \
               -e 's#postgres(ql)?://[^/@:]+:[^/@]+@#postgresql://[REDACTED]@#g' |
-            grep -Ei 'error|failed|fatal|warn|poll|telegram|unauthorized|forbidden|conflict|invalid|started|ready|scheduler' |
+            grep -Ei 'error|failed|fatal|warn|poll|telegram|unauthorized|forbidden|conflict|invalid|started|ready|scheduler|editorial_pass' |
             tail -n 120 || true
 
           if [[ "$runtime_env_ok" != "true" || "$telegram_ok" != "true" ]]; then
