@@ -1,38 +1,39 @@
 # Current Status
 
 Last verified: **2026-12-25**, from a read-only
-[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51819182221) at 17:06 UTC, right after the v2.2.10 deploy.
+[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51841202323) at 20:08 UTC, right after the v2.2.11 deploy.
 
 ## Production
 
 | Item | Verified state |
 | --- | --- |
-| Release | **v2.2.10** at [`63dfbcb`](https://github.com/ferbert-dev/telegram-news-agent/commit/63dfbcb), deployed 2026-12-25 |
-| Image | `ghcr.io/ferbert-dev/telegram-news-agent:v2.2.10` |
+| Release | **v2.2.11** at [`ea1d62d`](https://github.com/ferbert-dev/telegram-news-agent/commit/ea1d62d), deployed 2026-12-25 |
+| Image | `ghcr.io/ferbert-dev/telegram-news-agent:v2.2.11` |
 | Runtime | NestJS — `dist/composition/runtime-entry.js`, workers `telegram-polling`, `news-scheduler`, `telegram-news-jobs`, `runtime-health` |
 | Rollback | An earlier release through the `rollback-production` operation, see [releases](releases.md#rolling-back). Legacy `src/telegram-bot.js` also ships in the same image, unstarted — see the [runbook](nestjs-cutover-runbook.md) |
-| Container | Running, 0 restarts, not OOM-killed, started 2026-12-25 17:04 UTC |
+| Container | Running, 0 restarts, not OOM-killed, started 2026-12-25 20:06 UTC |
 | Release gate | Healthy |
 | Watchdog | Runs on the server every 15 minutes since v2.2.2. A [workflow check](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51558246831) at 09:43 UTC found the bot healthy and the timer's own run 2 minutes old. GitHub's schedule starts only a few runs a day, see [watchdog](watchdog.md) |
 | Telegram | Bot answers, polling mode, no webhook, 0 pending updates, channel reachable |
 | Channel | Automatic approval, a run every 12 hours, night pause 22:00–08:00 Europe/Madrid. Last scheduled run, on v2.2.6, 2026-12-25 08:30 UTC: published the short baseline draft, because the full article was refused with `evidence_map_incomplete`. #232, live since v2.2.7, removes that check |
-| Database | PostgreSQL 17, 41 ordered migrations; v2.2.10 added one, a function that saves `/news` progress only for the current claim |
+| Database | PostgreSQL 17, 42 ordered migrations; v2.2.11 added one, a column right that lets `service_role` save the same AI usage event twice |
 | AI | OpenAI, Gemini and Exa keys present. OpenAI drafts and enrichment succeed; choosing among feed candidates succeeded in the first run on v2.1.1 (#197) |
 
-No scheduled run has happened on v2.2.10 yet; the next one is due 2026-12-25
+No scheduled run has happened on v2.2.11 yet; the next one is due 2026-12-25
 20:34 UTC. `/panel`, new in v2.2.0, was not tried by hand in the production
 chat when this was checked, and neither was `/settings` after its move to
 TypeScript in v2.2.6, or `/stats` after its move in v2.2.8.
 
-v2.2.10 was not tried on the integration stage: the host refused to start it for
-lack of memory (438 of the 448 MiB it needs).
+The code of v2.2.11 was tried on the integration stage before the release: its own
+scheduled run published a post to the test channel. The host refused the first
+start for lack of memory (428 of the 448 MiB it needs) and accepted the second.
 
 The ban on war as a main subject was tried on the integration stage on
 2026-12-25 and can be switched on in `/settings`
 ([result](https://github.com/ferbert-dev/telegram-news-agent/issues/235)). It is off in production.
 
-Release evidence: [CI on the release commit](https://github.com/ferbert-dev/telegram-news-agent/commit/63dfbcb3a7385ab7648f3cb61f07db540e26e8ab/checks),
-[release and deploy](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51818833478).
+Release evidence: [CI on the release commit](https://github.com/ferbert-dev/telegram-news-agent/commit/ea1d62d9f21574786c322690b23c5d13c1f57013/checks),
+[release and deploy](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51840836706).
 
 ## Known issues
 
