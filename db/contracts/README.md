@@ -5,7 +5,8 @@ by the ordered SQL migrations on a clean PostgreSQL 17 database. SQL migrations
 remain authoritative; this contract makes unexpected live drift fail CI.
 
 `npm run database:contract -- --output /tmp/postgres-contract.json` writes the
-full machine-readable live inventory before comparing its section hashes. The
+full machine-readable live inventory before it checks anything, so the report
+exists even when a check fails and the command exits with an error. The
 inventory contains schema metadata only: tables, columns, constraints, indexes,
 function identities, default arguments and body checksums, policies, grants,
 role memberships, and migration checksums. It does not read application rows
