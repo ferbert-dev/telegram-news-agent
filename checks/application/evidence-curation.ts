@@ -87,6 +87,12 @@ test("typed extraction, retry, fact provenance and sampling match legacy contrac
   assert.deepEqual(typed.groundedFactEvidence({ fact: { claim: "Verified", sourceUrl: "https://example.com/evidence/", sourceTitle:"Official evidence", sourceKind:"official", evidenceText: "Proof" } }, ["https://example.com/evidence"]), { fact: { claim: "Verified", sourceUrl: "https://example.com/evidence", sourceTitle:"Official evidence", sourceKind:"official", evidenceText: "Proof" } });
   const candidates = ["one", "one", "two"].map((publisher, index) => ({ canonicalUrl: `https://${publisher}.example/${index}`, title: `Story ${index}`, publisher }));
   assert.deepEqual(typed.selectCurationSample(candidates, 3), legacySample(candidates, 3));
+  const padded = ["Reuters", " Reuters ", "BBC"].map((publisher, index) => ({ canonicalUrl: `https://padded.example/${index}`, title: `Story ${index}`, publisher }));
+  assert.deepEqual(typed.selectCurationSample(padded, 2).map(({ publisher }) => publisher), ["Reuters", "BBC"]);
+  assert.deepEqual(typed.selectCurationSample(padded, 2), legacySample(padded, 2));
+  const comparisons = `<article><p>Profit &lt;5% while sales &gt;10%. ${article}</p></article>`;
+  assert.match(typed.extractArticleText(comparisons), /^Profit <5% while sales >10%\./);
+  assert.equal(typed.extractArticleText(comparisons), legacyExtract(comparisons));
 });
 
 test("typed extraction cancels a chunked response as soon as maxBytes is exceeded", async () => {
@@ -105,6 +111,37 @@ test("typed extraction cancels a chunked response as soon as maxBytes is exceede
   );
   await assert.rejects(typed.fetchArticle("https://example.com/story", { maxBytes: 10 }), /exceeds 10 bytes/);
   assert.equal(cancelled, true);
+});
+
+test("feed markup reaches the models as the text a reader sees", async () => {
+  const inputs: Array<Record<string, any>> = [];
+  const typed = new EvidenceCurationService(publicDns, { fetchPinned: async () => new Response() }, sleep, {
+    async generateStructured(request) {
+      inputs.push(request.input as Record<string, any>);
+      return { value: request.schemaName === "news_candidate_curation"
+        ? { rankedCandidateIds: ["candidate-1"] }
+        : { relation: "distinct", matchedPublishedArticleId: null, confidence: .9, reason: "Growth <5% is not >10%" } };
+    },
+  });
+  const summaryOf = async (summary: string) => {
+    await typed.curateNewsCandidates([{ title: "Story", canonicalUrl: "https://feed.example/1", summary }]);
+    return inputs.at(-1)!.candidates[0].summary;
+  };
+  assert.equal(await summaryOf("<p>One</p><p>Two</p>"), "One Two");
+  assert.equal(await summaryOf("One<br>Two<ul><li>Three</li><li>Four</li></ul>"), "One Two Three Four");
+  assert.equal(await summaryOf("super<b>conductor</b>"), "superconductor");
+  assert.equal(await summaryOf("Seen<script>hidden()</script><style>p{}</style><!-- note -->"), "Seen");
+  assert.equal(await summaryOf(`<img srcset="${"x".repeat(3_000)}">After the picture`), "After the picture");
+  assert.equal(await summaryOf(`${"<i>".repeat(5_000)}Deep`), "Deep");
+
+  const decision = await typed.evaluateStoryDuplicate(
+    { title: `${prior.title} <5% of runs`, summary: "<p>Kimi &amp; partners</p><p>Tests >10%</p>" },
+    [{ ...prior, message_text: "Kimi model: <5% escaped, >10% tried" }],
+  );
+  assert.equal(inputs.at(-1)!.candidate.title, `${prior.title} <5% of runs`);
+  assert.equal(inputs.at(-1)!.candidate.summary, "Kimi & partners Tests >10%");
+  assert.equal(inputs.at(-1)!.publishedStories[0].publishedPost, "Kimi model: <5% escaped, >10% tried");
+  assert.equal(decision.reason, "Growth <5% is not >10%");
 });
 
 test("typed dedup matches legacy deterministic and fail-closed semantic outcomes", async () => {
