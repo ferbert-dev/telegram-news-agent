@@ -17,7 +17,11 @@ function articleText(): string {
   return [HEADLINE, ...Array(4).fill(paragraph)].join("\n\n");
 }
 
-async function enrich(sources: string[], claimSources: string[]) {
+async function enrich(
+  sources: string[],
+  claimSources: string[],
+  { firstText, inputs = [] }: { firstText?: string; inputs?: unknown[] } = {},
+) {
   const claims = claimSources.map((sourceUrl, index) => ({
     // The headline claim comes last, so cutting the tail blindly would lose it.
     text: index === claimSources.length - 1 ? HEADLINE : `Fact number ${index}`,
@@ -36,12 +40,12 @@ async function enrich(sources: string[], claimSources: string[]) {
     evidence: sources.map((url) => ({ url, text: "t" })) as never,
     languageCode: "en",
     generator: {
-      generateStructured: async () => ({
+      generateStructured: async ({ input }) => ({
         value: {
           readerAngle: "angle",
           draft: {
             headline: HEADLINE,
-            telegramText: articleText(),
+            telegramText: inputs.push(input) === 1 && firstText ? firstText : articleText(),
             claims,
             sourceUrls: [...new Set(claimSources)],
             caveat: "c",
@@ -62,9 +66,9 @@ test("an article with more claims and sources than a draft holds is kept", async
 
   assert.equal(outcome.status, "completed", JSON.stringify(outcome));
   if (outcome.status !== "completed") return;
-  assert.equal(outcome.draft.claims.length <= 12, true);
+  assert.equal(outcome.draft.claims.length, 12);
   assert.equal(outcome.draft.claims[0]?.text, HEADLINE);
-  assert.equal(new Set(outcome.draft.claims.map((c) => c.sourceUrl)).size <= 6, true);
+  assert.equal(new Set(outcome.draft.claims.map((c) => c.sourceUrl)).size, 6);
   assert.equal(outcome.evidenceMap.length, 17);
   assert.deepEqual(outcome.draft.sourceUrls, [PRIMARY]);
 });
@@ -76,4 +80,19 @@ test("a claim beyond the draft's bounds is still checked against the sources", a
 
   assert.equal(outcome.status, "failed");
   if (outcome.status === "failed") assert.match(outcome.diagnostic, /^not_grounded:/u);
+});
+
+test("a retry over length sees the source of every claim", async () => {
+  const sources = [PRIMARY, ...Array.from({ length: 9 }, (_, i) => `https://example.com/${i}`)];
+  const claimSources = Array.from({ length: 17 }, (_, i) => sources[(i + 1) % sources.length]!);
+  const inputs: unknown[] = [];
+  const outcome = await enrich(sources, claimSources, {
+    firstText: `${HEADLINE}\n\n${SENTENCE}`,
+    inputs,
+  });
+
+  assert.equal(outcome.status, "completed", JSON.stringify(outcome));
+  assert.equal(outcome.attempts, 2);
+  const { previousAttempt } = inputs[1] as { previousAttempt: { claims: unknown[] } };
+  assert.equal(previousAttempt.claims.length, 17);
 });
