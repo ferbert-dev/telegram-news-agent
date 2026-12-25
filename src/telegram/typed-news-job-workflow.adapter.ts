@@ -21,6 +21,7 @@ import {
 } from "../scheduler/typed-scheduler-news-workflow.adapter.js";
 
 import type {
+  SaveTelegramNewsJobCheckpointInput,
   TelegramCheckpointsPersistence,
   TelegramNewsCheckpointRow,
   TelegramNewsCheckpointStatus,
@@ -60,7 +61,6 @@ export type TypedNewsJobWorkflowOptions = {
   leaseName?: string;
   leaseTtlSeconds?: number;
   leaseHeartbeatIntervalMs?: number;
-  now?: () => Date;
   setIntervalImpl?: (callback: () => void, ms: number) => unknown;
   clearIntervalImpl?: (handle: unknown) => void;
 };
@@ -105,7 +105,6 @@ export class TypedNewsJobWorkflowAdapter implements TelegramNewsJobWorkflowPort 
   private readonly leaseName: string;
   private readonly leaseTtlSeconds: number;
   private readonly leaseHeartbeatIntervalMs: number;
-  private readonly now: () => Date;
   private readonly setIntervalImpl: (callback: () => void, ms: number) => unknown;
   private readonly clearIntervalImpl: (handle: unknown) => void;
 
@@ -115,7 +114,6 @@ export class TypedNewsJobWorkflowAdapter implements TelegramNewsJobWorkflowPort 
     this.leaseHeartbeatIntervalMs =
       options.leaseHeartbeatIntervalMs ??
       Math.max(1_000, Math.floor((this.leaseTtlSeconds * 1_000) / 3));
-    this.now = options.now ?? (() => new Date());
     this.setIntervalImpl =
       options.setIntervalImpl ?? ((callback, ms) => setInterval(callback, ms));
     this.clearIntervalImpl =
@@ -164,28 +162,24 @@ export class TypedNewsJobWorkflowAdapter implements TelegramNewsJobWorkflowPort 
       if (!isNoCandidates(error)) throw error;
       // A dry run is a normal terminal outcome, not a failure -- but it must be
       // checkpointed, or a delivery retry would research all over again.
-      const checkpoint = await this.options.checkpoints.saveTelegramNewsCheckpoint({
-        update_id: updateId,
+      const checkpoint = await this.saveCheckpoint(job, {
         status: "no_candidates",
-        draft_id: null,
+        draftId: null,
         preview: null,
-        window_hours: null,
-        publication_message_id: null,
-        settings_snapshot: snapshot,
-        updated_at: this.now().toISOString(),
+        windowHours: null,
+        publicationMessageId: null,
+        settingsSnapshot: snapshot,
       });
       return this.outcomeFromCheckpoint(checkpoint);
     }
 
-    const checkpoint = await this.options.checkpoints.saveTelegramNewsCheckpoint({
-      update_id: updateId,
+    const checkpoint = await this.saveCheckpoint(job, {
       status: "review_ready",
-      draft_id: generated.draftId,
+      draftId: generated.draftId,
       preview: generated.preview,
-      window_hours: generated.windowHours,
-      publication_message_id: null,
-      settings_snapshot: snapshot,
-      updated_at: this.now().toISOString(),
+      windowHours: generated.windowHours,
+      publicationMessageId: null,
+      settingsSnapshot: snapshot,
     });
 
     if (settings.approvalPolicy === "automatic") {
@@ -347,15 +341,13 @@ export class TypedNewsJobWorkflowAdapter implements TelegramNewsJobWorkflowPort 
 
     const snapshot = newsSettingsSnapshot(settings) as JsonObject;
     if (published.status === "blocked" || published.status === "already_blocked") {
-      const saved = await this.options.checkpoints.saveTelegramNewsCheckpoint({
-        update_id: checkpoint.update_id,
+      const saved = await this.saveCheckpoint(job, {
         status: "blocked_by_policy",
-        draft_id: draftId,
+        draftId,
         preview: checkpoint.preview,
-        window_hours: checkpoint.window_hours,
-        publication_message_id: null,
-        settings_snapshot: snapshot,
-        updated_at: this.now().toISOString(),
+        windowHours: checkpoint.window_hours,
+        publicationMessageId: null,
+        settingsSnapshot: snapshot,
       });
       return this.outcomeFromCheckpoint(saved);
     }
@@ -370,17 +362,34 @@ export class TypedNewsJobWorkflowAdapter implements TelegramNewsJobWorkflowPort 
       throw new Error("Published outcome has no publication receipt");
     }
     const publicationMessageId = published.publication.telegram_message_id;
-    const saved = await this.options.checkpoints.saveTelegramNewsCheckpoint({
-      update_id: checkpoint.update_id,
+    const saved = await this.saveCheckpoint(job, {
       status: "published",
-      draft_id: draftId,
+      draftId,
       preview: checkpoint.preview,
-      window_hours: checkpoint.window_hours,
-      publication_message_id: publicationMessageId,
-      settings_snapshot: snapshot,
-      updated_at: this.now().toISOString(),
+      windowHours: checkpoint.window_hours,
+      publicationMessageId,
+      settingsSnapshot: snapshot,
     });
     return this.outcomeFromCheckpoint(saved);
+  }
+
+  /**
+   * Fenced by the job claim. A worker that was replaced while it was slow must
+   * not overwrite its successor's checkpoint, and must stop before publishing.
+   */
+  private async saveCheckpoint(
+    job: TelegramNewsJobClaimRow,
+    checkpoint: Omit<SaveTelegramNewsJobCheckpointInput, "jobId" | "claimToken">,
+  ): Promise<TelegramNewsCheckpointRow> {
+    const saved = await this.options.checkpoints.saveTelegramNewsJobCheckpoint({
+      jobId: job.id,
+      claimToken: job.claim_token,
+      ...checkpoint,
+    });
+    if (!saved) {
+      throw new Error("Telegram news job claim was lost before its checkpoint");
+    }
+    return saved;
   }
 
   private outcomeFromCheckpoint(

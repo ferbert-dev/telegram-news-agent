@@ -119,7 +119,7 @@ message with buttons for the everyday work; `/news`, `/settings`, `/stats`,
 | --- | --- |
 | TypeScript runtime | 31 NestJS modules · 211 files · ~27,500 lines |
 | Tests | 900+ test cases · 18 end-to-end scenarios · 17 compiled-build checks |
-| Database | PostgreSQL 17 · 40 migrations |
+| Database | PostgreSQL 17 · 41 migrations |
 | History | 180 merged pull requests since June 2026 |
 | In production | v2.2.9 on the NestJS runtime |
 

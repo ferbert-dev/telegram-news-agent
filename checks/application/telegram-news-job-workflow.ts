@@ -6,7 +6,7 @@ import { TypedNewsJobDeliveryAdapter } from "../../src/telegram/typed-news-job-d
 import type {
   TelegramNewsCheckpointRow,
   TelegramNewsJobClaimRow,
-  SaveTelegramNewsCheckpointInput,
+  SaveTelegramNewsJobCheckpointInput,
 } from "../../src/telegram/telegram-persistence.contracts.js";
 
 /**
@@ -93,10 +93,11 @@ function harness(
     draftStatus?: string;
     publishResult?: unknown;
     settings?: Record<string, unknown>;
+    claimLost?: boolean;
   } = {},
 ) {
   const calls: string[] = [];
-  const saved: SaveTelegramNewsCheckpointInput[] = [];
+  const saved: SaveTelegramNewsJobCheckpointInput[] = [];
   const generateInputs: Record<string, unknown>[] = [];
   let stored = options.checkpoints ?? null;
   const results = [...(options.researchResults ?? [selection()])];
@@ -160,15 +161,19 @@ function harness(
         calls.push("getCheckpoint");
         return stored;
       },
-      async saveTelegramNewsCheckpoint(input: SaveTelegramNewsCheckpointInput) {
+      async saveTelegramNewsCheckpoint(): Promise<never> {
+        throw new Error("the workflow must save under its claim");
+      },
+      async saveTelegramNewsJobCheckpoint(input: SaveTelegramNewsJobCheckpointInput) {
         calls.push(`saveCheckpoint:${input.status}`);
+        if (options.claimLost) return null;
         saved.push(input);
         stored = checkpointRow({
-          status: input.status ?? "review_ready",
-          draft_id: input.draft_id ?? null,
-          preview: input.preview ?? null,
-          window_hours: input.window_hours ?? null,
-          publication_message_id: input.publication_message_id ?? null,
+          status: input.status,
+          draft_id: input.draftId,
+          preview: input.preview,
+          window_hours: input.windowHours,
+          publication_message_id: input.publicationMessageId,
         });
         return stored;
       },
@@ -233,7 +238,7 @@ test("a fresh job researches under the pipeline lease and checkpoints review_rea
   // The lease is released before the checkpoint write, and both happen: a run
   // that kept the lease would block the scheduler for its full 15-minute TTL.
   assert.equal(saved[0]?.preview, "Preview body");
-  assert.equal(saved[0]?.window_hours, 48);
+  assert.equal(saved[0]?.windowHours, 48);
 });
 
 test("an empty first tier escalates to the wider window rather than giving up", async () => {
@@ -354,6 +359,20 @@ test("an automatic channel generates a manual draft, then approves and publishes
   );
 });
 
+test("a worker that lost its claim stops at the checkpoint and publishes nothing", async () => {
+  const { adapter, calls } = harness({ claimLost: true });
+
+  await assert.rejects(
+    adapter.run(
+      job({ settings_snapshot: { ...SETTINGS, approvalPolicy: "automatic" } as never }),
+      {},
+    ),
+    /claim was lost before its checkpoint/,
+  );
+  assert.ok(!calls.includes("approveDraft"));
+  assert.ok(!calls.includes("publish"));
+});
+
 test("an automatic run resumes from a review_ready checkpoint by publishing, not researching", async () => {
   const { adapter, calls } = harness({
     checkpoints: checkpointRow({
@@ -426,6 +445,9 @@ function deliveryHarness(
         return options.checkpoint === undefined ? checkpointRow() : options.checkpoint;
       },
       async saveTelegramNewsCheckpoint() {
+        throw new Error("delivery must not write checkpoints");
+      },
+      async saveTelegramNewsJobCheckpoint() {
         throw new Error("delivery must not write checkpoints");
       },
     },
