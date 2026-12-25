@@ -93,6 +93,9 @@ test("typed extraction, retry, fact provenance and sampling match legacy contrac
   const comparisons = `<article><p>Profit &lt;5% while sales &gt;10%. ${article}</p></article>`;
   assert.match(typed.extractArticleText(comparisons), /^Profit <5% while sales >10%\./);
   assert.equal(typed.extractArticleText(comparisons), legacyExtract(comparisons));
+  const withoutBlocks = `<body>Profit &lt;5% while sales &gt;10%. ${article}</body>`;
+  assert.match(typed.extractArticleText(withoutBlocks), /^Profit <5% while sales >10%\./);
+  assert.equal(typed.extractArticleText(withoutBlocks), legacyExtract(withoutBlocks));
 });
 
 test("typed extraction cancels a chunked response as soon as maxBytes is exceeded", async () => {
@@ -132,14 +135,22 @@ test("feed markup reaches the models as the text a reader sees", async () => {
   assert.equal(await summaryOf("super<b>conductor</b>"), "superconductor");
   assert.equal(await summaryOf("Seen<script>hidden()</script><style>p{}</style><!-- note -->"), "Seen");
   assert.equal(await summaryOf(`<img srcset="${"x".repeat(3_000)}">After the picture`), "After the picture");
+  assert.equal(await summaryOf(`<img src="data:image/png;base64,${"A".repeat(25_000)}">After the picture`), "After the picture");
+  assert.equal(await summaryOf(`<!--${"x".repeat(25_000)}-->After the note`), "After the note");
+  assert.equal(await summaryOf(`<script data-x="${"x".repeat(600)}">hidden()</script>Seen`), "Seen");
+  assert.equal(await summaryOf("Why x<y matters"), "Why x<y matters");
+  assert.equal(await summaryOf("<p>Why</p> x<y matters"), "Why x<y matters");
   assert.equal(await summaryOf(`${"<i>".repeat(5_000)}Deep`), "Deep");
 
   const decision = await typed.evaluateStoryDuplicate(
-    { title: `${prior.title} <5% of runs`, summary: "<p>Kimi &amp; partners</p><p>Tests >10%</p>" },
-    [{ ...prior, message_text: "Kimi model: <5% escaped, >10% tried" }],
+    { title: `${prior.title} <5% of runs`, summary: "<p>Kimi &amp; partners</p><p>Tests >10%</p>", publisher: "AT&amp;T <b>News</b>" },
+    [{ ...prior, title: `${prior.title} <5% &amp; >10%`, feed_summary: "<p>Bypass <5%</p><p>Harness >10%</p>", message_text: "Kimi model: <5% escaped, >10% tried" }],
   );
   assert.equal(inputs.at(-1)!.candidate.title, `${prior.title} <5% of runs`);
   assert.equal(inputs.at(-1)!.candidate.summary, "Kimi & partners Tests >10%");
+  assert.equal(inputs.at(-1)!.candidate.publisher, "AT&T News");
+  assert.equal(inputs.at(-1)!.publishedStories[0].title, `${prior.title} <5% & >10%`);
+  assert.equal(inputs.at(-1)!.publishedStories[0].summary, "Bypass <5% Harness >10%");
   assert.equal(inputs.at(-1)!.publishedStories[0].publishedPost, "Kimi model: <5% escaped, >10% tried");
   assert.equal(decision.reason, "Growth <5% is not >10%");
 });
@@ -153,6 +164,11 @@ test("typed dedup matches legacy deterministic and fail-closed semantic outcomes
   const legacyDecision = await legacyDedup({ candidate, publishedStories: stories, aiProvider: null });
   assert.deepEqual(typedDecision.relation, legacyDecision.relation);
   assert.equal(typedDecision.fingerprint, legacyDecision.fingerprint);
+  for (const wordless of [
+    { title: "5 &amp; <b>a</b>", summary: "" },
+    { title: "新", summary: "<p>我</p><p>你</p>" },
+    { title: "<style>a</style>!!", summary: "" },
+  ]) assert.equal(typed.storyFingerprint(wordless), legacyFingerprint(wordless));
   const uncertain = await typed.evaluateStoryDuplicate({ title: "Kimi model test harness report", summary: "A report about attempts to bypass a test harness." }, [prior]);
   assert.equal(uncertain.relation, "uncertain");
   assert.equal(uncertain.decisionSource, "fallback");
