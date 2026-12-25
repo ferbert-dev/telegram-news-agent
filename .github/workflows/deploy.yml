@@ -275,7 +275,7 @@ jobs:
 
       - name: Upload PostgreSQL contract inventory
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: postgres-contract-${{ github.sha }}
           path: ${{ runner.temp }}/postgres-contract.json

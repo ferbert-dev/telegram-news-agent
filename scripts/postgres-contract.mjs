@@ -511,14 +511,8 @@ const pool = new Pool({ connectionString, max: 1 });
 try {
   const migrations = await localMigrations();
   const inventory = await inventoryDatabase(pool);
-  const counts = assertInvariants(inventory, migrations);
-  const actualContract = {
-    contractVersion: inventory.contractVersion,
-    postgresqlMajor: inventory.postgresql.major,
-    requiredCounts,
-    sectionHashes: sectionHashes(inventory),
-  };
 
+  // Written before any check: the report matters most when a check fails.
   if (outputPath) {
     const resolvedOutput = path.resolve(outputPath);
     await mkdir(path.dirname(resolvedOutput), { recursive: true });
@@ -526,6 +520,14 @@ try {
       mode: 0o600,
     });
   }
+
+  const counts = assertInvariants(inventory, migrations);
+  const actualContract = {
+    contractVersion: inventory.contractVersion,
+    postgresqlMajor: inventory.postgresql.major,
+    requiredCounts,
+    sectionHashes: sectionHashes(inventory),
+  };
 
   if (writeContract) {
     await writeFile(contractPath, `${JSON.stringify(actualContract, null, 2)}\n`);
