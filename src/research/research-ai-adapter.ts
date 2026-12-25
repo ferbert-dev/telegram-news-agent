@@ -1,4 +1,3 @@
-import { NewsCandidateCuration, NEWS_CANDIDATE_CURATION_JSON_SCHEMA } from "../news-curation.js";
 import { SemanticStoryDecision, SEMANTIC_STORY_DECISION_JSON_SCHEMA } from "../story-deduplication.js";
 
 import type { FallbackAiProvider } from "../ai/ai-provider-composition.js";
@@ -8,6 +7,7 @@ import type {
   SourceDiscoveryResponse,
 } from "./source-acquisition.contracts.js";
 import type { StructuredGeneration, StructuredGenerationPort } from "./curation/evidence-curation.contracts.js";
+import { NewsCandidateCuration, NEWS_CANDIDATE_CURATION_JSON_SCHEMA } from "./curation/news-curation-schema.js";
 
 /**
  * Structured-generation calls made through EvidenceCurationService pass only
@@ -16,8 +16,8 @@ import type { StructuredGeneration, StructuredGenerationPort } from "./curation/
  * DI-time concern, not a per-call one). The concrete provider adapters
  * (openai-provider.js, gemini-provider.js) still require a zodSchema to
  * build their response format, so this registry restores it by schemaName,
- * reusing the exact schema constants the legacy news-curation.js and
- * story-deduplication.js callers already exported and validated.
+ * from the typed curation schema and from the constants the legacy
+ * story-deduplication.js already exported and validated.
  */
 const SCHEMA_REGISTRY: Record<string, { zodSchema: unknown; jsonSchema: unknown }> = {
   news_candidate_curation: {

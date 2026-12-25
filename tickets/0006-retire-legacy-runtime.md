@@ -99,6 +99,12 @@ twenty-five legacy modules, counted by the same rule. `database.js` got a typed
 twin, `src/database/database-client.ts`, and dropped out. `DatabaseModule` was
 its only typed importer.
 
+**Re-measured 2026-12-25, after porting the curation schemas:** twenty-four
+legacy modules, counted by the same rule. `news-curation.js` dropped out. Its
+logic already had a typed version in `src/research/curation/evidence-curation.engine.ts`;
+only its two schemas were still imported, by `src/research/research-ai-adapter.ts`,
+and they now live in `src/research/curation/news-curation-schema.ts`.
+
 ## Acceptance criteria
 
 - v2.0.0 (or a later 2.x) has run in production for at least 72 hours with no
