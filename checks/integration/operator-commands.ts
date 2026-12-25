@@ -19,17 +19,18 @@ const BOT_TOKEN = "000000:operator-cli-secret";
 
 type Result = { code: number; stdout: string; stderr: string };
 type Runtime = "legacy" | "typed";
+type Cli = "sources" | "drafts" | "pipeline" | "telegram-check";
 
 /** Starts the real command with an environment that holds nothing real. */
 function run(
   runtime: Runtime,
-  cli: "sources" | "drafts",
+  cli: Cli,
   args: string[],
   env: Record<string, string | undefined>,
 ): Promise<Result> {
   const entry =
     runtime === "legacy"
-      ? [`src/${cli}-cli.js`]
+      ? [cli === "telegram-check" ? "src/telegram-check.js" : `src/${cli}-cli.js`]
       : ["--import", "tsx", `src/composition/${cli}-cli.ts`];
   return new Promise((resolve) => {
     execFile(
@@ -151,7 +152,7 @@ test(
     };
 
     const compare = async (
-      cli: "sources" | "drafts",
+      cli: Cli,
       args: string[],
       code: number,
       overrides: Record<string, string | undefined> = {},
@@ -308,6 +309,146 @@ test(
         await compare("drafts", ["publish", "--id", rows[0].draft_id], 0);
       });
 
+      await t.test("telegram:check", async () => {
+        // Without a database: the check has to work before there is one.
+        const alone = { DATABASE_URL: undefined };
+        assert.equal(
+          (await compare("telegram-check", [], 0, alone)).stdout,
+          `Bot: @operator_bot\nChannel: Public channel (${channelId})\nTelegram configuration is valid.\n`,
+        );
+        assert.match(
+          (await compare("telegram-check", [], 0, { ...alone, TELEGRAM_CHANNEL_ID: "-100" })).stdout,
+          /^Channel: Private channel \(-100\)$/m,
+        );
+        // The frozen command prints a stack here; the typed one, the message.
+        for (const [overrides, message] of [
+          [{ TELEGRAM_BOT_TOKEN: undefined }, "TELEGRAM_BOT_TOKEN is required"],
+          [{ TELEGRAM_CHANNEL_ID: undefined }, "TELEGRAM_CHANNEL_ID is required"],
+          [{ FAKE_TELEGRAM: "unauthorized" }, "Telegram getMe failed: Unauthorized"],
+        ] as const) {
+          const legacy = await run("legacy", "telegram-check", [], { ...env, ...alone, ...overrides });
+          const typed = await run("typed", "telegram-check", [], { ...env, ...alone, ...overrides });
+          assert.equal(legacy.code, 1);
+          assert.ok(legacy.stderr.includes(message));
+          assert.deepEqual(typed, { code: 1, stdout: "", stderr: `${message}\n` });
+        }
+      });
+
+      await t.test("pipeline:run", async () => {
+        const host = `news-${suffix}.example.com`;
+        const news = {
+          FAKE_NEWS_HOST: host,
+          OPENAI_API_KEY: "test",
+          AI_PROVIDER_ORDER: "openai",
+        };
+        const { rows: sources } = await pool.query<{ id: string }>(
+          `insert into public.sources (name, feed_url, homepage_url, source_type, reliability_score, is_primary, enabled)
+           values ('Wire', $1, $3, 'rss', 90, true, true), ('Broken', $2, $3, 'rss', 90, true, true)
+           returning id`,
+          [`https://${host}/feed.xml`, `https://${host}/broken.xml`, `https://${host}`],
+        );
+        const forget = async () => {
+          await pool.query("delete from public.published_posts where telegram_channel_id = $1", [channelId]);
+          await pool.query("delete from public.publication_policy_blocks where telegram_channel_id = $1", [channelId]);
+          await pool.query("delete from public.ai_usage_events where article_id in (select id from public.articles where canonical_url like $1)", [`https://${host}/%`]);
+          await pool.query("delete from public.story_publication_claims where article_id in (select id from public.articles where canonical_url like $1)", [`https://${host}/%`]);
+          await pool.query("delete from public.articles where canonical_url like $1", [`https://${host}/%`]);
+          // Three failures in a row would quarantine the broken source.
+          await pool.query("update public.sources set consecutive_failures = 0, disabled_until = null where id = any($1::uuid[])", [sources.map(({ id }) => id)]);
+        };
+        const search = async (runtime: Runtime, args: string[], overrides: Record<string, string>) => {
+          // The second runtime must not find the story already covered.
+          await forget();
+          const result = await run(runtime, "pipeline", args, { ...env, ...news, ...overrides });
+          assert.ok(!(result.stdout + result.stderr).includes(BOT_TOKEN));
+          const { rows } = await pool.query(
+            `select d.id, d.status, d.body, d.model, d.article_id, p.telegram_message_id
+               from public.drafts d join public.articles a on a.id = d.article_id
+               left join public.published_posts p on p.draft_id = d.id
+              where a.canonical_url like $1`,
+            [`https://${host}/%`],
+          );
+          assert.ok(rows.length <= 1);
+          // Both runtimes print one-line diagnostics of their own before the result.
+          const output = result.stdout.replace(/^\{"event":.*\n/gm, "");
+          return { result, output, draft: rows[0] };
+        };
+        const parse = (output: string) => {
+          const [json, preview] = output.split("\n\n--- PREVIEW ---\n\n");
+          return { json: JSON.parse(json) as Record<string, unknown>, preview };
+        };
+
+        try {
+          await pool.query(
+            "update public.news_bot_settings set excluded_topic_codes = array['war_conflict']::text[] where telegram_channel_id = $1",
+            [channelId],
+          );
+          for (const [overrides, event, status] of [
+            [{}, "pipeline_review_ready", "review"],
+            [{ APPROVAL_POLICY: "automatic", FAKE_TELEGRAM: "accept" }, "pipeline_published", "published"],
+            [{ APPROVAL_POLICY: "automatic", FAKE_TOPIC_RELATION: "main_subject" }, "pipeline_blocked_by_policy", "rejected"],
+          ] as [Record<string, string>, string, string][]) {
+            const outputs = [];
+            for (const runtime of ["legacy", "typed"] as const) {
+              const { result, output, draft: saved } = await search(runtime, ["--window-hours", "24", "--query", "space"], overrides);
+              assert.equal(result.code, 0, `${runtime}: ${result.stderr}`);
+              const { json, preview } = parse(output);
+              assert.equal(json.draft_id, saved.id);
+              assert.equal(json.article_id, saved.article_id);
+              assert.equal(saved.status, status);
+              if (runtime === "typed") assert.equal(preview, `${saved.body}\n`);
+              const { rows: [search_run] } = await pool.query(
+                "select status, query from public.search_runs where id = $1",
+                [json.run_id],
+              );
+              outputs.push({
+                ...json,
+                run_id: search_run,
+                article_id: null,
+                draft_id: null,
+                message: saved.telegram_message_id,
+              });
+            }
+            assert.deepEqual(outputs[1], outputs[0]);
+            assert.equal((outputs[1] as { event?: unknown }).event, event);
+          }
+
+          for (const [args, overrides, message, status] of [
+            [[], { APPROVAL_POLICY: "automatic", FAKE_TELEGRAM: "reject" }, "Telegram rejected the publication; draft was released for retry", "approved"],
+            [[], { APPROVAL_POLICY: "automatic", FAKE_TELEGRAM: "drop" }, "Telegram publication outcome is unresolved; draft remains in publishing state for manual reconciliation", "publishing"],
+            // The story is an hour old, so nothing is recent enough.
+            [["--window-hours", "0.5"], {}, "No recent news candidates were found", undefined],
+          ] as [string[], Record<string, string>, string, string | undefined][]) {
+            for (const runtime of ["legacy", "typed"] as const) {
+              const { result, output, draft: saved } = await search(runtime, args, overrides);
+              assert.equal(result.code, 1, runtime);
+              assert.equal(output, "", runtime);
+              assert.equal(result.stderr.trimEnd().split("\n").at(-1), message, runtime);
+              assert.equal(saved?.status, status, runtime);
+            }
+          }
+
+          await pool.query("select public.acquire_pipeline_lease('daily-news-pipeline', gen_random_uuid(), 60)");
+          await compare("pipeline", [], 1, news);
+          await pool.query("delete from public.pipeline_leases where name = 'daily-news-pipeline'");
+        } finally {
+          await forget();
+          await pool.query("delete from public.sources where id = any($1::uuid[])", [sources.map(({ id }) => id)]);
+        }
+
+        for (const [args, overrides] of [
+          [["--window-hours", "0"], {}],
+          [["--window-hours"], {}],
+          [[], { APPROVAL_POLICY: "always" }],
+          [[], { AI_PROVIDER_ORDER: "openai" }],
+          [[], { NEWS_EDITOR_KEY: "Not A Slug" }],
+          [[], { DATABASE_URL: undefined, OPENAI_API_KEY: "test" }],
+          [[], { APPROVAL_POLICY: "automatic", TELEGRAM_BOT_TOKEN: undefined, OPENAI_API_KEY: "test" }],
+        ] as [string[], Record<string, string | undefined>][]) {
+          await compare("pipeline", args, 1, overrides);
+        }
+      });
+
       await t.test("arguments", async () => {
         const invalid: ["sources" | "drafts", string[]][] = [
           ["sources", []],
@@ -341,6 +482,7 @@ test(
           assert.notEqual(row.status, "running");
         }
         assert.ok(rows.some((row) => row.kind === "operator_drafts" && row.outcome === "published"));
+        assert.ok(rows.some((row) => row.kind === "operator_pipeline" && row.outcome === "pipeline_published"));
         assert.ok(rows.some((row) => row.kind === "operator_sources" && row.status === "failed"));
       });
     } finally {

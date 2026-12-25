@@ -5,7 +5,7 @@ import type { AgentRunsRepositoryPort } from "../operations/operations.interface
 import { createRuntimeApplicationContext } from "../runtime/runtime-bootstrap.js";
 import { failureCause } from "../scheduler/application/run-scheduled-news-once.use-case.js";
 
-/** What the operator commands (`npm run sources`, `npm run drafts`) share. */
+/** What the operator commands (`npm run sources`, `drafts`, `pipeline:run`) share. */
 
 export type OperatorOutput = (line: string) => void;
 
@@ -97,6 +97,35 @@ export async function runOperatorCommand(input: {
     );
   } finally {
     await application.close();
+  }
+}
+
+/**
+ * The use case speaks of a transport-neutral "publication"; the operator reads
+ * the words the runbooks quote, which name Telegram.
+ */
+const TELEGRAM_WORDING = new Map([
+  [
+    "Publication was rejected; draft was released for retry",
+    "Telegram rejected the publication; draft was released for retry",
+  ],
+  [
+    "Publication outcome is unresolved; draft remains in publishing state for manual reconciliation",
+    "Telegram publication outcome is unresolved; draft remains in publishing state for manual reconciliation",
+  ],
+  [
+    "Publication outcome is unresolved after the message was accepted; draft remains in publishing state for manual reconciliation",
+    "Telegram publication outcome is unresolved after the message was accepted; draft remains in publishing state for manual reconciliation",
+  ],
+]);
+
+export async function inTelegramWording<T>(publish: () => Promise<T>): Promise<T> {
+  try {
+    return await publish();
+  } catch (error) {
+    const wording =
+      error instanceof Error ? TELEGRAM_WORDING.get(error.message) : undefined;
+    throw wording ? new Error(wording, { cause: error }) : error;
   }
 }
 
