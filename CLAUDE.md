@@ -128,7 +128,7 @@ The release gate lives in `ops/lib/deploy-gate.sh` and reads **health**: three c
 
 The gate is extracted into its own file so `checks/ops/deploy-gate.sh` can drive it into every refusal, and because the deployment bundle installs each `ops/` script by name, that suite also asserts every path `deploy.sh` sources is in the bundle — a file it reads but nobody installs fails on the server and nowhere else.
 
-Operator CLIs (all load `.env`): `npm run pipeline:run`, `npm run drafts -- list|preview|approve|publish|reconcile-sent|reconcile-not-sent`, `npm run sources -- list|add|disable|enable`, `npm run research`, `npm run telegram:check|control|smoke|send`, `npm run audit:flush`, `npm run usage:dashboard` (this one builds first and runs from `dist/`).
+Operator CLIs (all load `.env`): `npm run pipeline:run`, `npm run drafts -- list|preview|approve|publish|reconcile-sent|reconcile-not-sent`, `npm run sources -- list|add|disable|enable`, `npm run research`, `npm run telegram:check|control|smoke|send`, `npm run audit:flush`, `npm run usage:dashboard`. `drafts`, `sources` and `usage:dashboard` are typed: they build first and run from `dist/`; the others still start frozen `src/*.js`.
 
 
 ## The integration stage is for tests only

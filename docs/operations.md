@@ -122,6 +122,20 @@ Sources are never deleted automatically. Three consecutive fetch failures
 quarantine a source for 24 hours; five quarantine it for seven days. A later
 successful fetch clears the quarantine.
 
+`sources` and `drafts` run on TypeScript: the npm script builds first and starts
+`dist/composition/`. In the production container, which has no compiler, start
+the built file:
+
+```bash
+docker compose exec bot node dist/composition/sources-cli.js list
+docker compose exec bot node dist/composition/drafts-cli.js list
+```
+
+Each command is recorded in `management.agent_runs` as `operator_sources` or
+`operator_drafts`, with its name, the id and the outcome. They no longer need
+the Notion keys, and a failed record only prints a warning. The frozen versions,
+`src/sources-cli.js` and `src/drafts-cli.js`, stay as part of the rollback.
+
 Review and publish the resulting draft:
 
 ```bash
