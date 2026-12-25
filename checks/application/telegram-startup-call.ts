@@ -109,12 +109,24 @@ test("a wrong token and a set webhook stop the start at once", async () => {
   assert.deepEqual(webhook.methods, ["getWebhookInfo"]);
 });
 
-test("a hanging request is cut off, so that it can be tried again", async () => {
-  let signal: AbortSignal | undefined;
-  await createStartupTelegramCall(async (_token, _method, _body, options) => {
-    signal = options?.signal;
-  })("token", "getMe", {});
-  assert.ok(signal instanceof AbortSignal);
+test("a hanging request is cut off within the budget", async (t: TestContext) => {
+  const timeouts: number[] = [];
+  t.mock.method(AbortSignal, "timeout", (ms: number) => {
+    timeouts.push(ms);
+    return new AbortController().signal;
+  });
+  let clock = 0;
+  const call = createStartupTelegramCall(async () => ({}), { now: () => clock });
+  await call("token", "getWebhookInfo", {});
+  clock = 42_000;
+  await call("token", "getMe", {});
+  assert.deepEqual(timeouts, [10_000, 3_000]);
+});
+
+test("the budget leaves room for the rest of the start within the release gate", () => {
+  // The gate waits 300 s. After these requests come the command menu (10 s),
+  // the lease (70 s), a long poll (25 s), a health probe and three checks.
+  assert.equal(STARTUP_BUDGET_MS, 45_000);
 });
 
 test("the runtime itself starts through the retrying call", async (t: TestContext) => {
