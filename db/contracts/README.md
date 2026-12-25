@@ -8,8 +8,8 @@ remain authoritative; this contract makes unexpected live drift fail CI.
 full machine-readable live inventory before it checks anything, so the report
 exists even when a check fails and the command exits with an error. The
 inventory contains schema metadata only: tables, columns, constraints, indexes,
-function identities, default arguments and body checksums, policies, grants,
-role memberships, and migration checksums. It does not read application rows
+function identities, default arguments and body checksums, policies, table,
+column and function grants, role memberships, and migration checksums. It does not read application rows
 or credentials.
 
 When an intentional forward migration changes the schema:

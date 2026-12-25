@@ -32,8 +32,10 @@ test(
       await rm(directory, { recursive: true, force: true });
     });
 
-    // One table too many, and without row-level security: two broken invariants.
+    // One table too many, without row-level security and with a column open to
+    // an outsider: three broken invariants.
     await pool.query(`create table public.${table} (value text)`);
+    await pool.query(`grant select (value) on public.${table} to anon`);
     await pool.query(`insert into public.${table} values ($1)`, [rowMarker]);
 
     const result = await new Promise<{ code: unknown; stderr: string }>(
@@ -57,6 +59,10 @@ test(
     assert.match(
       result.stderr,
       new RegExp(`application tables without RLS: ${table}`),
+    );
+    assert.match(
+      result.stderr,
+      new RegExp(`untrusted column grants: anon:${table}\\.value:SELECT`),
     );
 
     assert.equal((await stat(output)).mode & 0o777, 0o600);

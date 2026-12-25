@@ -83,7 +83,7 @@ message with buttons for the everyday work; `/news`, `/settings`, `/stats`,
   a layering violation, an import cycle or a `forwardRef`.
 - **PostgreSQL owns concurrency.** Leases, `SKIP LOCKED` job claims,
   token-fenced updates and the publication claim live in atomic SQL functions.
-  37 ordered, checksummed migrations; Drizzle for typed repositories, with a
+  42 ordered, checksummed migrations; Drizzle for typed repositories, with a
   drift check against the SQL.
 - **Idempotent publication.** An uncertain response from Telegram parks the
   draft for reconciliation instead of retrying, so a post is never published
@@ -119,7 +119,7 @@ message with buttons for the everyday work; `/news`, `/settings`, `/stats`,
 | --- | --- |
 | TypeScript runtime | 31 NestJS modules · 211 files · ~27,500 lines |
 | Tests | 900+ test cases · 18 end-to-end scenarios · 17 compiled-build checks |
-| Database | PostgreSQL 17 · 41 migrations |
+| Database | PostgreSQL 17 · 42 migrations |
 | History | 180 merged pull requests since June 2026 |
 | In production | v2.2.10 on the NestJS runtime |
 

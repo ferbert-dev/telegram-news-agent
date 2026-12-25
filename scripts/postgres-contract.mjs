@@ -83,6 +83,7 @@ async function inventoryDatabase(pool) {
     functionResult,
     policyResult,
     tableGrantResult,
+    columnGrantResult,
     functionGrantResult,
     schemaGrantResult,
     roleMembershipResult,
@@ -237,6 +238,32 @@ async function inventoryDatabase(pool) {
     `),
     pool.query(`
       select
+        relation.relname as object_name,
+        attribute.attname as column_name,
+        pg_get_userbyid(grant_value.grantor) as grantor,
+        case grant_value.grantee
+          when 0 then 'PUBLIC'
+          else pg_get_userbyid(grant_value.grantee)
+        end as grantee,
+        grant_value.privilege_type,
+        grant_value.is_grantable
+      from pg_catalog.pg_attribute as attribute
+      join pg_catalog.pg_class as relation
+        on relation.oid = attribute.attrelid
+      join pg_catalog.pg_namespace as namespace
+        on namespace.oid = relation.relnamespace
+      cross join lateral aclexplode(attribute.attacl) as grant_value
+      where namespace.nspname = 'public'
+        and relation.relkind in ('r', 'p')
+        and not attribute.attisdropped
+      order by
+        relation.relname,
+        attribute.attname,
+        grantee,
+        grant_value.privilege_type
+    `),
+    pool.query(`
+      select
         function_value.proname as object_name,
         pg_get_function_identity_arguments(function_value.oid) as identity_arguments,
         pg_get_userbyid(grant_value.grantor) as grantor,
@@ -381,6 +408,14 @@ async function inventoryDatabase(pool) {
         privilege: row.privilege_type,
         grantable: row.is_grantable,
       })),
+      columns: columnGrantResult.rows.map((row) => ({
+        object: row.object_name,
+        column: row.column_name,
+        grantor: row.grantor,
+        grantee: row.grantee,
+        privilege: row.privilege_type,
+        grantable: row.is_grantable,
+      })),
       functions: functionGrantResult.rows.map((row) => ({
         object: row.object_name,
         identityArguments: row.identity_arguments,
@@ -455,6 +490,9 @@ function assertInvariants(inventory, migrations) {
   const unsafeTableGrants = inventory.grants.tables.filter((grant) =>
     protectedRoles.has(grant.grantee),
   );
+  const unsafeColumnGrants = inventory.grants.columns.filter((grant) =>
+    protectedRoles.has(grant.grantee),
+  );
   const unsafeFunctionGrants = inventory.grants.functions.filter((grant) =>
     protectedRoles.has(grant.grantee),
   );
@@ -462,6 +500,16 @@ function assertInvariants(inventory, migrations) {
     errors.push(
       `untrusted table grants: ${unsafeTableGrants
         .map((grant) => `${grant.grantee}:${grant.object}:${grant.privilege}`)
+        .join(", ")}`,
+    );
+  }
+  if (unsafeColumnGrants.length > 0) {
+    errors.push(
+      `untrusted column grants: ${unsafeColumnGrants
+        .map(
+          (grant) =>
+            `${grant.grantee}:${grant.object}.${grant.column}:${grant.privilege}`,
+        )
         .join(", ")}`,
     );
   }
