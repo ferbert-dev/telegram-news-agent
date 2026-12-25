@@ -105,6 +105,13 @@ logic already had a typed version in `src/research/curation/evidence-curation.en
 only its two schemas were still imported, by `src/research/research-ai-adapter.ts`,
 and they now live in `src/research/curation/news-curation-schema.ts`.
 
+**Re-measured 2026-12-25, after porting the story deduplication schemas:**
+twenty-three legacy modules, counted by the same rule. `story-deduplication.js`
+dropped out. Its logic already had a typed version in
+`src/research/curation/evidence-curation.engine.ts`; only its two schemas were
+still imported, by `src/research/research-ai-adapter.ts`, and they now live in
+`src/research/curation/story-deduplication-schema.ts`.
+
 ## Acceptance criteria
 
 - v2.0.0 (or a later 2.x) has run in production for at least 72 hours with no

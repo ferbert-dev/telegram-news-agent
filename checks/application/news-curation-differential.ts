@@ -30,6 +30,7 @@ async function rankWithBoth(
   value: unknown,
   settings: { languageCode?: string; topicCodes?: string[]; customTopics?: string[] },
   traceId?: string,
+  ranked = candidates,
 ) {
   const requests: Array<Record<string, unknown>> = [];
   const provider = {
@@ -45,8 +46,8 @@ async function rankWithBoth(
     new FallbackStructuredGenerationAdapter(provider as never),
   );
   const outcome = (run: Promise<unknown>) => run.then((result) => ({ result, error: null }), (error) => ({ result: null, error }));
-  const oldOutcome = await outcome(legacy.curateNewsCandidates({ aiProvider: provider, candidates, newsSettings: settings, traceId }));
-  const newOutcome = await outcome(service.curateNewsCandidates(candidates, settings, undefined, undefined, traceId));
+  const oldOutcome = await outcome(legacy.curateNewsCandidates({ aiProvider: provider, candidates: ranked, newsSettings: settings, traceId }));
+  const newOutcome = await outcome(service.curateNewsCandidates(ranked, settings, undefined, undefined, traceId));
   assert.equal(requests.length, 2);
   return { oldOutcome, newOutcome, oldRequest: requests[0]!, newRequest: requests[1]! };
 }
@@ -112,4 +113,22 @@ test("both versions refuse unknown and repeated candidate IDs with the same erro
     assert.equal(newOutcome.error.usageEvents[0]?.provider, "test");
     assert.equal("raw" in newOutcome.error.usageEvents[0]!, false);
   }
+});
+
+test("both versions show the ranking model the same text for comparisons, entities and tags", async () => {
+  const written = [
+    ["Profit <5% while sales >10%", "Rates <b>rise</b> &amp; markets&nbsp;fall", "AT&amp;T News"],
+    ["Is 3 < 4?", "<p>Growth &lt;2%</p> <p>Deficit &gt;3%</p>", "Reuters <i>World</i>"],
+    ["\u201cQuote\u201d &#8211; end", `<p>${"long ".repeat(200)}</p>`, "  Reuters  "],
+  ].map(([title, summary, publisher], index) => ({
+    title, summary, publisher, canonicalUrl: `https://written.example/${index}`, publishedAt: null, score: 1, source: {},
+  }));
+  const { oldRequest, newRequest } = await rankWithBoth({ rankedCandidateIds: ["candidate-1"] }, {}, undefined, written as never);
+  const sent = (request: Record<string, unknown>) =>
+    (request.input as { candidates: Array<{ title: string; summary: string; publisher: string }> }).candidates;
+  assert.deepEqual(sent(newRequest), sent(oldRequest));
+  assert.equal(sent(newRequest)[0]!.title, "Profit <5% while sales >10%");
+  assert.equal(sent(newRequest)[0]!.summary, "Rates rise & markets fall");
+  assert.equal(sent(newRequest)[1]!.summary, "Growth <2% Deficit >3%");
+  assert.equal(sent(newRequest)[2]!.summary.length, CURATION_SUMMARY_CHAR_LIMIT);
 });
