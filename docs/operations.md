@@ -133,7 +133,8 @@ docker compose exec bot node dist/composition/telegram-check-cli.js
 ```
 
 Each command is recorded in `management.agent_runs` as `operator_sources`,
-`operator_drafts` or `operator_pipeline`, with its name, the id and the outcome;
+`operator_drafts` or `operator_pipeline`, with its name (for
+`pipeline:run`, the approval policy), the id if there is one, and the outcome;
 `telegram:check` needs no database and leaves no record. They no longer need
 the Notion keys, and a failed record only prints a warning. The frozen versions
 (`src/sources-cli.js`, `src/drafts-cli.js`, `src/pipeline-cli.js` and

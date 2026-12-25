@@ -148,16 +148,14 @@ async function withPipelineLease<T>(
   };
 
   try {
-    const result = await operation({ ownerId: request.ownerId, assertOwned });
-    clearInterval(timer);
-    await renewal;
-    assertOwned();
-    return result;
+    return await operation({ ownerId: request.ownerId, assertOwned });
   } finally {
     clearInterval(timer);
     await renewal;
     // An unreleased lease expires by itself; it must not hide the outcome.
     await lease.release(request).catch(() => undefined);
+    // A lost lease refuses a finished draft, and explains a failed one.
+    assertOwned();
   }
 }
 

@@ -55,7 +55,7 @@ function rig(overrides: Partial<PipelineCommandDependencies["lease"]> = {}, rese
     heartbeatIntervalMs: 5,
     write: (line: string) => void lines.push(line),
   } as unknown as PipelineCommandDependencies;
-  return { calls, lines, run: () => executePipelineCommand(parsePipelineCommand([], {}), dependencies) };
+  return { calls, lines, dependencies, run: () => executePipelineCommand(parsePipelineCommand([], {}), dependencies) };
 }
 
 test("a pipeline run that loses its lease stops before it pays for a draft", async () => {
@@ -67,6 +67,41 @@ test("a pipeline run that loses its lease stops before it pays for a draft", asy
     await assert.rejects(run(), message);
     assert.deepEqual(calls, ["research", "release"]);
     assert.deepEqual(lines, []);
+  }
+});
+
+test("an automatic run that loses its lease while drafting never publishes", async () => {
+  for (const draft of [
+    async () => ({ draft: { id: "draft", body: "Body" }, generation: {} }),
+    async () => { throw new Error("the draft was refused"); },
+  ]) {
+    const calls: string[] = [];
+    const base = rig();
+    let drafting = false;
+    const dependencies = {
+      ...base.dependencies,
+      telegramConfig: () => ({ channelId: "@channel" }),
+      workflow: {
+        async generateReviewDraft() {
+          drafting = true;
+          await delay(50);
+          return draft();
+        },
+        publishApprovedDraft: async () => void calls.push("publish"),
+      },
+      drafts: { approveDraft: async () => void calls.push("approve") },
+      lease: { ...base.dependencies.lease, renew: async () => !drafting },
+    } as unknown as PipelineCommandDependencies;
+    await assert.rejects(
+      executePipelineCommand(
+        parsePipelineCommand([], { APPROVAL_POLICY: "automatic" }),
+        dependencies,
+      ),
+      /ownership was lost/,
+    );
+    assert.deepEqual(calls, []);
+    assert.deepEqual(base.lines, []);
+    assert.equal(base.calls.at(-1), "release");
   }
 });
 
