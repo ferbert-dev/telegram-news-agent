@@ -374,8 +374,10 @@ export class TypedNewsJobWorkflowAdapter implements TelegramNewsJobWorkflowPort 
   }
 
   /**
-   * Fenced by the job claim. A worker that was replaced while it was slow must
-   * not overwrite its successor's checkpoint, and must stop before publishing.
+   * Fenced by the job claim: a worker that was replaced while it was slow must
+   * not overwrite its successor's checkpoint. A fresh run therefore stops here
+   * before it publishes. A resumed one publishes before its first save; there
+   * the draft's own publication claim is what prevents a second post.
    */
   private async saveCheckpoint(
     job: TelegramNewsJobClaimRow,

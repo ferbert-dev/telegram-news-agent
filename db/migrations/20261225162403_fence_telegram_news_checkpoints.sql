@@ -21,7 +21,9 @@ as $$
 declare
   v_update_id bigint;
 begin
-  -- The row lock makes a concurrent takeover wait until this save is committed.
+  -- The row lock serialises this save with a takeover. A takeover skips the
+  -- locked row and retries on a later poll; a save that comes second waits,
+  -- then sees the new token and returns no row.
   select jobs.request_update_id into v_update_id
   from public.telegram_news_jobs as jobs
   where jobs.id = p_job_id

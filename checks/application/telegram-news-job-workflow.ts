@@ -93,7 +93,8 @@ function harness(
     draftStatus?: string;
     publishResult?: unknown;
     settings?: Record<string, unknown>;
-    claimLost?: boolean;
+    /** The first checkpoint status whose save finds the claim gone. */
+    claimLostAt?: string;
   } = {},
 ) {
   const calls: string[] = [];
@@ -166,7 +167,7 @@ function harness(
       },
       async saveTelegramNewsJobCheckpoint(input: SaveTelegramNewsJobCheckpointInput) {
         calls.push(`saveCheckpoint:${input.status}`);
-        if (options.claimLost) return null;
+        if (options.claimLostAt === input.status) return null;
         saved.push(input);
         stored = checkpointRow({
           status: input.status,
@@ -360,7 +361,7 @@ test("an automatic channel generates a manual draft, then approves and publishes
 });
 
 test("a worker that lost its claim stops at the checkpoint and publishes nothing", async () => {
-  const { adapter, calls } = harness({ claimLost: true });
+  const { adapter, calls } = harness({ claimLostAt: "review_ready" });
 
   await assert.rejects(
     adapter.run(
@@ -371,6 +372,46 @@ test("a worker that lost its claim stops at the checkpoint and publishes nothing
   );
   assert.ok(!calls.includes("approveDraft"));
   assert.ok(!calls.includes("publish"));
+});
+
+test("a claim lost during publication fails the run and leaves review_ready to resume", async () => {
+  const { adapter, saved } = harness({ claimLostAt: "published" });
+
+  await assert.rejects(
+    adapter.run(
+      job({ settings_snapshot: { ...SETTINGS, approvalPolicy: "automatic" } as never }),
+      {},
+    ),
+    /claim was lost before its checkpoint/,
+  );
+  assert.deepEqual(saved.map((entry) => entry.status), ["review_ready"]);
+});
+
+test("the successor records a post its predecessor already published", async () => {
+  const { adapter, calls, saved } = harness({
+    draftStatus: "published",
+    publishResult: {
+      status: "already_published",
+      alreadyPublished: true,
+      publication: { telegram_message_id: 777 },
+    },
+    checkpoints: checkpointRow({
+      settings_snapshot: { ...SETTINGS, approvalPolicy: "automatic" } as never,
+    }),
+  });
+
+  const outcome = await adapter.run(
+    job({ settings_snapshot: { ...SETTINGS, approvalPolicy: "automatic" } as never }),
+    {},
+  );
+
+  assert.deepEqual(outcome, {
+    status: "published",
+    draftId: "draft-1",
+    publicationMessageId: 777,
+  });
+  assert.equal(saved.at(-1)?.publicationMessageId, 777);
+  assert.ok(!calls.includes("approveDraft"));
 });
 
 test("an automatic run resumes from a review_ready checkpoint by publishing, not researching", async () => {

@@ -14,6 +14,20 @@ const enabled = process.env.RUN_DATABASE_INTEGRATION === "1";
 const connectionString =
   process.env.DATABASE_TEST_URL ?? process.env.DATABASE_URL;
 
+async function waitForBlockedSave(pool: Pool, settled: () => boolean) {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    assert.equal(settled(), false, "the save did not wait for the takeover");
+    const { rows } = await pool.query(
+      `select 1 from pg_catalog.pg_stat_activity
+       where datname = current_database() and wait_event_type = 'Lock'
+         and query like '%save_telegram_news_job_checkpoint%'`,
+    );
+    if (rows.length > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.fail("the save never reached the lock");
+}
+
 test(
   "a /news worker that lost its claim cannot overwrite the checkpoint of the worker that took over",
   { skip: !enabled || !connectionString },
@@ -126,13 +140,41 @@ test(
          set claimed_at = now() - interval '31 seconds' where id = $1`,
         [queued.id],
       );
-      const currentJob = await jobs.claimNextTelegramNewsJob({
-        claimToken: randomUUID(),
-        staleAfterSeconds: 30,
-      });
-      assert.equal(currentJob?.id, queued.id);
+      // The takeover is not committed yet when the old worker tries to save: the
+      // row lock must hold that save back until the new token is visible.
+      const takeover = await pool.connect();
+      const currentToken = randomUUID();
+      try {
+        await takeover.query("begin");
+        const { rows } = await takeover.query<{ id: string }>(
+          "select id from public.claim_next_telegram_news_job($1, 30)",
+          [currentToken],
+        );
+        assert.equal(rows[0]?.id, queued.id);
+        let settled = false;
+        const overlapping = checkpoints
+          .saveTelegramNewsJobCheckpoint({
+            jobId: queued.id,
+            claimToken: slowJob!.claim_token,
+            status: "no_candidates",
+            draftId: null,
+            preview: null,
+            windowHours: null,
+            publicationMessageId: null,
+            settingsSnapshot: {},
+          })
+          .finally(() => (settled = true));
+        await waitForBlockedSave(pool, () => settled);
+        await takeover.query("commit");
+        assert.equal(await overlapping, null);
+      } finally {
+        await takeover.query("rollback");
+        takeover.release();
+      }
+      assert.equal(await checkpoints.getTelegramNewsCheckpoint(updateId), null);
+      const currentJob = { ...slowJob!, claim_token: currentToken };
       const outcome = await worker(currentDraftId, "current preview").adapter.run(
-        currentJob!,
+        currentJob,
         {},
       );
       assert.equal(outcome.draftId, currentDraftId);
@@ -143,12 +185,12 @@ test(
       assert.ok(
         await jobs.recordTelegramNewsJobOutcome({
           jobId: queued.id,
-          claimToken: currentJob!.claim_token,
+          claimToken: currentJob.claim_token,
           outcomeStatus: "review_ready",
           draftId: currentDraftId,
         }),
       );
-      for (const claimToken of [slowJob!.claim_token, currentJob!.claim_token]) {
+      for (const claimToken of [slowJob!.claim_token, currentJob.claim_token]) {
         assert.equal(
           await checkpoints.saveTelegramNewsJobCheckpoint({
             jobId: queued.id,
