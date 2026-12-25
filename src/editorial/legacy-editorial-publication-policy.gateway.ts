@@ -50,9 +50,10 @@ type LegacyPublicationPolicyDependencies = {
   aiProvider?: LegacyAiProvider;
 };
 
+/** The caller stores the decision, so each refusal has its own. All three block. */
 function classifyBlockingRelation(
   relation: string,
-): { decision: "block"; reasonCode: string } | null {
+): { decision: "block" | "uncertain"; reasonCode: string } | null {
   if (relation === "main_subject") {
     return {
       decision: "block",
@@ -61,7 +62,7 @@ function classifyBlockingRelation(
   }
   if (relation === "uncertain") {
     return {
-      decision: "block",
+      decision: "uncertain",
       reasonCode: "excluded_topic_uncertain",
     };
   }
@@ -91,7 +92,7 @@ export class LegacyEditorialPublicationPolicyGateway
     const provider = this.dependencies.aiProvider;
     if (!provider || typeof provider.generateStructured !== "function") {
       return {
-        decision: "block",
+        decision: "error",
         topicCode: topicCodes[0],
         reasonCode: "excluded_topic_classifier_error",
         provider: null,
@@ -122,7 +123,7 @@ export class LegacyEditorialPublicationPolicyGateway
     } catch {
       signal?.throwIfAborted();
       return {
-        decision: "block",
+        decision: "error",
         topicCode: topicCodes[0],
         reasonCode: "excluded_topic_classifier_error",
         provider: null,

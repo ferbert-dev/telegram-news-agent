@@ -49,6 +49,19 @@ function assertPipelineRan(rig: {
   );
 }
 
+/** Why the database says a draft was refused before publishing. */
+async function storedRefusal(
+  rig: Pick<Parameters<Parameters<typeof withNewsRig>[1]>[0], "pool">,
+  draftId: string,
+): Promise<unknown> {
+  const { rows } = await rig.pool.query(
+    "select classification, reason_code from public.publication_policy_blocks where draft_id = $1",
+    [draftId],
+  );
+  assert.equal(rows.length, 1, "exactly one refusal must be stored");
+  return rows[0];
+}
+
 /** What the Exa content adapter throws once the day's budget is spent. */
 class QuotaExhausted extends Error {
   constructor() {
@@ -740,6 +753,10 @@ test(
           [draftId],
         );
         assert.equal(rows[0]?.n, 0, "and no publication row may be written");
+        assert.deepEqual(await storedRefusal(rig, draftId), {
+          classification: "main_subject",
+          reason_code: "excluded_topic_main_subject",
+        });
       },
     );
   },
@@ -785,6 +802,10 @@ test(
         });
         assert.notEqual(result.status, "published");
         assert.equal(rig.published.length, 0, "uncertainty must not reach the channel");
+        assert.deepEqual(await storedRefusal(rig, draftId), {
+          classification: "uncertain",
+          reason_code: "excluded_topic_uncertain",
+        });
       },
     );
   },
