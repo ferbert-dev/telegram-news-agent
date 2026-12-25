@@ -97,13 +97,18 @@ test(
     const draftState = async (id: string) => {
       const { rows } = await pool.query(
         `select d.status, d.reviewer_notes, d.approved_at is not null as approved,
-                p.telegram_message_id, p.message_text, p.metadata
+                p.telegram_message_id, p.message_text, p.metadata,
+                b.classification, b.reason_code, b.topic_code, b.publication_path,
+                b.provider, b.model, b.prompt_version,
+                (select count(*)::int from public.ai_usage_events u
+                  where u.article_id = d.article_id) as usage_events
            from public.drafts d
            left join public.published_posts p on p.draft_id = d.id
+           left join public.publication_policy_blocks b on b.draft_id = d.id
           where d.id = $1`,
         [id],
       );
-      return rows[0] as { status: string };
+      return rows[0] as { status: string; classification: string | null };
     };
 
     /** Runs a command once per runtime, each on its own twin of the draft. */
@@ -132,12 +137,17 @@ test(
         return {
           code: result.code,
           stdout: result.stdout.replaceAll(id, "<id>"),
-          stderr: result.stderr.replaceAll(id, "<id>"),
+          // The frozen provider layer logs a refused key twice, the typed one
+          // once. That is its own diagnostic line, not the command's output.
+          stderr: result.stderr
+            .replaceAll(id, "<id>")
+            .replace(/^\{"event":"ai_provider_failed".*\n/gm, ""),
           state,
         };
       };
       const [legacy, typed] = await Promise.all([onTwin("legacy"), onTwin("typed")]);
       assert.deepEqual(typed, legacy);
+      return typed.state;
     };
 
     const compare = async (
@@ -261,15 +271,41 @@ test(
           assert.deepEqual(states[1], states[0]);
           assert.equal(states[1].status, "published");
         }
+        // The id is still taken, so the message is accepted and cannot be saved.
+        await compareOnTwins((id) => ["publish", "--id", id], { code: 1, status: "publishing", output: /^Telegram publication outcome is unresolved after the message was accepted/ }, accept);
       });
 
-      await t.test("a channel with an excluded topic, without an AI key", async () => {
+      await t.test("a channel with an excluded topic", async () => {
         await pool.query(
           "update public.news_bot_settings set excluded_topic_codes = array['war_conflict']::text[] where telegram_channel_id = $1",
           [channelId],
         );
         // The draft stays approved: a missing key is no verdict on its text.
         await compareOnTwins((id) => ["publish", "--id", id], { code: 1, status: "approved", output: /^No AI provider is configured/ });
+
+        const answer = (relation: string) => ({
+          env: {
+            OPENAI_API_KEY: "test",
+            FAKE_TOPIC_RELATION: relation,
+            FAKE_TELEGRAM: "reject",
+          },
+        });
+        for (const [relation, classification] of [
+          ["main_subject", "main_subject"],
+          ["uncertain", "uncertain"],
+          ["unauthorized", "classifier_error"],
+        ]) {
+          const state = await compareOnTwins((id) => ["publish", "--id", id], { code: 0, status: "rejected", output: /was blocked by the excluded-topic policy/ }, answer(relation));
+          assert.equal(state.classification, classification);
+        }
+        // Allowed after the check: the command goes on to Telegram.
+        await compareOnTwins((id) => ["publish", "--id", id], { code: 1, status: "approved", output: /Telegram rejected the publication/ }, answer("unrelated"));
+
+        const { rows } = await pool.query<{ draft_id: string }>(
+          "select draft_id from public.publication_policy_blocks where telegram_channel_id = $1 limit 1",
+          [channelId],
+        );
+        await compare("drafts", ["publish", "--id", rows[0].draft_id], 0);
       });
 
       await t.test("arguments", async () => {
@@ -309,6 +345,8 @@ test(
       });
     } finally {
       const cleanup: [string, unknown[]][] = [
+        ["delete from public.publication_policy_blocks where telegram_channel_id = $1", [channelId]],
+        ["delete from public.ai_usage_events where article_id = any($1::uuid[])", [articleIds]],
         ["delete from public.published_posts where telegram_channel_id = $1", [channelId]],
         ["delete from public.news_bot_settings where telegram_channel_id = $1", [channelId]],
         ["delete from public.articles where id = any($1::uuid[])", [articleIds]],

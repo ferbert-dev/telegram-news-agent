@@ -190,6 +190,11 @@ type PolicyAiProvider = NonNullable<
   LegacyEditorialPublicationPolicyGatewayDependencies["aiProvider"]
 >;
 
+const REFUSAL_DECISIONS = new Map<string, "uncertain" | "error">([
+  ["excluded_topic_uncertain", "uncertain"],
+  ["excluded_topic_classifier_error", "error"],
+]);
+
 /**
  * The excluded-topic check, with its AI provider built on first use: every
  * other command, and a channel without excluded topics, needs no AI key.
@@ -212,10 +217,17 @@ export function createOnDemandTopicPolicy(
         abort(error);
         throw error;
       }
-      return new LegacyEditorialPublicationPolicyGateway({ aiProvider }).evaluate(
-        input,
-        signal,
-      );
+      const decision = await new LegacyEditorialPublicationPolicyGateway({
+        aiProvider,
+      }).evaluate(input, signal);
+      if (decision.decision === "allow") return decision;
+      // The gateway answers "block" for all three refusals and tells them apart
+      // by reason code only, while the use case records the decision. Without
+      // this, an expired AI key is stored as "the article is about the topic".
+      return {
+        ...decision,
+        decision: REFUSAL_DECISIONS.get(decision.reasonCode) ?? decision.decision,
+      };
     },
   };
 }
