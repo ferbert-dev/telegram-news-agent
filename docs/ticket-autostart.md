@@ -16,7 +16,8 @@ flowchart TD
   F -- no --> X[Ends at once]
   F -- yes --> G[Fix and test]
   G --> H[Pull request, review by Codex<br/>or Opus, at most 3 rounds]
-  H --> I[Merge, release, health check]
+  H --> T[Merge, try on the<br/>integration stage]
+  T --> I[Release, health check]
   I --> J[Bot message to the owner,<br/>issue closed]
 ```
 
@@ -38,7 +39,7 @@ The scheduled task lives in the owner's Claude account, not in this repository. 
 | GitHub identity | posts as `ferbert-dev` through the Claude GitHub App; may push `codex/issue-*` and `release/*`, merge and dispatch workflows |
 
 The Claude GitHub App must be installed on the repository. While only the schedule
-starts runs, a ticket waits up to 3 hours, or until 07:17 if it comes after 22:17. The event can be added only by the owner on that page. Every run checks its identity
+starts runs, a ticket waits up to 3 hours, or until 07:17 if it comes after 22:17 (up to an hour in the hourly period, when no other ticket is in work). The event can be added only by the owner on that page. Every run checks its identity
 and push permission before it takes a turn, and ends if they are missing. Before relying on the schedule after a change of account or permissions, prove merge and
 deploy with one small real ticket.
 The issues for errors and outages come from `ops/error-journal-watchdog.sh` and the [watchdog](watchdog.md). Every run also starts the watchdog if its last check is older than 45 minutes.

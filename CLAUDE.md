@@ -144,7 +144,7 @@ production bot grows by roughly 75 MiB during a run. A stage left up squeezes
 production.
 
 ```bash
-gh workflow run deploy.yml -f operation=deploy-integration --ref <branch>
+gh workflow run deploy.yml -f operation=deploy-integration --ref main   # working branches are refused
 gh workflow run deploy.yml -f operation=stop-integration --ref main
 ```
 

@@ -82,9 +82,21 @@ If the issue's text or reason changed, judge it anew. Make these writes yourself
    allowed. Any other change to production (redeploy, manual rollback, restart, reconciling a publication) needs the owner: step 5.
 5. The pull request states scope, checks, rollback and the Agent Run record, and says `Refs #<number>`, not `Closes`: a merged fix is not yet running.
 6. Review, merge and release follow `CLAUDE.md`: Codex or `fallback-reviewer`, at most three rounds, green CI, merge of the reviewed commit. When
-   production code changed, hand the release to `release-manager`.
+   production code changed, try it on the integration stage first (step 8), then hand the release to `release-manager`.
 7. Waiting for CI: always set a reminder of a few minutes, then read the `test` job of the head commit itself. "Check suite completed" also
-   comes for GitGuardian alone, and the event of the green test run may never arrive.
+   comes for GitGuardian alone, and the event of the green test run may never arrive. A manual operation on the same commit adds a skipped `test`
+   job, so take the one from the pull request's own run.
+8. Integration stage: use it when a merged change affects what the running bot does (research, writing, Telegram, database, container), not for
+   documents, CI or operator commands. It has its own bot, channel and database. Your turn is what keeps two runs off it, so never use it without one.
+   Operations are `gh api -X POST repos/ferbert-dev/telegram-news-agent/actions/workflows/deploy.yml/dispatches -f ref=main -f 'inputs[operation]=<name>'`.
+   - After the merge and before the release: `inspect-production`. If the next scheduled post is due within 30 minutes, wait until it is out.
+   - `deploy-integration`, always from `main`: GitHub refuses ticket branches. The stage soon starts its own overdue scheduled post, so
+     look with `inspect-integration` before `run-integration-news`, which fails while another run is going.
+   - Judge the part you changed, with `inspect-integration` and `integration-logs`. One news run is enough, because it costs AI calls.
+   - `stop-integration`, always, also after a failure, and check that it succeeded. If you took over an expired turn, run it first: the earlier run may
+     have left the stage up.
+   - The change fails there: do not release. Fix it in a new pull request. The stage itself does not start, for example for lack of memory: say so in
+     the closing comment and go on.
 
 Never edit frozen `src/*.js` outside the exception in `CLAUDE.md`, weaken or skip a test, retry an uncertain Telegram publication, delete
 production data, or leave the integration stage running.
