@@ -26,6 +26,7 @@ async function enrich(
     // The headline claim comes last, so cutting the tail blindly would lose it.
     text: index === claimSources.length - 1 ? HEADLINE : `Fact number ${index}`,
     sourceUrl,
+    evidenceExcerpt: `Support ${index}`,
   }));
   const service = new EditorialEnrichmentService({
     validateDraft: validateGroundedDraft as unknown as EditorialEnrichmentPorts["validateDraft"],
@@ -50,9 +51,6 @@ async function enrich(
             sourceUrls: [...new Set(claimSources)],
             caveat: "c",
           },
-          evidenceMap: claims.map(({ text, sourceUrl }) => ({
-            claim: text, sourceUrl, evidenceExcerpt: "e",
-          })),
         },
       }),
     },
@@ -70,6 +68,11 @@ test("an article with more claims and sources than a draft holds is kept", async
   assert.equal(outcome.draft.claims[0]?.text, HEADLINE);
   assert.equal(new Set(outcome.draft.claims.map((c) => c.sourceUrl)).size, 6);
   assert.equal(outcome.evidenceMap.length, 17);
+  assert.deepEqual(outcome.evidenceMap[16], {
+    claim: HEADLINE,
+    sourceUrl: claimSources[16],
+    evidenceExcerpt: "Support 16",
+  });
   assert.deepEqual(outcome.draft.sourceUrls, [PRIMARY]);
 });
 

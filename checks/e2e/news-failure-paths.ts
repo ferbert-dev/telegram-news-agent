@@ -887,13 +887,10 @@ test(
             draft: {
               headline,
               telegramText: `${headline}\n\nThe claim rests entirely on a report this pipeline never retrieved, and it should not survive.\n\nSources:\n${invented}`,
-              claims: [{ text: headline, sourceUrl: invented }],
+              claims: [{ text: headline, sourceUrl: invented, evidenceExcerpt: "As reported." }],
               sourceUrls: [invented],
               caveat: "None.",
             },
-            evidenceMap: [
-              { claim: headline, sourceUrl: invented, evidenceExcerpt: "As reported." },
-            ],
           };
         },
       },
