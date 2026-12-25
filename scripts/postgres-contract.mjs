@@ -12,8 +12,8 @@ const contractPath = path.join(root, "db", "contracts", "postgres-17.json");
 const requiredCounts = {
   tables: 27,
   foreignKeys: 32,
-  functionNames: 66,
-  functionSignatures: 68,
+  functionNames: 67,
+  functionSignatures: 69,
 };
 const protectedRoles = new Set(["PUBLIC", "anon", "authenticated"]);
 

@@ -318,7 +318,9 @@ only after its job is stored under the update claim, so `/stats`, `/settings`,
 `/labs`, and review callbacks remain responsive while research runs. PostgreSQL
 permits one executing or delivering job, fences every mutation with a claim
 token, and stores the checkpointed outcome before Telegram delivery. Delivery
-retries never repeat research or channel publication. The existing pipeline
+retries never repeat research or channel publication. A worker that lost its
+claim cannot save a checkpoint, so it cannot overwrite the work of the worker
+that took over. The existing pipeline
 lease still prevents overlap with the scheduler, and a second `/news` request
 is durably recorded as already running instead of starting another search.
 Enable this flag only after the forward migration and Telegram QA; disabling it

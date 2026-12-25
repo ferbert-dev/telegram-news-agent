@@ -4,10 +4,15 @@ import type { Pool } from "pg";
 
 import { DRIZZLE_DB, PG_POOL } from "../database/database.tokens.js";
 import type { DrizzleDatabase } from "../database/drizzle-client.js";
-import { RepositorySupport, toIsoTimestamp } from "../database/repositories/repository-support.js";
+import {
+  postgresRows,
+  RepositorySupport,
+  toIsoTimestamp,
+} from "../database/repositories/repository-support.js";
 import { telegramNewsRequestCheckpoints } from "../database/schema/telegram.js";
 import type {
   SaveTelegramNewsCheckpointInput,
+  SaveTelegramNewsJobCheckpointInput,
   TelegramCheckpointsPersistence,
   TelegramNewsCheckpointRow,
 } from "./telegram-persistence.contracts.js";
@@ -15,6 +20,11 @@ import {
   mapTelegramNewsCheckpointRow,
   type TelegramNewsCheckpointDatabaseRow,
 } from "./telegram-row-mappers.js";
+
+const saveJobCheckpointFunction = postgresRows<TelegramNewsCheckpointDatabaseRow>(
+  "public.save_telegram_news_job_checkpoint",
+  8,
+);
 
 const checkpointSelection = {
   update_id: telegramNewsRequestCheckpoints.updateId,
@@ -124,5 +134,30 @@ export class TelegramCheckpointsRepository
     return mapTelegramNewsCheckpointRow(
       this.one(rows, "Save Telegram news checkpoint") as TelegramNewsCheckpointDatabaseRow,
     );
+  }
+
+  async saveTelegramNewsJobCheckpoint({
+    jobId,
+    claimToken,
+    status,
+    draftId,
+    preview,
+    windowHours,
+    publicationMessageId,
+    settingsSnapshot,
+  }: SaveTelegramNewsJobCheckpointInput): Promise<TelegramNewsCheckpointRow | null> {
+    const operation = "Save Telegram news job checkpoint";
+    const rows = await this.functionRows(operation, saveJobCheckpointFunction, [
+      jobId,
+      claimToken,
+      status,
+      draftId,
+      preview,
+      windowHours,
+      publicationMessageId,
+      settingsSnapshot,
+    ]);
+    const row = this.optionalOne(rows, operation);
+    return row === null ? null : mapTelegramNewsCheckpointRow(row);
   }
 }

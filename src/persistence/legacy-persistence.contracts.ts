@@ -45,7 +45,8 @@ export interface LegacyPersistence
     NewsFeatureFlagsPersistence,
     TelegramSettingsInputPersistence,
     SchedulerPersistence,
-    TelegramCheckpointsPersistence,
+    // Added after the legacy surface was frozen; NewsRepository has no such method.
+    Omit<TelegramCheckpointsPersistence, "saveTelegramNewsJobCheckpoint">,
     TelegramNewsJobsPersistence,
     TelegramReviewSessionsPersistence {
   claimTelegramUpdate(

@@ -138,6 +138,16 @@ export type SaveTelegramNewsCheckpointInput = {
   updated_at?: string | Date;
 };
 
+/** Every field is required: a claimed save replaces the whole checkpoint. */
+export type SaveTelegramNewsJobCheckpointInput = TelegramNewsJobClaimIdentity & {
+  status: TelegramNewsCheckpointStatus;
+  draftId: string | null;
+  preview: string | null;
+  windowHours: number | null;
+  publicationMessageId: number | null;
+  settingsSnapshot: JsonObject;
+};
+
 export type EnqueueTelegramNewsJobInput = {
   updateId: number;
   updateClaimToken: string;
@@ -255,6 +265,10 @@ export interface TelegramCheckpointsPersistence {
   saveTelegramNewsCheckpoint(
     input: SaveTelegramNewsCheckpointInput,
   ): Promise<TelegramNewsCheckpointRow>;
+  /** Saves only for the current execution claim; null means it was lost. */
+  saveTelegramNewsJobCheckpoint(
+    input: SaveTelegramNewsJobCheckpointInput,
+  ): Promise<TelegramNewsCheckpointRow | null>;
 }
 
 export interface TelegramReviewSessionsPersistence {
