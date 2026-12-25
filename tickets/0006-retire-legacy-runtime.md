@@ -41,7 +41,8 @@ only part of it:
 | `legacy-editorial-draft` | `draft.js`, `editorial-enrichment.js`, `article-tags.js`, `telegram.js` |
 | `legacy-editorial-publication` | `telegram.js` |
 | `legacy-notion-audit` | none directly; the composition root builds its finalizer from `notion-audit.js` |
-| `typed-research-execution` | `ai-usage.js`, `excluded-topic-policy.js` (`news-settings.js` ported 2026-09-24; see below) |
+| `legacy-editorial-publication-policy` | `excluded-topic-policy.js` |
+| `typed-research-execution` | `ai-usage.js` (`news-settings.js` ported 2026-09-24; see below) |
 
 `legacy-research-execution` was removed from this table: it and its module
 were deleted (2026-09-24), the one seam with no porting behind it, matching
