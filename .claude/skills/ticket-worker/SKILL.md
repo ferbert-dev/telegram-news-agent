@@ -122,7 +122,6 @@ later scan (with the next watchdog check, which may come only with the next tick
 
 Release the turn, then return to step 1 for the next ticket: at most **one** `claude` issue per run, and at most three tickets in all.
 The owner's usage limit is small, and an empty limit stops everything for hours.
-**Until 2027-01-03 00:00 Europe/Madrid** the owner has limit to spare: check the time, and before then all three tickets may be `claude` issues.
 
 ## 5. When to call the owner
 

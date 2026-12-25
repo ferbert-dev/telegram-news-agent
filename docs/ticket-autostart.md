@@ -23,7 +23,7 @@ flowchart TD
 
 ## How to give it a task
 
-Open an issue in this repository and add the label `claude`, and `P1`, `P2` or `P3` if the order matters. A scheduled run takes one such issue (up to three until 2027-01-03), the most important first. The repository is public: a task with private detail belongs on the
+Open an issue in this repository and add the label `claude`, and `P1`, `P2` or `P3` if the order matters. A scheduled run takes one such issue, the most important first. The repository is public: a task with private detail belongs on the
 [board](https://github.com/users/ferbert-dev/projects/1) instead, which does not start anything.
 
 ## Setup
