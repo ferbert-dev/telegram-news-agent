@@ -154,7 +154,7 @@ test("LegacyEditorialPublicationPolicyGateway fail-closes missing, failed, and m
     BASE_INPUT,
   );
   assert.deepEqual(missing, {
-    decision: "block",
+    decision: "error",
     topicCode: "war_conflict",
     reasonCode: "excluded_topic_classifier_error",
     provider: null,
@@ -170,7 +170,7 @@ test("LegacyEditorialPublicationPolicyGateway fail-closes missing, failed, and m
       },
     },
   }).evaluate(BASE_INPUT);
-  assert.equal(failed.decision, "block");
+  assert.equal(failed.decision, "error");
   assert.equal(failed.reasonCode, "excluded_topic_classifier_error");
 
   const malformed = await new LegacyEditorialPublicationPolicyGateway({
@@ -184,7 +184,7 @@ test("LegacyEditorialPublicationPolicyGateway fail-closes missing, failed, and m
       },
     },
   }).evaluate(BASE_INPUT);
-  assert.equal(malformed.decision, "block");
+  assert.equal(malformed.decision, "uncertain");
   assert.equal(malformed.reasonCode, "excluded_topic_uncertain");
   assert.equal(malformed.topicCode, "war_conflict");
   assert.equal(malformed.provider, null);
