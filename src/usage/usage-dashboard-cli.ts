@@ -4,10 +4,10 @@ import { pathToFileURL } from "node:url";
 
 import { NestFactory } from "@nestjs/core";
 
-import { renderUsageDashboard } from "../telegram-stats.js";
 import { GetDailyUsageDashboardQuery } from "./application/get-daily-usage-dashboard.query.js";
 import { UsageDashboardService } from "./application/usage-dashboard.service.js";
 import { UsageApplicationModule } from "./usage-application.module.js";
+import { renderUsageDashboard } from "./usage-dashboard-text.js";
 
 const DEFAULT_TIME_ZONE = "Europe/Madrid";
 

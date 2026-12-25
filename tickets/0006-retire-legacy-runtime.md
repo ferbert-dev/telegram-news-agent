@@ -89,6 +89,11 @@ and `quiet-hours.js` dropped out with it, because `telegram-settings.js` was
 its last importer on that path. `news-settings.js` is still reached through the
 other legacy modules listed above.
 
+**Re-measured 2026-12-25, after porting the usage dashboard text:** twenty-six
+legacy modules, counted by the same rule. `telegram-stats.js` got a typed twin,
+`src/usage/usage-dashboard-text.ts`, and dropped out. `/stats` and
+`npm run usage:dashboard` were its only typed importers.
+
 ## Acceptance criteria
 
 - v2.0.0 (or a later 2.x) has run in production for at least 72 hours with no
