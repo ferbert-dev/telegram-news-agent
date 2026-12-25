@@ -141,7 +141,7 @@ async function search(
   generate: Generate,
   { excludedTopicCodes = EXCLUDED, processed = [] as string[] } = {},
 ) {
-  const seen = { persisted: [] as string[], curated: [] as string[], logs: [] as string[], rejected: [] as string[],
+  const seen = { persisted: [] as string[], curated: [] as string[], logs: [] as string[], rejected: [] as string[], refusals: [] as Record<string, unknown>[],
     listed: 0, paidSearches: 0, finished: null as null | { resultCount: number; metadata: Record<string, any> } };
   const unused = async () => { throw new Error("unused"); };
   const sources = feeds.map((_, index) => ({
@@ -184,7 +184,11 @@ async function search(
         return { id: input.canonical_url, metadata: {}, ...input };
       },
       async saveRawContent() { return {}; },
-      async transitionArticle(id: string) { seen.rejected.push(id); return {}; },
+      async transitionArticle(id: string, _from: string, _to: string, change: { metadata: Record<string, any> }) {
+        seen.rejected.push(id);
+        seen.refusals.push(change.metadata.excluded_topic_policy);
+        return {};
+      },
       async finishSearchRun(_id: string, details: never) { seen.finished = details; return {}; },
       async failSearchRun() { return {}; },
     } as never,
@@ -260,6 +264,42 @@ test("the full text still decides: a blocked article is rejected and the next on
     answer(!input.requestBudget && evidence++ === 0 ? "uncertain" : "unrelated"));
   assert.equal((result as { selected: { title: string } }).selected.title, `${SECRET} f0 a1`);
   assert.deepEqual(seen.rejected, ["https://p0.example.com/0"]);
+});
+
+test("an article mainly about war is refused with its reason, one that mentions war is allowed", async () => {
+  const war = "Ceasefire talks collapse as the front line moves";
+  const hidden = "What the general said in the interview";
+  const mention = "Chip maker opens a plant that the war had delayed";
+  const found = [
+    "Drone strike kills three in the port city", war, hidden, mention,
+  ].map((title, index) => ({
+    title,
+    url: `https://p0.example.com/${index}`,
+    publishedAt: new Date(NOW.valueOf() - (index + 1) * 3_600_000).toISOString(),
+  }));
+  const { seen, result } = await search([found], async (input) => {
+    const title = titleOf(input);
+    if (title === mention) return answer("incidental");
+    // Only its full text shows what the third one is about.
+    if (title === hidden && input.requestBudget) return answer("unrelated");
+    return answer("main_subject");
+  });
+
+  assert.equal((result as { selected: { title: string } }).selected.title, mention);
+  assert.deepEqual(seen.persisted, [hidden, mention]);
+  assert.deepEqual(seen.rejected, ["https://p0.example.com/2"]);
+  assert.deepEqual(seen.refusals, [{
+    stage: "selected_evidence",
+    policy_codes: EXCLUDED,
+    prompt_version: EXCLUDED_TOPIC_POLICY_PROMPT_VERSION,
+    reason: "semantic_main_subject",
+    policy_code: "war_conflict",
+  }]);
+  const recorded = seen.finished!.metadata.excluded_topic_policy;
+  assert.deepEqual(
+    [recorded.deterministic_blocked_count, recorded.blocked_count, recorded.eligible_count, recorded.evidence_blocked_count],
+    [1, 2, 2, 1],
+  );
 });
 
 test("articles used by earlier runs do not spend the limit", async () => {

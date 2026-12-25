@@ -140,7 +140,13 @@ gh workflow run deploy.yml -f operation=stop-integration
 
 # Run /news without typing it in Telegram. Refuses while a run is in flight,
 # and copies the channel, chat and settings snapshot from the last real run.
+# The excluded topics are read fresh from the channel's settings.
 gh workflow run deploy.yml -f operation=run-integration-news
+
+# Switch the ban on war as a main subject on for the test channel, and off
+# again. Neither can reach production's settings. Switch it off when done.
+gh workflow run deploy.yml -f operation=exclude-integration-war-topic
+gh workflow run deploy.yml -f operation=clear-integration-excluded-topics
 
 # Free a /news job whose worker was killed mid-research — after a deploy, say.
 # Without this the claim stands for the full stale window and every /news on
