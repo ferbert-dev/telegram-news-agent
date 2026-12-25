@@ -96,7 +96,7 @@ function resolveRelativeImport(from: string, specifier: string): string | null {
 }
 
 // These legacy modules have typed twins under src/settings/domain,
-// src/scheduler/domain, src/operations/domain, src/telegram/transport, src/usage, src/database, and src/research/curation. A text grep for ".js"
+// src/scheduler/domain, src/operations/domain, src/telegram/transport, src/usage, src/database, and src/research. A text grep for ".js"
 // would false-negative here: under NodeNext a .ts file importing a .ts twin
 // also uses a ".js" specifier (see CLAUDE.md, "How a task starts"), so this
 // resolves each relative specifier to its actual file on disk instead.
@@ -110,9 +110,11 @@ const FORBIDDEN_LEGACY_SETTINGS_MODULES = new Set([
   path.join(sourceRoot, "database.js"),
   path.join(sourceRoot, "news-curation.js"),
   path.join(sourceRoot, "story-deduplication.js"),
+  path.join(sourceRoot, "feed.js"),
+  path.join(sourceRoot, "safe-fetch.js"),
 ]);
 
-test("no typed module reaches the legacy news-settings, quiet-hours, pipeline-states, excluded-topics, telegram-settings, telegram-stats, database, news-curation, or story-deduplication modules directly", async () => {
+test("no typed module reaches the legacy news-settings, quiet-hours, pipeline-states, excluded-topics, telegram-settings, telegram-stats, database, news-curation, story-deduplication, feed, or safe-fetch modules directly", async () => {
   for (const file of await sourceFiles(sourceRoot)) {
     const source = await readFile(file, "utf8");
     for (const specifier of importsOf(file, source)) {
@@ -461,7 +463,7 @@ test("typed research execution engine has no direct database or legacy-runtime d
   const legacyJsImports = [...gateway.matchAll(/from "\.\.\/([^"/]+\.js)"/g)].map((match) => match[1]);
   assert.deepEqual(
     [...new Set(legacyJsImports)].sort(),
-    ["ai-usage.js", "feed.js"],
+    ["ai-usage.js"],
     "legacy JS reuse must stay exactly this narrow set — extending it is a deliberate change, not an accident",
   );
 

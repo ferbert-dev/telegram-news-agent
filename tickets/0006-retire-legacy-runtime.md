@@ -41,7 +41,8 @@ only part of it:
 | `legacy-editorial-draft` | `draft.js`, `editorial-enrichment.js`, `article-tags.js`, `telegram.js` |
 | `legacy-editorial-publication` | `telegram.js` |
 | `legacy-notion-audit` | none directly; the composition root builds its finalizer from `notion-audit.js` |
-| `typed-research-execution` | `feed.js`, `ai-usage.js`, `excluded-topic-policy.js` (`news-settings.js` ported 2026-09-24; see below) |
+| `legacy-editorial-publication-policy` | `excluded-topic-policy.js` |
+| `typed-research-execution` | `ai-usage.js` (`news-settings.js` ported 2026-09-24; see below) |
 
 `legacy-research-execution` was removed from this table: it and its module
 were deleted (2026-09-24), the one seam with no porting behind it, matching
@@ -111,6 +112,16 @@ dropped out. Its logic already had a typed version in
 `src/research/curation/evidence-curation.engine.ts`; only its two schemas were
 still imported, by `src/research/research-ai-adapter.ts`, and they now live in
 `src/research/curation/story-deduplication-schema.ts`.
+
+**Re-measured 2026-12-26, after porting the URL helpers of the feed module:**
+twenty-one legacy modules, counted by the same rule. `feed.js` dropped out, and
+`safe-fetch.js` with it, because `feed.js` was its last importer on that path.
+Reading feeds already had a typed version in
+`src/research/source-acquisition.gateway.ts`; only the address check, the
+canonical URL and the text hash were still imported, by
+`src/research/typed-research-execution.gateway.ts` and
+`src/composition/sources-cli.ts`. They now live in `src/research/public-url.ts`,
+and the source acquisition gateway uses them instead of its own copy.
 
 ## Acceptance criteria
 
