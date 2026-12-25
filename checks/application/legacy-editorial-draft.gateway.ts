@@ -655,17 +655,14 @@ test("an enriched article carries the topic hashtags legacy assigned to it", asy
               draft: {
                 headline: "A headline that is also a claim",
                 telegramText: "A headline that is also a claim\n\nThe enriched body says something specific and grounded.",
-                claims: [{ text: "A headline that is also a claim", sourceUrl: "https://acme.example/pr" }],
+                claims: [{
+                  text: "A headline that is also a claim",
+                  sourceUrl: "https://acme.example/pr",
+                  evidenceExcerpt: "The source supports it.",
+                }],
                 sourceUrls: ["https://acme.example/pr"],
                 caveat: "Nothing further is settled.",
               },
-              evidenceMap: [
-                {
-                  claim: "The headline, in the article's own framing",
-                  sourceUrl: "https://acme.example/pr",
-                  evidenceExcerpt: "The source supports it.",
-                },
-              ],
             },
             provider: "fake",
             model: "fake",
