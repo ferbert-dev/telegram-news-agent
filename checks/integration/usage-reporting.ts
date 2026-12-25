@@ -174,3 +174,75 @@ test(
     }
   },
 );
+
+test(
+  "A role that does not own the usage table can save the same response twice",
+  { skip: !enabled || !connectionString },
+  async () => {
+    // One connection, so that the transaction and its role cover every query.
+    const pool = new Pool({ connectionString, max: 1, idleTimeoutMillis: 0 });
+    const repository = new UsageReportingRepository(
+      pool,
+      createDrizzleDatabase(pool),
+    );
+    const responseId = `resp-${randomUUID()}`;
+
+    try {
+      const rights = await pool.query<{
+        owner: string;
+        whole_table: boolean;
+        columns: string[];
+      }>(
+        `select
+           pg_get_userbyid(relation.relowner) as owner,
+           has_table_privilege('service_role', relation.oid, 'UPDATE')
+             as whole_table,
+           array(
+             select attribute.attname::text
+             from pg_attribute as attribute
+             where attribute.attrelid = relation.oid
+               and attribute.attnum > 0
+               and not attribute.attisdropped
+               and has_column_privilege(
+                 'service_role', relation.oid, attribute.attnum, 'UPDATE'
+               )
+           ) as columns
+         from pg_class as relation
+         where relation.oid = 'public.ai_usage_events'::regclass`,
+      );
+      assert.notEqual(rights.rows[0].owner, "service_role");
+
+      await pool.query("begin");
+      // Row-level security has no policy here and would refuse the row before
+      // the table rights are tested. The rollback below switches it back on.
+      await pool.query(
+        "alter table public.ai_usage_events disable row level security",
+      );
+      await pool.query("set local role service_role");
+
+      const input = {
+        provider: "openai",
+        providerResponseId: responseId,
+        model: "gpt-5.4-2026-03-05",
+        operation: "news_search",
+        inputTokens: 100,
+      };
+      const first = await repository.recordAiUsage(input);
+      const repeated = await repository.recordAiUsage({
+        ...input,
+        model: "must-not-overwrite",
+        inputTokens: 999,
+      });
+      assert.equal(repeated.id, first.id);
+      assert.equal(repeated.model, first.model);
+      assert.equal(repeated.input_tokens, 100);
+
+      // Saved usage stays unchangeable apart from the column the save rewrites.
+      assert.equal(rights.rows[0].whole_table, false);
+      assert.deepEqual(rights.rows[0].columns, ["provider_response_id"]);
+    } finally {
+      await pool.query("rollback").catch(() => {});
+      await pool.end();
+    }
+  },
+);
