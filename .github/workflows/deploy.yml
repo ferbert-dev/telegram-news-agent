@@ -815,9 +815,9 @@ jobs:
           for (const r of searchRuns.rows) console.log(`SearchRun id=${r.id} status=${r.status} error_present=${Boolean(r.error)} results=${r.result_count} curation=${JSON.stringify(r.candidate_curation ?? null)} started=${r.started_at?.toISOString?.() ?? r.started_at} finished=${r.finished_at?.toISOString?.() ?? r.finished_at ?? "none"}`);
           // The excluded-topic check: how many articles and model requests it
           // took, what it refused, and every refusal just before publishing.
-          const topicPolicy = await client.query(`select id, metadata->>'reason' as reason, metadata->'excluded_topic_policy' as policy from public.search_runs where metadata ? 'excluded_topic_policy' order by started_at desc limit 5`);
-          if (!topicPolicy.rows.length) console.log("ExcludedTopicPolicy (no run with an excluded topic)");
-          for (const r of topicPolicy.rows) console.log(`ExcludedTopicPolicy search_run_id=${r.id} reason=${r.reason ?? "none"} policy=${JSON.stringify(r.policy)}`);
+          // A failed run keeps its settings but records no result of the check.
+          const topicPolicy = await client.query(`select id, status, started_at, metadata->>'reason' as reason, metadata->'news_settings'->'excludedTopicCodes' as excluded, metadata->'excluded_topic_policy' as policy from public.search_runs order by started_at desc limit 5`);
+          for (const r of topicPolicy.rows) console.log(`ExcludedTopicPolicy search_run_id=${r.id} started=${r.started_at?.toISOString?.() ?? r.started_at} status=${r.status} excluded=[${(r.excluded ?? []).join(",")}] reason=${r.reason ?? "none"} policy=${r.policy ? JSON.stringify(r.policy) : "not recorded"}`);
           const refusedArticles = await client.query(`select title, metadata->'excluded_topic_policy' as policy, updated_at from public.articles where metadata ? 'excluded_topic_policy' order by updated_at desc limit 5`);
           for (const r of refusedArticles.rows) console.log(`ExcludedArticle stage=${r.policy?.stage} topic=${r.policy?.policy_code ?? "none"} reason=${r.policy?.reason ?? "none"} title=${JSON.stringify(r.title)} at=${r.updated_at?.toISOString?.() ?? r.updated_at}`);
           const policyBlocks = await client.query(`select draft_id, stage, publication_path, topic_code, classification, reason_code, created_at from public.publication_policy_blocks order by created_at desc limit 5`);
@@ -1239,7 +1239,10 @@ jobs:
             `select telegram_channel_id, excluded_topic_codes, version, updated_by
                from public.news_bot_settings order by telegram_channel_id`);
           const wanted = (process.env.EXCLUDED_TOPICS ?? "").split(",").filter(Boolean);
-          if (rows.length === 0) console.log("ExcludedTopics (no settings rows)");
+          if (rows.length === 0) {
+            console.log("ExcludedTopics (no settings rows)");
+            if (wanted.length) process.exitCode = 1;
+          }
           for (const row of rows) {
             if ((row.excluded_topic_codes ?? []).join(",") === wanted.join(",")) {
               console.log(`ExcludedTopics channel=${row.telegram_channel_id} already [${wanted.join(",")}]; nothing to do`);
