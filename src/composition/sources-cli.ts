@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { CatalogApplicationModule } from "../catalog/catalog-application.module.js";
 import { CatalogService } from "../catalog/application/catalog.service.js";
 import type { CatalogPersistence } from "../catalog/catalog-persistence.js";
-import { assertPublicHttpUrl } from "../feed.js";
+import { assertPublicHttpUrl } from "../research/public-url.js";
 import { OperationsPersistenceModule } from "../operations/operations-persistence.module.js";
 import {
   commandReference,

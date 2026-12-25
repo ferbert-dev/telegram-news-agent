@@ -3,7 +3,6 @@ import { Inject, Injectable, Optional } from "@nestjs/common";
 
 import { newsSettingsSnapshot, normalizeNewsSettings } from "../settings/domain/news-settings.js";
 import { recordAiUsageEvents } from "../ai-usage.js";
-import { hashText, canonicalizeUrl, assertPublicHttpUrl } from "../feed.js";
 
 import type { AiProviderResult } from "../ai/ai-provider.contracts.js";
 import type { FallbackAiProvider } from "../ai/ai-provider-composition.js";
@@ -31,6 +30,7 @@ import {
   screenTitles,
   type PolicyAudit,
 } from "./excluded-topic-policy.js";
+import { assertPublicHttpUrl, canonicalizeUrl, hashText } from "./public-url.js";
 import { SOURCE_ACQUISITION } from "./source-acquisition.tokens.js";
 import type { ArticleContentPort } from "./content/article-content.contracts.js";
 import { ARTICLE_CONTENT_PORT } from "./content/article-content.tokens.js";
