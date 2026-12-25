@@ -54,7 +54,9 @@ One run works at a time across the whole repository. Turns are comments by `ferb
 3. Your comment must show `ferbert-dev` as its author. If it does not, this session has the wrong GitHub identity: remove it, end, and say so.
    Wait 20 seconds and read the comments again. The live turn with the **lowest comment id** wins. If it is not yours, or you cannot see yours,
    change your first line to `<!-- ticket-turn released -->` and end.
-4. Read the issue again. If it is closed or no longer eligible, release the turn and go back to step 1.
+4. Did an earlier turn run out without being released? That run may have left the integration stage up beside production. Run `stop-integration` now
+   (step 3.8 says how; it is harmless when nothing is up) and check that it succeeded, whatever your ticket is about.
+5. Read the issue again. If it is closed or no longer eligible, release the turn and go back to step 1.
 
 Keep the turn by editing the comment at least once an hour, for example before each wait for CI. **Before every push, merge, release or issue change**, check that
 your turn is still live and still wins, and that the issue is still open and eligible. If your turn ran out, do not revive it: stop.
@@ -89,14 +91,16 @@ If the issue's text or reason changed, judge it anew. Make these writes yourself
 8. Integration stage: use it when a merged change affects what the running bot does (research, writing, Telegram, database, container), not for
    documents, CI or operator commands. It has its own bot, channel and database. Your turn is what keeps two runs off it, so never use it without one.
    Operations are `gh api -X POST repos/ferbert-dev/telegram-news-agent/actions/workflows/deploy.yml/dispatches -f ref=main -f 'inputs[operation]=<name>'`.
+   They share one queue with the CI of `main`, and a new one cancels a waiting one. So before each, check that no run of `deploy.yml` on `main` is
+   queued, pending or in progress, the CI of your merge included, and wait for each to finish before the next.
    - After the merge and before the release: `inspect-production`. If the next scheduled post is due within 30 minutes, wait until it is out.
    - `deploy-integration`, always from `main`: GitHub refuses ticket branches. The stage soon starts its own overdue scheduled post, so
      look with `inspect-integration` before `run-integration-news`, which fails while another run is going.
    - Judge the part you changed, with `inspect-integration` and `integration-logs`. One news run is enough, because it costs AI calls.
-   - `stop-integration`, always, also after a failure, and check that it succeeded. If you took over an expired turn, run it first: the earlier run may
-     have left the stage up.
-   - The change fails there: do not release. Fix it in a new pull request. The stage itself does not start, for example for lack of memory: say so in
-     the closing comment and go on.
+   - `stop-integration`, always, also after a failure, and check that it succeeded.
+   - The change fails there, or a migration or the bot does not start, or the cause is unknown: do not release. Fix it in a new pull request. Only when
+     the log shows that the host or GitHub refused before the new version started, for example for lack of memory, go on and say so in the closing
+     comment.
 
 Never edit frozen `src/*.js` outside the exception in `CLAUDE.md`, weaken or skip a test, retry an uncertain Telegram publication, delete
 production data, or leave the integration stage running.
