@@ -3,7 +3,7 @@ import "reflect-metadata";
 import { Module, type Provider } from "@nestjs/common";
 import type { Pool } from "pg";
 
-import { createDatabaseClient } from "../database.js";
+import { createDatabaseClient } from "./database-client.js";
 import {
   createDrizzleDatabase,
   type DrizzleDatabase,
