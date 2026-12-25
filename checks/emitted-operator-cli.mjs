@@ -29,3 +29,18 @@ for (const cli of ["sources", "drafts"]) {
   assert.match(listed.stderr, /ECONNREFUSED/);
   assert.ok(!listed.stderr.includes("operator-secret"));
 }
+
+// These two take no command name, so a refused argument and a refused
+// connection show that their entry points work.
+const badArgument = run("pipeline", ["--window-hours", "x"], unreachable);
+assert.equal(badArgument.status, 1);
+assert.equal(badArgument.stderr, "--window-hours must be a positive number\n");
+const pipeline = run("pipeline", [], { ...unreachable, OPENAI_API_KEY: "test" });
+assert.equal(pipeline.status, 1);
+assert.equal(pipeline.stdout, "");
+assert.match(pipeline.stderr, /ECONNREFUSED/);
+assert.ok(!pipeline.stderr.includes("operator-secret"));
+
+const telegram = run("telegram-check", [], {});
+assert.equal(telegram.status, 1);
+assert.equal(telegram.stderr, "TELEGRAM_BOT_TOKEN is required\n");

@@ -122,19 +122,22 @@ Sources are never deleted automatically. Three consecutive fetch failures
 quarantine a source for 24 hours; five quarantine it for seven days. A later
 successful fetch clears the quarantine.
 
-`sources` and `drafts` run on TypeScript: the npm script builds first and starts
+`sources`, `drafts`, `pipeline:run` and `telegram:check` run on TypeScript: the npm script builds first and starts
 `dist/composition/`. In the production container, which has no compiler, start
 the built file:
 
 ```bash
 docker compose exec bot node dist/composition/sources-cli.js list
 docker compose exec bot node dist/composition/drafts-cli.js list
+docker compose exec bot node dist/composition/telegram-check-cli.js
 ```
 
-Each command is recorded in `management.agent_runs` as `operator_sources` or
-`operator_drafts`, with its name, the id and the outcome. They no longer need
-the Notion keys, and a failed record only prints a warning. The frozen versions,
-`src/sources-cli.js` and `src/drafts-cli.js`, stay as part of the rollback.
+Each command is recorded in `management.agent_runs` as `operator_sources`,
+`operator_drafts` or `operator_pipeline`, with its name, the id and the outcome;
+`telegram:check` needs no database and leaves no record. They no longer need
+the Notion keys, and a failed record only prints a warning. The frozen versions
+(`src/sources-cli.js`, `src/drafts-cli.js`, `src/pipeline-cli.js` and
+`src/telegram-check.js`) stay as part of the rollback.
 
 Review and publish the resulting draft:
 
@@ -145,9 +148,9 @@ npm run drafts -- approve --id <draft-id>
 npm run drafts -- publish --id <draft-id>
 ```
 
-The pipeline creates and finalizes a Notion `Agent Runs` audit record for every
-execution and fails closed if audit logging cannot start. It uses a 15-minute
-database lease to prevent overlapping runs.
+`pipeline:run` searches with the same engine as the bot, but with default
+settings instead of the channel's own. It uses the same 15-minute database lease
+as `/news` and the schedule, so runs cannot overlap.
 Publication is idempotent per draft. An uncertain Telegram response leaves the
 draft in `publishing` for manual reconciliation instead of retrying blindly.
 

@@ -26,6 +26,7 @@ import { createRuntimeApplicationContext } from "../runtime/runtime-bootstrap.js
 import { getTelegramConfig } from "../telegram.js";
 import {
   commandReference,
+  inTelegramWording,
   reportOperatorFailure,
   requiredArgument,
   runOperatorCommand,
@@ -42,25 +43,6 @@ const COMMANDS = [
   "reconcile-sent",
   "reconcile-not-sent",
 ] as const;
-
-/**
- * The use case speaks of a transport-neutral "publication"; the operator reads
- * the words the runbooks quote, which name Telegram.
- */
-const TELEGRAM_WORDING = new Map([
-  [
-    "Publication was rejected; draft was released for retry",
-    "Telegram rejected the publication; draft was released for retry",
-  ],
-  [
-    "Publication outcome is unresolved; draft remains in publishing state for manual reconciliation",
-    "Telegram publication outcome is unresolved; draft remains in publishing state for manual reconciliation",
-  ],
-  [
-    "Publication outcome is unresolved after the message was accepted; draft remains in publishing state for manual reconciliation",
-    "Telegram publication outcome is unresolved after the message was accepted; draft remains in publishing state for manual reconciliation",
-  ],
-]);
 
 export type DraftsCommandDependencies = {
   drafts: Pick<
@@ -131,19 +113,14 @@ export async function executeDraftsCommand(
 
   if (command === "publish") {
     const { channelId } = telegramConfig();
-    let result;
-    try {
-      result = await workflow.publishApprovedDraft({
+    const result = await inTelegramWording(() =>
+      workflow.publishApprovedDraft({
         draftId: id,
         channelId,
         publicationPath: "drafts_cli",
         ...(signal ? { signal } : {}),
-      });
-    } catch (error) {
-      const wording =
-        error instanceof Error ? TELEGRAM_WORDING.get(error.message) : undefined;
-      throw wording ? new Error(wording, { cause: error }) : error;
-    }
+      }),
+    );
     if (result.status === "published") {
       write(`Published Telegram message ${result.publication.telegram_message_id}.`);
     } else if (result.status === "already_published") {
