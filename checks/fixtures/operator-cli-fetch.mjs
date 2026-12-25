@@ -17,6 +17,9 @@ globalThis.fetch = async (input, init) => {
   }
   if (url.hostname === process.env.FAKE_NEWS_HOST) return newsResponse(url);
   // The other registered sources answer, and have nothing new.
+  if (process.env.FAKE_NEWS_HOST && url.hostname === "api.gdeltproject.org") {
+    return Response.json({ articles: [] });
+  }
   if (process.env.FAKE_NEWS_HOST && !url.hostname.startsWith("api.")) return feed("");
   if (url.hostname === "api.telegram.org" && url.pathname.endsWith("/getMe")) {
     if (process.env.FAKE_TELEGRAM === "unauthorized") {
