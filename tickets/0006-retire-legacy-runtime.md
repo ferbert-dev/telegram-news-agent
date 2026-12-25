@@ -94,6 +94,11 @@ legacy modules, counted by the same rule. `telegram-stats.js` got a typed twin,
 `src/usage/usage-dashboard-text.ts`, and dropped out. `/stats` and
 `npm run usage:dashboard` were its only typed importers.
 
+**Re-measured 2026-12-25, after porting the PostgreSQL pool factory:**
+twenty-five legacy modules, counted by the same rule. `database.js` got a typed
+twin, `src/database/database-client.ts`, and dropped out. `DatabaseModule` was
+its only typed importer.
+
 ## Acceptance criteria
 
 - v2.0.0 (or a later 2.x) has run in production for at least 72 hours with no
