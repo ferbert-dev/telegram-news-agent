@@ -57,6 +57,10 @@ settings button carries the settings version it was drawn from; one drawn from
 an older version changes nothing and says so. The panel adds no table: it only
 reads, and every write goes through the use case the older command uses.
 
+The start-up requests to Telegram are tried again for up to 45 seconds when the
+network fails or Telegram answers with a server error or a rate limit. A wrong
+token or a set webhook stops the start at once.
+
 At startup the bot registers its command menu with Telegram, `/panel` first. A
 failure there is logged as `bot_commands_not_registered` and does not stop the
 start. The panel exists only in the typed runtime; after a rollback to the legacy
