@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { Exa } from "exa-js";
 
-import { exaUsageEvent } from "../../ai-usage.js";
+import { exaUsageEvent } from "../../telemetry/ai-usage.adapters.js";
 import { getExaProviderConfig } from "../../exa-provider.js";
 import type { CorroborationSearchPort } from "./evidence-corroboration.contracts.js";
 import { exaFactSearchPort } from "./exa-fact-search.adapter.js";

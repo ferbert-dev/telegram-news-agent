@@ -96,7 +96,7 @@ function resolveRelativeImport(from: string, specifier: string): string | null {
 }
 
 // These legacy modules have typed twins under src/settings/domain,
-// src/scheduler/domain, src/operations/domain, src/telegram/transport, src/usage, src/database, and src/research. A text grep for ".js"
+// src/scheduler/domain, src/operations/domain, src/telegram/transport, src/usage, src/telemetry, src/database, and src/research. A text grep for ".js"
 // would false-negative here: under NodeNext a .ts file importing a .ts twin
 // also uses a ".js" specifier (see CLAUDE.md, "How a task starts"), so this
 // resolves each relative specifier to its actual file on disk instead.
@@ -118,9 +118,10 @@ const FORBIDDEN_LEGACY_SETTINGS_MODULES = new Set([
   path.join(sourceRoot, "telegram-polling.js"),
   path.join(sourceRoot, "telegram-labs.js"),
   path.join(sourceRoot, "editor.js"),
+  path.join(sourceRoot, "ai-usage.js"),
 ]);
 
-test("no typed module reaches the legacy news-settings, quiet-hours, pipeline-states, excluded-topics, telegram-settings, telegram-stats, database, news-curation, story-deduplication, feed, safe-fetch, telegram-status, ai-provider, excluded-topic-policy, telegram-polling, telegram-labs, or editor modules directly", async () => {
+test("no typed module reaches the legacy news-settings, quiet-hours, pipeline-states, excluded-topics, telegram-settings, telegram-stats, database, news-curation, story-deduplication, feed, safe-fetch, telegram-status, ai-provider, excluded-topic-policy, telegram-polling, telegram-labs, editor, or ai-usage modules directly", async () => {
   for (const file of await sourceFiles(sourceRoot)) {
     const source = await readFile(file, "utf8");
     for (const specifier of importsOf(file, source)) {
@@ -445,14 +446,11 @@ test("legacy research compatibility adapter is deleted and unreferenced, and the
 // (it's a *.gateway.ts, not *-application*/*.service.ts/*.use-case.ts), so
 // the generic application-layer scanner above never runs against it — even
 // though it IS orchestration logic in the sense that guard cares about. It
-// also reaches directly into a handful of legacy JS modules, which CLAUDE.md
-// otherwise reserves for legacy-*.gateway.ts files. Both are deliberate,
-// reviewed exceptions (the file composes typed child slices and reuses only
-// pure, stateless legacy helpers with no persistence/network of their own) —
-// this test makes that exception explicit and narrow rather than an
-// unenforced gap: it fails if the exact allowed import set drifts, or if the
-// forbidden database/legacy-runtime/provider-SDK/HTTP surface ever appears.
-test("typed research execution engine has no direct database or legacy-runtime dependency and its legacy JS reuse stays narrow", async () => {
+// used to reach a handful of legacy JS modules, which CLAUDE.md reserves for
+// legacy-*.gateway.ts files; the last one was ported on 2026-12-26. This test
+// fails if any comes back, or if the forbidden
+// database/legacy-runtime/provider-SDK/HTTP surface ever appears.
+test("typed research execution engine has no direct database or legacy-runtime dependency and reuses no legacy JS", async () => {
   const gateway = await readFile(
     path.join(sourceRoot, "research/typed-research-execution.gateway.ts"),
     "utf8",
@@ -469,8 +467,8 @@ test("typed research execution engine has no direct database or legacy-runtime d
   const legacyJsImports = [...gateway.matchAll(/from "\.\.\/([^"/]+\.js)"/g)].map((match) => match[1]);
   assert.deepEqual(
     [...new Set(legacyJsImports)].sort(),
-    ["ai-usage.js"],
-    "legacy JS reuse must stay exactly this narrow set — extending it is a deliberate change, not an accident",
+    [],
+    "the gateway no longer reuses legacy JS — use or write a typed twin instead",
   );
 
   assert.match(gateway, /recordAiUsage/);

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Inject, Injectable, Optional } from "@nestjs/common";
 
 import { newsSettingsSnapshot, normalizeNewsSettings } from "../settings/domain/news-settings.js";
-import { recordAiUsageEvents } from "../ai-usage.js";
+import { recordAiUsageEvents } from "../telemetry/ai-usage.adapters.js";
 
 import type { AiProviderResult } from "../ai/ai-provider.contracts.js";
 import type { FallbackAiProvider } from "../ai/ai-provider-composition.js";
@@ -63,6 +63,23 @@ const MAX_STORY_HISTORY = 100;
 // The paid-call ceiling, imported rather than restated. It was a separate
 // literal here, which is why raising either copy alone silently did nothing.
 const MAX_SEMANTIC_STORY_AI_CALLS = SEMANTIC_ATTEMPT_CEILING;
+
+/**
+ * Usage events arrive here typed as whatever each step declares (`unknown[]`,
+ * `RecordAiUsageInput[]`), while all of them are the providers' own usage
+ * events. The recorder reads them field by field, so this is the one cast.
+ */
+function recordProviderUsage(
+  repository: Parameters<typeof recordAiUsageEvents>[0],
+  usageEvents: readonly unknown[] | null | undefined,
+  context: Parameters<typeof recordAiUsageEvents>[2],
+): ReturnType<typeof recordAiUsageEvents> {
+  return recordAiUsageEvents(
+    repository,
+    usageEvents as Parameters<typeof recordAiUsageEvents>[1],
+    context,
+  );
+}
 
 export class NoResearchCandidatesError extends Error {
   constructor(message: string) {
@@ -357,7 +374,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
         articleId: string | null = null,
       ): Promise<void> => {
         excludedTopicAudits.push(audit);
-        await recordAiUsageEvents(usageRepository, usageEvents, {
+        await recordProviderUsage(usageRepository, usageEvents, {
           channelId: channelId,
           searchRunId: run.id,
           articleId,
@@ -633,7 +650,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
           // bypassed (see module design notes), so nothing else records this
           // call's usage. Must record it here, matching research.js's own
           // explicit recordAiUsageEvents call after discoveryProvider.searchNews.
-          await recordAiUsageEvents(usageRepository, searchResult.usageEvents, {
+          await recordProviderUsage(usageRepository, searchResult.usageEvents, {
             channelId,
             searchRunId: run.id,
           } as never);
@@ -691,7 +708,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
             throw Object.assign(new Error("Curation provider is not configured"), { code: "curation_not_configured" });
           }
           candidateCuration = { ...result, outcome: "ai_ranked", traceId: curationTraceId };
-          await recordAiUsageEvents(usageRepository, result.usageEvents, {
+          await recordProviderUsage(usageRepository, result.usageEvents, {
             channelId: channelId,
             searchRunId: run.id,
           } as never);
@@ -711,7 +728,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
             // Observability is best-effort and must not alter curation.
           }
         } catch (error) {
-          await recordAiUsageEvents(usageRepository, (error as { usageEvents?: unknown[] })?.usageEvents, {
+          await recordProviderUsage(usageRepository, (error as { usageEvents?: unknown[] })?.usageEvents, {
             channelId: channelId,
             searchRunId: run.id,
           } as never);
@@ -925,7 +942,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
           continue;
         }
         if (storyDecision.classifierAttempted) storyDeduplication.aiCalls += 1;
-        await recordAiUsageEvents(usageRepository, storyDecision.usageEvents, {
+        await recordProviderUsage(usageRepository, storyDecision.usageEvents, {
           channelId,
           searchRunId: run.id,
           articleId: candidate.article.id,
@@ -1063,7 +1080,7 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
                 retrievedBy: "content-service",
               };
             }
-            await recordAiUsageEvents(usageRepository, content?.usageEvents, {
+            await recordProviderUsage(usageRepository, content?.usageEvents, {
               channelId,
               searchRunId: run.id,
               articleId: candidate.article.id,
