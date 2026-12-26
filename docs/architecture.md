@@ -297,7 +297,7 @@ use-case reaches a legacy JS module. They are listed here because they are the
 surface that has to disappear before `src/*.js` can, and not before.
 
 ```text
-legacy-editorial-draft        -> draft.js . editorial-enrichment.js . article-tags.js . telegram.js
+legacy-editorial-draft        -> draft.js . editorial-enrichment.js . telegram.js
 legacy-editorial-publication  -> telegram.js
 ```
 

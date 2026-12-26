@@ -96,7 +96,7 @@ function resolveRelativeImport(from: string, specifier: string): string | null {
 }
 
 // These legacy modules have typed twins under src/settings/domain,
-// src/scheduler/domain, src/operations/domain, src/telegram/transport, src/usage, src/telemetry, src/database, and src/research. A text grep for ".js"
+// src/scheduler/domain, src/operations/domain, src/telegram/transport, src/usage, src/telemetry, src/database, src/editorial, and src/research. A text grep for ".js"
 // would false-negative here: under NodeNext a .ts file importing a .ts twin
 // also uses a ".js" specifier (see CLAUDE.md, "How a task starts"), so this
 // resolves each relative specifier to its actual file on disk instead.
@@ -119,9 +119,10 @@ const FORBIDDEN_LEGACY_SETTINGS_MODULES = new Set([
   path.join(sourceRoot, "telegram-labs.js"),
   path.join(sourceRoot, "editor.js"),
   path.join(sourceRoot, "ai-usage.js"),
+  path.join(sourceRoot, "article-tags.js"),
 ]);
 
-test("no typed module reaches the legacy news-settings, quiet-hours, pipeline-states, excluded-topics, telegram-settings, telegram-stats, database, news-curation, story-deduplication, feed, safe-fetch, telegram-status, ai-provider, excluded-topic-policy, telegram-polling, telegram-labs, editor, or ai-usage modules directly", async () => {
+test("no typed module reaches the legacy news-settings, quiet-hours, pipeline-states, excluded-topics, telegram-settings, telegram-stats, database, news-curation, story-deduplication, feed, safe-fetch, telegram-status, ai-provider, excluded-topic-policy, telegram-polling, telegram-labs, editor, ai-usage, or article-tags modules directly", async () => {
   for (const file of await sourceFiles(sourceRoot)) {
     const source = await readFile(file, "utf8");
     for (const specifier of importsOf(file, source)) {

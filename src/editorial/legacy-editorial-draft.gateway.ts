@@ -41,8 +41,8 @@ export const LEGACY_EDITORIAL_ENRICHMENT_PORTS: EditorialEnrichmentPorts = {
   measureSimilarity:
     legacyMeasureEditorialSimilarity as EditorialEnrichmentPorts["measureSimilarity"],
 };
-import { appendTopicHashtags, renderTopicHashtags } from "../article-tags.js";
 import { linklessProse, withSourceBlock } from "./single-source.js";
+import { appendTopicHashtags, renderTopicHashtags } from "./topic-hashtags.js";
 import { validateMessage } from "../telegram.js";
 
 const ARTICLE_TAGS_FEATURE_KEY = "article_tags";
@@ -458,7 +458,7 @@ function stripPublishingFurniture(
     /\n\s*(?:Знайшов і підготував для вас:|Found and prepared for you by|Für Sie gefunden und aufbereitet von)[^\n]*/giu;
   // Nothing assigned means no line, and no reason to read the catalog at all.
   const hashtags = topicAssignments.length
-    ? (renderTopicHashtags(topicAssignments, tagging, { languageCode }) as string)
+    ? renderTopicHashtags(topicAssignments, tagging, { languageCode })
     : "";
   let prose = body.replace(creditPattern, "").trimEnd();
   // Taken off here and put back below: legacy writes the line after the source
@@ -602,7 +602,7 @@ export class LegacyEditorialDraftGateway implements EditorialDraftGateway {
         request.topicAssignments,
         request.tagging,
         { languageCode: request.languageCode },
-      ) as string;
+      );
       validateMessage(body);
     } catch (error) {
       return baselineOnly(
