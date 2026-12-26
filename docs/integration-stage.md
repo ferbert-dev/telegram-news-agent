@@ -98,14 +98,14 @@ Swap was off in that test, and no process was killed. On the host the stage's
 database read 21 to 39 MiB in 15 inspections, news runs included. 96m
 keeps more than twice that. The bot's 224m stays: it peaked at 150 MiB.
 
-That was thin even with production on the legacy runtime, and it is why the
-stage has a rule:
+At 416 MiB the stage fits with 10 to 77 MiB to spare while production is idle.
+That is thin, and it is why the stage has a rule:
 
 > **The integration stage is for tests only.** Bring it up for a test and stop
 > it (`stop-integration`) as soon as the test is done. Never leave it running
 > beside production -- not overnight, not between sessions.
 
-Since v2.0.0 production runs the NestJS runtime, and the margin is gone.
+A production run can use up that margin.
 Measured on 2026-09-10 with the stage down and production idle: 450 MiB
 available, production's bot at 77 MiB. The guard still said `fits`
 because it measures at deploy time, when production is quiet. On the
