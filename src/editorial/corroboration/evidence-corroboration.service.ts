@@ -154,7 +154,7 @@ export class EvidenceCorroborationService {
           // detail is before repeating it as current.
           publishedAt: source.publishedAt ?? null,
           // Never primary: an independent report is not the subject's own
-          // announcement, and draft.js ranks those differently on purpose.
+          // announcement, and the draft module ranks those differently on purpose.
           primary: false,
           verificationStatus: "web_source",
         });
@@ -164,7 +164,7 @@ export class EvidenceCorroborationService {
     const publishers = [...found.keys()];
     const strongPublishers = [...strong];
 
-    // draft.js takes the WEAKEST status in the set, so an original left as
+    // The draft module takes the WEAKEST status in the set, so an original left as
     // `unverified_community` keeps the UNVERIFIED TREND headline and the "could
     // not be independently read" caveat however much corroboration was found.
     // Clearing it is what lifts the caveat -- and it is done ONLY when the

@@ -302,7 +302,7 @@ export type LegacyEditorialDraftGatewayDependencies = {
   enrichment?: EditorialEnrichmentService;
   /**
    * Where corroboration looks. Absent, it goes through the provider cascade's
-   * `searchFact`, which reaches the frozen Exa provider -- and that one keeps
+   * `searchFact`, whose Exa adapter keeps
    * at most one result per search and only from a fixed list of hosts.
    */
   factSearch?: CorroborationSearchPort;

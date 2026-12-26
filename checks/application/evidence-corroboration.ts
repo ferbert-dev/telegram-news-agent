@@ -146,7 +146,7 @@ test("two independent publishers clear the story, and searching stops there", as
   assert.deepEqual(outcome.publishers, ["reuters.com", "apnews.com"]);
 
   if (outcome.status !== "corroborated") return;
-  // Every original must leave unverified_community behind: draft.js takes the
+  // Every original must leave unverified_community behind: the draft module takes the
   // WEAKEST status in the set, so one straggler keeps the caveat.
   assert.ok(
     outcome.evidence.every((item) => item.verificationStatus !== "unverified_community"),
@@ -203,7 +203,7 @@ test("an uncorroborated story gains sources but keeps its caveat", async () => {
 
   // The found source is added -- the draft has more to write from, which is
   // why every article is searched now. But the original KEEPS
-  // unverified_community, so draft.js still applies the caveat.
+  // unverified_community, so the draft module still applies the caveat.
   //
   // Clearing it while the #rumor tag does not reach the published text would
   // put a rumour in the channel unmarked. That is what this assertion exists

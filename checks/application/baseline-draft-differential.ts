@@ -189,6 +189,19 @@ test("only primary sources are used unless the caller allows others", async () =
   );
 });
 
+test("the weakest source decides, wherever it stands", async () => {
+  const strongestFirst = ["primary_source", "web_source", "web_search_summary", "unverified_community"];
+  const versions = ["telegram-grounded-v4", "telegram-web-grounded-v3", "telegram-web-search-grounded-v3", "telegram-unverified-trend-v4"];
+  for (const [left, first] of strongestFirst.entries()) {
+    for (const [right, second] of strongestFirst.entries()) {
+      const sources = evidence(first).map((item, index) => (index ? { ...item, verificationStatus: second } : item));
+      const row = saved(await same({ ...base, evidence: sources, allowUnverified: true }, [{ value: answer() }]));
+      assert.equal(row.prompt_version, versions[Math.max(left, right)], `${first}, ${second}`);
+      assert.equal(String(row.body).startsWith("UNVERIFIED TREND: "), Math.max(left, right) === 3);
+    }
+  }
+});
+
 test("a broken call is refused before the model is asked", async () => {
   for (const [changes, expected] of [
     [{ article: undefined }, /Article is required/],
@@ -274,7 +287,7 @@ test("without a provider the Gemini client is asked directly", async () => {
 
 test("the mark of a rumour stays within the headline limit", async () => {
   const headlines = [
-    "Bridge opens", "UNVERIFIED TREND: Bridge opens", "UNVERIFIED TREND", "НЕПЕРЕВІРЕНИЙ ТРЕНД: Міст",
+    "Bridge opens", "UNVERIFIED TREND: Bridge opens", "UNVERIFIED TREND", "Bridge: UNVERIFIED TREND", "НЕПЕРЕВІРЕНИЙ ТРЕНД: Міст",
     // The cut falls before, inside and after an emoji.
     ...[90, 98, 99, 100, 101, 102, 103, 120].map((length) => `${"x".repeat(length - 2)}🙂`), "x".repeat(120), "🙂".repeat(60),
   ];
@@ -307,7 +320,7 @@ test("a text that outgrows a message with the byline or hashtags is refused", as
 });
 
 test("the byline is put in the same place", () => {
-  const editors = [DEFAULT_NEWS_EDITOR, { key: "anna", name: "Anna Lee" }, { ...DEFAULT_NEWS_EDITOR, name: "Other" }];
+  const editors = [DEFAULT_NEWS_EDITOR, { key: "anna", name: "Anna Lee" }, { ...DEFAULT_NEWS_EDITOR, name: "Other" }, { ...DEFAULT_NEWS_EDITOR, key: "other" }];
   const texts = [
     "", " Text ", "Text\nSource:\nx", "Text\n\n Sources: \n x", "Text\nQuelle:\nx", "Text\nQuellen:\nx", "Text\nДжерело:\nx",
     "Text\nДжерела:\nx\nSources:\ny", "Text\nSOURCES:\nx", "Sources:\nx", "Text Sources:\nx", "Text\nSources: x",

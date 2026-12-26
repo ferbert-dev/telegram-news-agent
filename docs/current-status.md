@@ -76,8 +76,9 @@ deploy. The pilot's criteria and results are in
 2. Re-check the extraction-failure runs above.
 3. Only then, on an explicit decision, retire the legacy runtime —
    [ticket 0006](../tickets/0006-retire-legacy-runtime.md). Typed code
-   reaches no legacy module any more, so what is left is the deletion itself
-   and a rollback that means the previous image.
+   imports no legacy module any more. Still to do before a deletion: the
+   operator commands that run one, and a rollback that means the previous
+   image.
 
 ## Release boundary
 

@@ -238,6 +238,10 @@ of a list of names. Nothing was deleted: the old runtime is still the rollback.
 - `src/telegram-bot.js` and the flat `src/*.js` runtime modules are deleted
   only after no typed module imports them, proven by
   `npm run test:architecture` rather than by search.
+- The operator commands in `package.json` that still start an old file are ported
+  or dropped first: `database:check`, `audit:flush`, `research`,
+  `telegram:control`, `telegram:control:container`, `telegram:send` and
+  `telegram:smoke`.
 - `compose.yaml`'s default, `ops/validate-production-env.sh`,
   `ops/production-runtime.env` and `checks/ops/production-runtime.sh` stop
   offering `src/telegram-bot.js` as a runtime in the same change that removes it.

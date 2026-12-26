@@ -11,7 +11,7 @@ export type EvidenceVerificationStatus =
  * An alias, deliberately, and not a parallel shape.
  *
  * This module has now shipped the same defect twice. First the appended items
- * carried `sourceUrl` while draft.js:199 builds its allowed set from
+ * carried `sourceUrl` while the draft validator builds its allowed set from
  * `item.url`, so every corroborating source was invisible to the grounding
  * validator. That was fixed, a comment was written warning that the name is
  * load-bearing -- and one field further down the same declaration still said

@@ -293,8 +293,8 @@ function fakeAiProvider(
       // Cite the LAST evidence item too -- the one corroboration appended.
       //
       // This is the assertion that would have caught the original defect. The
-      // module was written against a field named `sourceUrl` while draft.js
-      // builds its allowed set from `item.url` (draft.js:199), so every
+      // module was written against a field named `sourceUrl` while the
+      // validator builds its allowed set from `item.url`, so every
       // appended source was invisible to the grounding validator.
       const evidenceItems = requestInput.evidence ?? [];
       // Recorded, because the difference between "one search failed" and "the

@@ -31,7 +31,7 @@ would run it instead.
 | SIGTERM drains workers in reverse order and exits cleanly | `checks/emitted-runtime-signals.mjs` — a real signal to a real process running the compiled output, not an injected fake signal source |
 | The image still starts the legacy entrypoint | Same step — `CMD` asserted byte-for-byte |
 | Typed publication behaves as legacy publication, not merely as something correct | `checks/application/publish-differential.ts` — five irreversible branches driven through both implementations on one fixture, comparing the result, every Telegram call and every repository write, key presence included |
-| The one component that wraps legacy rather than reimplementing it does not change what crosses the seam | `checks/application/draft-generation-differential.ts` — both directions of the gateway, mutation-proven |
+| The typed draft generation writes what the legacy one wrote | `checks/application/baseline-draft-differential.ts` — both versions on the same input; `checks/application/draft-generation-differential.ts` — both directions of the gateway around them |
 | A news job that fails has somewhere to report it | `checks/application/news-agent-composition.ts` — the worker is constructed with a logger, so the failure logging is not a no-op |
 | The release gate cannot be shorter than the container's own start period | `checks/ops/deploy-gate.sh` — a cross-file check against `compose.yaml` |
 
@@ -121,7 +121,6 @@ that must be closed before any cutover attempt.
    runtimes live in one image and the entrypoint is an environment value that
    rollback restores.
 
-Only after that does removing `src/*.js` become a separate question. The legacy
-modules are still imported by the NestJS layer through the sanctioned
-`legacy-*.gateway.ts` seams, so deleting them is its own migration, not a
-side effect of cutover.
+Only after that does removing `src/*.js` become a separate question. The NestJS
+layer imports no legacy module since 2026-12-26, but some operator commands
+still run one, so deleting them is its own step, not a side effect of cutover.
