@@ -123,4 +123,4 @@ that must be closed before any cutover attempt.
 
 Only after that does removing `src/*.js` become a separate question. The NestJS
 layer imports no legacy module since 2026-12-26, but some operator commands
-still run one, so deleting them is its own step, not a side effect of cutover.
+and the deploy notice still run one, so deleting them is its own step, not a side effect of cutover.

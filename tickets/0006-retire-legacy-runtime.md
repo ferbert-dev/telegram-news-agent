@@ -241,7 +241,8 @@ of a list of names. Nothing was deleted: the old runtime is still the rollback.
 - The operator commands in `package.json` that still start an old file are ported
   or dropped first: `database:check`, `audit:flush`, `research`,
   `telegram:control`, `telegram:control:container`, `telegram:send` and
-  `telegram:smoke`.
+  `telegram:smoke`. So is `src/deployment-notification.js`, which
+  `ops/notify-deployment.sh` starts after every release.
 - `compose.yaml`'s default, `ops/validate-production-env.sh`,
   `ops/production-runtime.env` and `checks/ops/production-runtime.sh` stop
   offering `src/telegram-bot.js` as a runtime in the same change that removes it.
