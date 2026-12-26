@@ -37,7 +37,7 @@
 # guard refused it, which is what that guard is for.
 #
 # Production's own limits stay exactly as they are: db 384m, migrate 256m,
-# bot 384m. Integration adds 352MiB of ceilings (db 128m + bot 224m), with
+# bot 384m. Integration adds 320MiB of ceilings (db 96m + bot 224m), with
 # migrate kept below bot so the migration step is never the peak.
 #
 # This stage is brought up to test and torn down after — `deploy.yml` has a
@@ -62,10 +62,13 @@ services:
       - max_connections=12
       - -c
       - wal_buffers=4MB
-    # Production's db is 384m and uses 54MiB. Integration holds one channel's
-    # test data: 32MB shared_buffers plus 12 connections at ~2MB work_mem sits
-    # near 90MiB, so 128m leaves room without taking room production may need.
-    mem_limit: 128m
+    # Measured on 2026-12-26, with this command line and swap switched off: the
+    # migrations, the end-to-end suite and the database suites together needed at
+    # most 36MiB that the kernel could not reclaim, and 78MiB with page cache. On
+    # the host the stage's database read 21 to 39MiB in 15 inspections. 128m
+    # was an estimate, and it made the capacity guard refuse the stage for a few MiB.
+    # docs/integration-stage.md has the numbers.
+    mem_limit: 96m
     shm_size: 16mb
 
   migrate:

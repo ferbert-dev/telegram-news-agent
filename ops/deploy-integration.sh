@@ -44,7 +44,7 @@ readonly ENV_FILE=".env.integration"
 
 # The integration stack's ceilings, from compose.integration.yaml. Kept in step
 # by assert_limits_match below rather than by memory.
-readonly INT_DB_LIMIT_MIB=128
+readonly INT_DB_LIMIT_MIB=96
 readonly INT_BOT_LIMIT_MIB=224
 readonly INT_MIGRATE_LIMIT_MIB=192
 

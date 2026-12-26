@@ -22,7 +22,7 @@ affordable on a 952 MiB box.
 | Integration can corrupt production data | No — different volume | Yes, via a mistargeted migration |
 | Integration can stall production | No | Yes — shared locks, buffers, CPU |
 | Restarting integration's database | Independent | Restarts production too |
-| Extra memory | 352 MiB of ceilings | Near zero |
+| Extra memory | 320 MiB of ceilings | Near zero |
 
 ## What isolates the two stages
 
@@ -72,14 +72,31 @@ for. The stage was resized against the measurement instead:
 
 | | ceiling | production's equivalent | production's actual use |
 |---|---|---|---|
-| `db` | 128m | 384m | 54 MiB |
+| `db` | 96m | 384m | 54 MiB |
 | `migrate` | 192m | 256m | — |
 | `bot` | 224m | 384m | 87 MiB |
 
-Peak is `db + bot` = **352 MiB**, because migrate finishes before the bot
+Peak is `db + bot` = **320 MiB**, because migrate finishes before the bot
 starts and is kept below the bot's ceiling so the steady state is the peak.
-With 96 MiB of headroom the requirement is **448 MiB** against 461 MiB
-available.
+With 96 MiB of headroom the requirement is **416 MiB**.
+
+Until 2026-12-26 the database had 128m, an estimate, and the requirement was
+448 MiB. The host reported 426 to 493 MiB on 2026-12-25 and 26, so the guard
+refused 15 of 26 starts for 1 to 22 MiB. The free figure moves with the
+production bot (55 to 113 MiB while idle) and falls by up to 30 MiB between the
+workflow's preflight and the deploy script's own check, after the image pull.
+
+What the database really needs, measured with the stage's own command line:
+
+| | limit 128m | limit 96m | limit 64m |
+|---|---|---|---|
+| most memory the kernel cannot reclaim | 36 MiB | 35 MiB | 36 MiB |
+| most memory with page cache | 78 MiB | 78 MiB | 64 MiB |
+| migrations, end-to-end and database suites | pass | pass | pass |
+
+Swap was off in that test, and no process was killed. On the host the stage's
+database read 21 to 39 MiB in 15 inspections, news runs included. 96m
+keeps more than twice that. The bot's 224m stays: it peaked at 150 MiB.
 
 That was thin even with production on the legacy runtime, and it is why the
 stage has a rule:
@@ -90,8 +107,8 @@ stage has a rule:
 
 Since v2.0.0 production runs the NestJS runtime, and the margin is gone.
 Measured on 2026-09-10 with the stage down and production idle: 450 MiB
-available, production's bot at 77 MiB. The guard still says `fits` -- by
-11 MiB -- because it measures at deploy time, when production is quiet. On the
+available, production's bot at 77 MiB. The guard still said `fits`
+because it measures at deploy time, when production is quiet. On the
 integration stage the same runtime peaked at 150 MiB during a run, so the first
 scheduled run in production after a stage deploy eats the margin and pushes
 both into swap.
@@ -181,7 +198,7 @@ a guard that has never been observed refusing is indistinguishable from a no-op.
 | project | the script targets the project name `compose.yaml` declares |
 | volume | any volume is external, or not prefixed with the integration project |
 | limit drift | `compose.integration.yaml` and the script's budget disagree |
-| capacity | `MemAvailable` + what integration holds is under 448 MiB |
+| capacity | `MemAvailable` + what integration holds is under 416 MiB |
 | migrate peak | `migrate`'s ceiling exceeds the bot's, invalidating the sized peak |
 | unreadable meminfo | the capacity guard cannot be skipped or defaulted |
 

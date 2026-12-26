@@ -139,7 +139,7 @@ the test is done. Never leave it running beside production** -- not overnight, n
 between sessions. This is a standing rule from the repository owner.
 
 The reason is memory. The host has 952 MiB. With production on the NestJS runtime
-the stage fits with about 11 MiB to spare while production is idle, and the
+the stage fits with 10 to 77 MiB to spare while production is idle, and the
 production bot grows by roughly 75 MiB during a run. A stage left up squeezes
 production.
 

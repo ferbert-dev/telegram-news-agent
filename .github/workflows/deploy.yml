@@ -1344,6 +1344,11 @@ jobs:
           echo "=== per-container ==="
           docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}' || true
           echo
+          # Names and sizes only: command lines can carry credentials, and
+          # this log is public.
+          echo "=== largest host processes (RSS) ==="
+          ps -eo rss=,comm= --sort=-rss | awk 'NR <= 15 { printf "%6.0f MiB  %s\n", $1/1024, $2 }' || true
+          echo
           echo "=== configured ceilings ==="
           docker ps -q | while read -r id; do
             docker inspect --format '{{.Name}} limit={{.HostConfig.Memory}}B' "$id"
@@ -1354,10 +1359,10 @@ jobs:
           echo
           echo "=== verdict ==="
           available="$(awk '/^MemAvailable:/ { print int($2 / 1024); exit }' /proc/meminfo)"
-          # 352MiB integration stack (db 128 + bot 224) + 96MiB headroom,
+          # 320MiB integration stack (db 96 + bot 224) + 96MiB headroom,
           # matching ops/deploy-integration.sh. Reported, never enforced here --
           # the deploy script is what refuses.
-          required=448
+          required=416
           # When the stage is already up, its own footprint is counted as
           # unavailable, so a bare comparison would report "too-small" for a
           # host that is comfortably running it. Add back what it holds, exactly
