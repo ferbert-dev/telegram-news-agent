@@ -28,6 +28,19 @@ const SCHEMA_REGISTRY: Record<string, { zodSchema: unknown; jsonSchema: unknown 
   },
 };
 
+/**
+ * Adds the answer schema that belongs to `input.schemaName`. Every request the
+ * curation engine builds must pass through here on its way to a provider:
+ * without a schema the OpenAI adapter fails before it sends anything.
+ */
+export function withRegisteredSchema<T extends { schemaName: string }>(input: T) {
+  const schema = SCHEMA_REGISTRY[input.schemaName];
+  if (!schema) {
+    throw new Error(`No zod/JSON schema registered for schemaName "${input.schemaName}"`);
+  }
+  return { ...input, zodSchema: schema.zodSchema, jsonSchema: schema.jsonSchema };
+}
+
 /** Bridges FallbackAiProvider.generateStructured to EvidenceCurationService's StructuredGenerationPort. */
 export class FallbackStructuredGenerationAdapter implements StructuredGenerationPort {
   constructor(private readonly ai: FallbackAiProvider) {}
@@ -39,19 +52,13 @@ export class FallbackStructuredGenerationAdapter implements StructuredGeneration
     usageOperation: string;
     traceId?: string;
   }): Promise<StructuredGeneration> {
-    const schema = SCHEMA_REGISTRY[input.schemaName];
-    if (!schema) {
-      throw new Error(`No zod/JSON schema registered for schemaName "${input.schemaName}"`);
-    }
-    const result = await this.ai.generateStructured({
+    const result = await this.ai.generateStructured(withRegisteredSchema({
       systemInstruction: input.systemInstruction,
       input: input.input,
-      zodSchema: schema.zodSchema,
-      jsonSchema: schema.jsonSchema,
       schemaName: input.schemaName,
       usageOperation: input.usageOperation,
       ...(input.traceId ? { traceId: input.traceId } : {}),
-    });
+    }));
     return {
       value: result.value,
       provider: result.provider ?? null,
