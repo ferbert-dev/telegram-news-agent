@@ -562,6 +562,7 @@ export class NewsAgentModule {
               }),
               delivery: new TypedNewsJobDeliveryAdapter({
                 checkpoints,
+                drafts: editorialPersistence,
                 reviewDelivery: delivery as never,
                 adminMessages: new TelegramSchedulerNotificationAdapter(
                   token,

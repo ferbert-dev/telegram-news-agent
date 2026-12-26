@@ -500,12 +500,19 @@ function deliveryHarness(
   options: {
     checkpoint?: TelegramNewsCheckpointRow | null;
     reviewStatus?: string;
+    draftStatus?: string;
     notifyFails?: boolean;
   } = {},
 ) {
   const sent: string[] = [];
   const reviews: Record<string, unknown>[] = [];
   const adapter = new TypedNewsJobDeliveryAdapter({
+    drafts: {
+      async getDraft(id) {
+        assert.equal(id, "draft-1");
+        return { status: options.draftStatus ?? "publishing" };
+      },
+    },
     checkpoints: {
       async getTelegramNewsCheckpoint() {
         return options.checkpoint === undefined ? checkpointRow() : options.checkpoint;
@@ -600,9 +607,32 @@ test("each terminal outcome renders the operator sentence legacy sends", async (
   ];
 
   for (const [overrides, expected] of cases) {
-    const { adapter, sent } = deliveryHarness();
+    const { adapter, sent } = deliveryHarness({ draftStatus: "approved" });
     await adapter.deliver(job(overrides), {});
     assert.deepEqual(sent, [expected]);
+  }
+});
+
+test("a failed job whose draft is still publishing asks the owner to reconcile it", async () => {
+  // What a process killed during the send on its last attempt leaves behind:
+  // the SQL claim ends the job and knows nothing about the draft.
+  const reconcile = /publication status is unresolved\. Reconcile the draft/;
+  const general = /could not be completed after its retry budget/;
+  const cases: Array<[Parameters<typeof deliveryHarness>[0], RegExp]> = [
+    [{}, reconcile],
+    [{ draftStatus: "approved" }, general],
+    [{ draftStatus: "published" }, general],
+    [{ checkpoint: null }, general],
+    [{ checkpoint: checkpointRow({ status: "no_candidates", draft_id: null }) }, general],
+  ];
+  for (const [options, expected] of cases) {
+    const { adapter, sent } = deliveryHarness(options);
+    await adapter.deliver(
+      job({ outcome_status: "failed", error_code: "stale_execution_claim" }),
+      {},
+    );
+    assert.equal(sent.length, 1);
+    assert.match(sent[0] ?? "", expected);
   }
 });
 

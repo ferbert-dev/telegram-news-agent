@@ -26,8 +26,16 @@ export type NewsJobAdminMessagePort = {
   notify(input: { chatId: number; text: string; signal?: AbortSignal }): Promise<void>;
 };
 
+/** Satisfied by EditorialPersistence; only the draft's state is needed here. */
+export type NewsJobDraftStatusPort = {
+  getDraft(id: string): Promise<{ status: string }>;
+};
+
 const REVIEW_UNAVAILABLE_TEXT =
   "This draft's review was already completed or is no longer actionable.";
+
+const PUBLICATION_UNRESOLVED_TEXT =
+  "The news request stopped because publication status is unresolved. Reconcile the draft before starting /news again.";
 
 /**
  * Renders a finished job's outcome for the operator.
@@ -49,6 +57,7 @@ export class TypedNewsJobDeliveryAdapter implements TelegramNewsJobDeliveryPort 
   constructor(
     private readonly options: {
       checkpoints: TelegramCheckpointsPersistence;
+      drafts: NewsJobDraftStatusPort;
       reviewDelivery: NewsJobReviewDeliveryPort;
       adminMessages: NewsJobAdminMessagePort;
     },
@@ -115,7 +124,10 @@ export class TypedNewsJobDeliveryAdapter implements TelegramNewsJobDeliveryPort 
       return;
     }
 
-    const text = this.outcomeText(job);
+    const text =
+      job.outcome_status === "failed" && (await this.isPublicationUnresolved(job))
+        ? PUBLICATION_UNRESOLVED_TEXT
+        : this.outcomeText(job);
     if (text === null) {
       // Reached only by an outcome status with no rendering, which means the
       // job advanced into delivery in a state nothing can report. Failing is
@@ -129,6 +141,25 @@ export class TypedNewsJobDeliveryAdapter implements TelegramNewsJobDeliveryPort 
     });
   }
 
+  /**
+   * Whether the failed job may have left a post in the channel.
+   *
+   * The error code alone does not say so. A process killed during the send on
+   * the last allowed attempt runs no error handling: the SQL claim ends the job
+   * as `stale_execution_claim` and never looks at the draft. The draft does
+   * know, because it stays in `publishing` until an answer is recorded. A
+   * failed read propagates and the delivery is retried, like any other here.
+   */
+  private async isPublicationUnresolved(job: TelegramNewsJobClaimRow): Promise<boolean> {
+    if (job.error_code === "publication_unresolved") return true;
+    const checkpoint = await this.options.checkpoints.getTelegramNewsCheckpoint(
+      job.request_update_id,
+    );
+    if (!checkpoint?.draft_id) return false;
+    const draft = await this.options.drafts.getDraft(checkpoint.draft_id);
+    return draft.status === "publishing";
+  }
+
   private outcomeText(job: TelegramNewsJobClaimRow): string | null {
     switch (job.outcome_status) {
       case "no_candidates":
@@ -140,9 +171,7 @@ export class TypedNewsJobDeliveryAdapter implements TelegramNewsJobDeliveryPort 
       case "blocked_by_policy":
         return "Publication was blocked by the current excluded-topic policy. Nothing was sent to the news channel.";
       case "failed":
-        return job.error_code === "publication_unresolved"
-          ? "The news request stopped because publication status is unresolved. Reconcile the draft before starting /news again."
-          : "The news request could not be completed after its retry budget. Check draft and publication status before starting /news again.";
+        return "The news request could not be completed after its retry budget. Check draft and publication status before starting /news again.";
       default:
         return null;
     }

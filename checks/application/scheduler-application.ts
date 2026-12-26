@@ -502,6 +502,39 @@ test("no candidates, pending review, lease busy/lost, stale owner and unresolved
   assert.equal(unresolved.calls.some(([name]) => name === "schedule:finish"), false);
 });
 
+test("a run that resumes on a draft left in publishing pauses the schedule and asks the owner to reconcile", async () => {
+  const resumed = fixture({
+    claim: {
+      ...CLAIM,
+      approval_policy: "automatic",
+      schedule_settings_snapshot: {
+        ...(CLAIM.schedule_settings_snapshot as Record<string, unknown>),
+        approvalPolicy: "automatic",
+      },
+      schedule_draft_id: "draft-unresolved",
+      schedule_preview: "Preview",
+      schedule_window_hours: 48,
+    },
+    editorialPersistence: {
+      async getDraft() { return { status: "publishing" } as never; },
+    },
+    // What the publish use case answers for such a draft: the SQL claim
+    // refuses everything that is not `approved`.
+    editorial: {
+      async publishApprovedDraft() {
+        throw new Error("Draft is not publishable: not_publishable");
+      },
+    },
+  });
+  const result = await resumed.useCase.execute();
+
+  assert.equal(result.errorCode, "publication_unresolved");
+  assert.equal(resumed.calls.some(([name]) => name === "schedule:pause"), true);
+  assert.equal(resumed.calls.some(([name]) => name === "schedule:finish"), false);
+  const notice = resumed.calls.find(([name]) => name === "notify")?.[1] as { text: string };
+  assert.match(notice.text, /schedule was paused; reconcile the draft/);
+});
+
 test("AbortSignal is checked before claim and within the workflow while both heartbeats release cleanly", async () => {
   const before = fixture();
   const stopped = new AbortController();
