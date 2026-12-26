@@ -6,13 +6,15 @@ import * as legacyPolicy from "../../src/excluded-topic-policy.js";
 import { EvidenceCurationService } from "../../src/research/curation/evidence-curation.engine.js";
 import {
   classifyRanked,
-  excludedTopicDefinitions,
-  EXCLUDED_TOPIC_POLICY_PROMPT_VERSION,
   isExplicitConflictEventTitle,
   MAX_SCREENED_ALLOWED,
   MAX_SCREENING_REQUESTS,
   ScreeningBudget,
 } from "../../src/research/excluded-topic-policy.js";
+import {
+  excludedTopicDefinitions,
+  EXCLUDED_TOPIC_POLICY_PROMPT_VERSION,
+} from "../../src/settings/domain/excluded-topic-classification.js";
 import { TypedResearchExecutionGateway } from "../../src/research/typed-research-execution.gateway.js";
 import { assertTiersWereJudged, emptyTierReason } from "../../src/scheduler/typed-scheduler-news-workflow.adapter.js";
 

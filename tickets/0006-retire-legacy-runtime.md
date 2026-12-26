@@ -41,7 +41,7 @@ only part of it:
 | `legacy-editorial-draft` | `draft.js`, `editorial-enrichment.js`, `article-tags.js`, `telegram.js` |
 | `legacy-editorial-publication` | `telegram.js` |
 | `legacy-notion-audit` | none directly; the composition root builds its finalizer from `notion-audit.js` |
-| `legacy-editorial-publication-policy` | `excluded-topic-policy.js` |
+| `legacy-editorial-publication-policy` | none since 2026-12-26 |
 | `typed-research-execution` | `ai-usage.js` (`news-settings.js` ported 2026-09-24; see below) |
 
 `legacy-research-execution` was removed from this table: it and its module
@@ -129,6 +129,15 @@ modules, counted by the same rule. `telegram-status.js` got a typed twin,
 `ai-provider.js` with it, because `telegram-status.js` was its last importer on
 that path. Recording usage and naming a provider error already had typed
 versions in `src/telemetry/`, and the twin uses those.
+
+**Re-measured 2026-12-26, after porting the excluded-topic classification:**
+eighteen legacy modules, counted by the same rule. `excluded-topic-policy.js`
+dropped out. Screening found articles already had a typed version in
+`src/research/excluded-topic-policy.ts`; only the question and the answer schemas
+were still imported, by the check before publishing. They now live in
+`src/settings/domain/excluded-topic-classification.ts`, and research uses them
+instead of its own copy. `excluded-topics.js` is still reached, through
+`news-settings.js`.
 
 ## Acceptance criteria
 

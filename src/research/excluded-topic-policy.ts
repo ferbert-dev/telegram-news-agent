@@ -1,10 +1,13 @@
-import { z } from "zod";
-
 import type { AiProviderResult, AiRequestBudget } from "../ai/ai-provider.contracts.js";
+import {
+  EXCLUDED_TOPIC_CLASSIFICATION_JSON_SCHEMA,
+  EXCLUDED_TOPIC_POLICY_PROMPT_VERSION,
+  ExcludedTopicClassification,
+  excludedTopicDefinitions,
+} from "../settings/domain/excluded-topic-classification.js";
 import {
   evaluateExcludedTopics,
   EXCLUDED_TOPIC_RELATIONS,
-  EXCLUDED_TOPIC_TAXONOMY,
   normalizeExcludedTopicCodes,
   type ExcludedTopicRelation,
 } from "../settings/domain/excluded-topics.js";
@@ -12,12 +15,11 @@ import {
 /**
  * The research side of the excluded-topic policy.
  *
- * The prompt, the schema and the title patterns are those of the frozen
- * `src/excluded-topic-policy.js`, which the publication check still uses. What
- * differs is how many articles are sent to a model: the frozen version asks
- * about every article it is given, this one stops at a fixed limit.
+ * The prompt and the title patterns are those of the frozen
+ * `src/excluded-topic-policy.js`. What differs is how many articles are sent to
+ * a model: the frozen version asks about every article it is given, this one
+ * stops at a fixed limit.
  */
-export const EXCLUDED_TOPIC_POLICY_PROMPT_VERSION = "excluded-topics-v1";
 
 /** Provider requests one search may spend on found articles, retries and fallbacks included. */
 export const MAX_SCREENING_REQUESTS = 24;
@@ -25,33 +27,6 @@ export const MAX_SCREENING_REQUESTS = 24;
 export const MAX_SCREENED_ALLOWED = 12;
 /** All screening of one search together, however many stages it goes through. */
 export const SCREENING_TIME_LIMIT_MS = 120_000;
-
-const CLASSIFICATION_SCHEMA = z.object({
-  assessments: z
-    .array(z.object({ topicCode: z.string().min(1), relation: z.enum(EXCLUDED_TOPIC_RELATIONS) }))
-    .min(1),
-});
-
-const CLASSIFICATION_JSON_SCHEMA = {
-  type: "object",
-  properties: {
-    assessments: {
-      type: "array",
-      minItems: 1,
-      items: {
-        type: "object",
-        properties: {
-          topicCode: { type: "string" },
-          relation: { type: "string", enum: EXCLUDED_TOPIC_RELATIONS },
-        },
-        required: ["topicCode", "relation"],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ["assessments"],
-  additionalProperties: false,
-};
 
 const EXPLICIT_CONFLICT_EVENT_PATTERNS = [
   /\b(?:missile|drone|air|rocket)\s+(?:strike|attack)\b.{0,80}\b(?:kill(?:s|ed)?|injur(?:e|es|ed)|hit|hits|destroy(?:s|ed)?)\b/i,
@@ -68,15 +43,6 @@ export function isExplicitConflictEventTitle(value: unknown): boolean {
   const title = String(value ?? "").replace(/\s+/g, " ").trim();
   if (HISTORICAL_OR_CULTURAL_TITLE_SIGNALS.test(title)) return false;
   return EXPLICIT_CONFLICT_EVENT_PATTERNS.some((pattern) => pattern.test(title));
-}
-
-export function excludedTopicDefinitions(
-  topicCodes: readonly string[],
-): Array<{ code: string; description: string }> {
-  return normalizeExcludedTopicCodes([...topicCodes]).map((code) => ({
-    code,
-    description: EXCLUDED_TOPIC_TAXONOMY[code].description,
-  }));
 }
 
 export type PolicyArticle = { title: string; canonicalUrl?: string; summary?: string | null; evidenceText?: string | null };
@@ -160,8 +126,8 @@ async function classifyArticle(
           allowedRelations: [...EXCLUDED_TOPIC_RELATIONS],
           article: supplied,
         },
-        zodSchema: CLASSIFICATION_SCHEMA,
-        jsonSchema: CLASSIFICATION_JSON_SCHEMA,
+        zodSchema: ExcludedTopicClassification,
+        jsonSchema: EXCLUDED_TOPIC_CLASSIFICATION_JSON_SCHEMA,
         schemaName: "excluded_topic_classification",
         usageOperation: "excluded_topic_classification",
         ...options,
@@ -170,7 +136,7 @@ async function classifyArticle(
     },
   });
   const answer = generated as AiProviderResult | null;
-  const parsed = CLASSIFICATION_SCHEMA.safeParse(answer?.value);
+  const parsed = ExcludedTopicClassification.safeParse(answer?.value);
   const judged = parsed.success
     ? parsed.data.assessments.map(({ topicCode }) => topicCode.trim().toLowerCase())
     : [];
