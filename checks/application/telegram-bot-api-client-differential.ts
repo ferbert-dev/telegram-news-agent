@@ -8,9 +8,8 @@ import { PublicationDeliveryError } from "../../src/editorial/editorial-applicat
 
 /**
  * Runs the frozen `src/telegram.js` beside its typed version: same request, same
- * result, same error. Whether an error is a `TelegramError` decides if a failed
- * publication is "rejected" or left for a person to reconcile, so a difference
- * here could publish a post twice.
+ * result, same error. The publication gateway decides from that error if a failed
+ * post is "rejected" or left for a person to reconcile; the last test covers it.
  */
 type Fetch = typeof fetch;
 type Seen = { url: unknown; init: unknown };
@@ -54,6 +53,7 @@ const ANSWERS: Record<string, Fetch> = {
   "a rate limit": json(429, { ok: false, error_code: 429, description: "retry after 7" }),
   "a code unlike the status": json(400, { ok: false, error_code: 0, description: "" }),
   "a refusal with status 200": json(200, { ok: false, description: "no" }),
+  "a server error": json(500, { ok: false, error_code: 500, description: "Internal" }),
   "ok with an error status": json(500, { ok: true, result: 1 }),
   "null fields": json(502, { ok: false, error_code: null, description: null }),
   "a null body": json(200, null),
@@ -136,8 +136,14 @@ test("publishing tells a refusal from an uncertain send", async (t) => {
   await assert.rejects(publish(), (error: unknown) =>
     error instanceof PublicationDeliveryError && error.outcome === "rejected");
 
-  t.mock.method(globalThis, "fetch", ANSWERS["a network fault"]);
-  await assert.rejects(publish(), (error: unknown) =>
-    !(error instanceof PublicationDeliveryError) &&
-    (error as Error).message === "Telegram sendMessage request failed");
+  // Telegram may have sent the post in each of these. "Rejected" would send it twice.
+  const uncertain = [
+    "a network fault", "a cut-off answer", "a page that is not JSON", "a null body",
+    "ok with an error status", "a server error",
+  ];
+  for (const name of uncertain) {
+    t.mock.method(globalThis, "fetch", ANSWERS[name]);
+    await assert.rejects(publish(), (error: unknown) =>
+      error instanceof Error && !(error instanceof PublicationDeliveryError), name);
+  }
 });

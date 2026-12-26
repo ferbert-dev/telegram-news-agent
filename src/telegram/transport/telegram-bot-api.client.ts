@@ -2,10 +2,11 @@ const TELEGRAM_API_BASE = "https://api.telegram.org";
 export const TELEGRAM_MESSAGE_MAX_LENGTH = 4096;
 
 /**
- * Telegram answered and refused. Every other failure of a call is ambiguous:
- * the request may have been carried out. Publishing and polling both tell the
- * two apart with `instanceof`, so all typed code must use this one class and
- * never the class of the same name in the frozen `src/telegram.js`.
+ * There was an answer, and it was not a usable success. It is a definite refusal
+ * only with an `errorCode` of 4xx: a cut-off 200 or a proxy's error page has
+ * `errorCode` null, and the request may have been carried out. Publishing and
+ * polling use `instanceof`, so all typed code must use this one class and never
+ * the class of the same name in the frozen `src/telegram.js`.
  */
 export class TelegramError extends Error {
   readonly status: number;
