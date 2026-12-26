@@ -9,7 +9,7 @@ import {
   TelegramError,
   callTelegram,
   validateMessage,
-} from "../telegram.js";
+} from "../telegram/transport/telegram-bot-api.client.js";
 
 type LegacyPublicationDependencies = {
   token: string;
@@ -38,12 +38,7 @@ async function defaultSendMessage(
   // Preserve the legacy local rejection boundary while sending the exact
   // content that the application classified and atomically claimed.
   validateMessage(text);
-  return (callTelegram as (
-    token: string,
-    method: string,
-    body: unknown,
-    options?: unknown,
-  ) => Promise<unknown>)(
+  return callTelegram(
     token,
     "sendMessage",
     {

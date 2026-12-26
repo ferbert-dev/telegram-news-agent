@@ -38,8 +38,8 @@ only part of it:
 
 | Seam | Legacy modules it reaches |
 | --- | --- |
-| `legacy-editorial-draft` | `draft.js`, `editorial-enrichment.js`, `telegram.js` |
-| `legacy-editorial-publication` | `telegram.js` |
+| `legacy-editorial-draft` | `draft.js`, `editorial-enrichment.js` |
+| `legacy-editorial-publication` | none since 2026-12-26 |
 | `legacy-notion-audit` | none directly; the composition root builds its finalizer from `notion-audit.js` |
 | `legacy-editorial-publication-policy` | none since 2026-12-26 |
 | `typed-research-execution` | none since 2026-12-26 |
@@ -169,6 +169,13 @@ legacy modules, counted by the same rule. No typed file imports
 `src/editorial/topic-hashtags.ts`. The module is still reached through
 `draft.js`, which writes the same line under the baseline draft, and drops out
 when `draft.js` does.
+
+**Re-measured 2026-12-26, after porting the Telegram Bot API caller:** still
+sixteen legacy modules, counted by the same rule. No typed file imports
+`telegram.js` any more: the caller, its error class, the bot configuration and
+the message checks now live in `src/telegram/transport/telegram-bot-api.client.ts`.
+The module is still reached through `draft.js` and `editor.js`, which use its
+message check, and drops out when they do.
 
 ## Acceptance criteria
 

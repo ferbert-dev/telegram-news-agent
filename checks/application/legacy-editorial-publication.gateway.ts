@@ -12,7 +12,7 @@ import {
   LegacyEditorialPublicationAdaptersModule,
 } from "../../src/editorial/legacy-editorial-publication.module.js";
 import { PublicationDeliveryError } from "../../src/editorial/editorial-application.contracts.js";
-import { TelegramError } from "../../src/telegram.js";
+import { TelegramError } from "../../src/telegram/transport/telegram-bot-api.client.js";
 import { EXCLUDED_TOPIC_POLICY_PROMPT_VERSION } from "../../src/settings/domain/excluded-topic-classification.js";
 
 const BASE_INPUT = {

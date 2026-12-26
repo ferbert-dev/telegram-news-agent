@@ -2,7 +2,7 @@ import { text } from "node:stream/consumers";
 import { pathToFileURL } from "node:url";
 import pg from "pg";
 
-import { callTelegram } from "../telegram.js";
+import { callTelegram } from "../telegram/transport/telegram-bot-api.client.js";
 
 /**
  * Tells the owner, in the bot's private chat, that a release is live.
@@ -68,10 +68,7 @@ async function main(): Promise<void> {
       chatIds: rows.map((row) => row.chat_id),
       message: renderReleaseNotification(version, notes),
       telegram: (method, body) =>
-        // `signal` has no default in the untyped module, so inference omits it.
-        callTelegram(token, method, body, {
-          signal: AbortSignal.timeout(10_000),
-        } as unknown as Parameters<typeof callTelegram>[3]),
+        callTelegram(token, method, body, { signal: AbortSignal.timeout(10_000) }),
     });
     // ops/notify-deployment.sh reads "sent" from this line.
     console.log(JSON.stringify({ event: "deployment_notification", version, ...outcome }));

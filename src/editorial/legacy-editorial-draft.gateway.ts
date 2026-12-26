@@ -43,7 +43,7 @@ export const LEGACY_EDITORIAL_ENRICHMENT_PORTS: EditorialEnrichmentPorts = {
 };
 import { linklessProse, withSourceBlock } from "./single-source.js";
 import { appendTopicHashtags, renderTopicHashtags } from "./topic-hashtags.js";
-import { validateMessage } from "../telegram.js";
+import { validateMessage } from "../telegram/transport/telegram-bot-api.client.js";
 
 const ARTICLE_TAGS_FEATURE_KEY = "article_tags";
 const EDITORIAL_ENRICHMENT_FEATURE_KEY = "editorial_enrichment";

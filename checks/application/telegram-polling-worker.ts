@@ -5,7 +5,7 @@ import { TelegramControlError } from "../../src/telegram/telegram-application.co
 import { HandleTelegramControlUpdateUseCase } from "../../src/telegram/application/handle-telegram-control-update.use-case.js";
 import { TelegramBotApiOutcomeRenderer } from "../../src/telegram/transport/telegram-bot-api.gateway.js";
 import { TelegramControlTransportHandler } from "../../src/telegram/transport/telegram-control-transport.handler.js";
-import { TelegramError } from "../../src/telegram.js";
+import { TelegramError } from "../../src/telegram/transport/telegram-bot-api.client.js";
 import {
   classifyTelegramUpdate,
   PollingLeaseLostError,

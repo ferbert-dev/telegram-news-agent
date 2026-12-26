@@ -23,7 +23,7 @@ import {
 } from "../editorial/legacy-editorial-publication-policy.gateway.js";
 import { OperationsPersistenceModule } from "../operations/operations-persistence.module.js";
 import { createRuntimeApplicationContext } from "../runtime/runtime-bootstrap.js";
-import { getTelegramConfig } from "../telegram.js";
+import { getTelegramConfig } from "../telegram/transport/telegram-bot-api.client.js";
 import {
   commandReference,
   inTelegramWording,

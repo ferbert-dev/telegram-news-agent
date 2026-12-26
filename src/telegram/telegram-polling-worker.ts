@@ -13,7 +13,7 @@ import type {
 } from "./telegram-persistence.contracts.js";
 import type { PollActivityRecorder } from "../runtime/poll-activity.js";
 import type { PipelineLeaseApplicationPort } from "../operations/operations-application.contracts.js";
-import { TelegramError } from "../telegram.js";
+import { TelegramError } from "./transport/telegram-bot-api.client.js";
 
 export const TELEGRAM_CONTROL_POLLER_LEASE_NAME = "telegram-control-poller";
 export const TELEGRAM_CONTROL_POLLER_LEASE_TTL_SECONDS = 60;
