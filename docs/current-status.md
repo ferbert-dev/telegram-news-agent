@@ -30,7 +30,8 @@ started at the first attempt, with all workers and no error in its log. No news
 run was made there, because only the start-up check of the Telegram update mode
 changed, and that runs at every start. The last news run on the stage, on the
 code of v2.2.15, published the full article to the test channel. Before v2.2.12 the host had
-refused seven starts for lack of memory (427 to 447 of the 448 MiB it needs).
+refused seven starts for lack of memory (427 to 447 of the 448 MiB it needed
+then; 416 MiB since #274).
 
 The ban on war as a main subject was tried on the integration stage on
 2026-12-25 and can be switched on in `/settings`

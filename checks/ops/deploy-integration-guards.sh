@@ -81,8 +81,8 @@ trap 'cleanup_env; rm -rf "$work"' EXIT
 echo "deploy-integration guards"
 
 # --- capacity ----------------------------------------------------------------
-# Stack is 352MiB (db 128 + bot 224), headroom 96MiB, so the threshold is
-# 448MiB. The host this is sized for reports 461MiB available.
+# Stack is 320MiB (db 96 + bot 224), headroom 96MiB, so the threshold is
+# 416MiB. The host this is sized for reported 426 to 493MiB available.
 
 run_check() {
   DEPLOY_INTEGRATION_MEMINFO="$1" "$script" --check-only 2>&1 || true
@@ -90,30 +90,30 @@ run_check() {
 
 out="$(run_check "$(meminfo 400)")"
 if grep -q "refusing to deploy: the host cannot take" <<< "$out"; then
-  pass "400MiB available is refused (below the 448MiB threshold)"
+  pass "400MiB available is refused (below the 416MiB threshold)"
 else
   fail "400MiB available should be refused, got: $(head -3 <<< "$out")"
 fi
 
-out="$(run_check "$(meminfo 447)")"
+out="$(run_check "$(meminfo 415)")"
 if grep -q "refusing to deploy: the host cannot take" <<< "$out"; then
-  pass "447MiB is refused — the boundary is not off by one in the permissive direction"
+  pass "415MiB is refused — the boundary is not off by one in the permissive direction"
 else
-  fail "447MiB should be refused, got: $(head -3 <<< "$out")"
+  fail "415MiB should be refused, got: $(head -3 <<< "$out")"
 fi
 
-out="$(run_check "$(meminfo 448)")"
+out="$(run_check "$(meminfo 416)")"
 if grep -q "Preflight passed" <<< "$out"; then
-  pass "448MiB is admitted — exactly the requirement is enough"
+  pass "416MiB is admitted — exactly the requirement is enough"
 else
-  fail "448MiB should be admitted, got: $(head -3 <<< "$out")"
+  fail "416MiB should be admitted, got: $(head -3 <<< "$out")"
 fi
 
-out="$(run_check "$(meminfo 461)")"
+out="$(run_check "$(meminfo 426)")"
 if grep -q "Preflight passed" <<< "$out"; then
-  pass "461MiB is admitted — the figure the real Oracle host reported"
+  pass "426MiB is admitted — the lowest figure the real Oracle host reported"
 else
-  fail "461MiB (the real host) should be admitted, got: $(head -3 <<< "$out")"
+  fail "426MiB (the real host) should be admitted, got: $(head -3 <<< "$out")"
 fi
 
 # The guard must never be skippable. A missing or unreadable meminfo has to be a
