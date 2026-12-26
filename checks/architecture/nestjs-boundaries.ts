@@ -124,9 +124,10 @@ const FORBIDDEN_LEGACY_SETTINGS_MODULES = new Set([
   path.join(sourceRoot, "gemini-provider.js"),
   path.join(sourceRoot, "openai-provider.js"),
   path.join(sourceRoot, "exa-provider.js"),
+  path.join(sourceRoot, "editorial-enrichment.js"),
 ]);
 
-test("no typed module reaches the legacy news-settings, quiet-hours, pipeline-states, excluded-topics, telegram-settings, telegram-stats, database, news-curation, story-deduplication, feed, safe-fetch, telegram-status, ai-provider, excluded-topic-policy, telegram-polling, telegram-labs, editor, ai-usage, article-tags, telegram, gemini-provider, openai-provider, or exa-provider modules directly", async () => {
+test("no typed module reaches the legacy news-settings, quiet-hours, pipeline-states, excluded-topics, telegram-settings, telegram-stats, database, news-curation, story-deduplication, feed, safe-fetch, telegram-status, ai-provider, excluded-topic-policy, telegram-polling, telegram-labs, editor, ai-usage, article-tags, telegram, gemini-provider, openai-provider, exa-provider, or editorial-enrichment modules directly", async () => {
   for (const file of await sourceFiles(sourceRoot)) {
     const source = await readFile(file, "utf8");
     for (const specifier of importsOf(file, source)) {
