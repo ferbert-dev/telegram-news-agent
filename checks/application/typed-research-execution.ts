@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import OpenAI from "openai";
+
+import { createFallbackAiProvider } from "../../src/ai/ai-provider-composition.js";
+import { openaiProviderDescriptor } from "../../src/ai/providers/openai.provider.js";
 import { EvidenceCurationService } from "../../src/research/curation/evidence-curation.engine.js";
 import { NoResearchCandidatesError, rankCandidates, TypedResearchExecutionGateway } from "../../src/research/typed-research-execution.gateway.js";
 
@@ -813,18 +817,12 @@ test("a curation failure is recorded and the run still finishes, and its attache
   );
 });
 
-test("semantic story classification stops at its budget and falls back deterministically", async () => {
-  // Each semantic classification is a paid AI call, so research.js caps them at
-  // three per run and every candidate past the cap is decided without one. A
-  // port that forgets the cap turns a run with many similar candidates into an
-  // unbounded spend, and one that stops evaluating instead of falling back
-  // would let a duplicate through -- so both halves are asserted.
-  const MAX = 3;
-  const semanticCalls: unknown[] = [];
+/** Ports for a run whose every candidate resembles one published story, so each needs the semantic check. */
+function similarStoryRun(count: number) {
   const persisted: string[] = [];
   const decisions: { relation: string; decisionSource: string }[] = [];
 
-  const entries = Array.from({ length: MAX + 2 }, (_, index) => ({
+  const entries = Array.from({ length: count }, (_, index) => ({
     ...FEED_ENTRY,
     // Identical titles: every candidate shortlists against the published story
     // in exactly the same way, so the budget is the only thing that can limit
@@ -894,12 +892,32 @@ test("semantic story classification stops at its budget and falls back determini
     async discoverFeeds() { throw new Error("must not reach feed discovery"); },
   };
 
+  return {
+    entries,
+    persisted,
+    decisions,
+    ports: {
+      acquisition,
+      catalog: catalog as CatalogPersistence,
+      research: research as ResearchIngestionPersistence,
+      storyDedup,
+      usage: fakeUsage(),
+    },
+  };
+}
+
+test("semantic story classification stops at its budget and falls back deterministically", async () => {
+  // Each semantic classification is a paid AI call, so research.js caps them at
+  // three per run and every candidate past the cap is decided without one. A
+  // port that forgets the cap turns a run with many similar candidates into an
+  // unbounded spend, and one that stops evaluating instead of falling back
+  // would let a duplicate through -- so both halves are asserted.
+  const MAX = 3;
+  const semanticCalls: unknown[] = [];
+  const { entries, persisted, decisions, ports } = similarStoryRun(MAX + 2);
+
   const gateway = buildGateway({
-    acquisition,
-    catalog: catalog as CatalogPersistence,
-    research: research as ResearchIngestionPersistence,
-    storyDedup,
-    usage: fakeUsage(),
+    ...ports,
     ai: fakeAi({
       async generateStructuredOnce(input: unknown) {
         semanticCalls.push(input);
@@ -948,6 +966,65 @@ test("semantic story classification stops at its budget and falls back determini
     decisions.filter((decision) => decision.decisionSource === "fallback").length,
     entries.length - MAX,
   );
+});
+
+type OpenAiRequest = {
+  reasoning?: { effort?: string };
+  text?: { format?: { name?: string; schema?: { required?: string[] } } };
+};
+
+/**
+ * The provider is real down to the network: a fake one accepts a request
+ * without a schema, while the real adapter fails on it before sending.
+ */
+function openAiOverNetwork(respond: () => Response) {
+  const requests: OpenAiRequest[] = [];
+  const client = new OpenAI({
+    apiKey: "test",
+    fetch: async (_url, init) => {
+      requests.push(JSON.parse(String(init?.body)));
+      return respond();
+    },
+  });
+  const ai = createFallbackAiProvider(
+    [openaiProviderDescriptor.createAdapter({ apiKey: "test", model: "gpt-5.4", reasoningEffort: "high" }, client as never)],
+    { log: { warn() {} } },
+  );
+  return { ai, requests };
+}
+
+test("the semantic check reaches OpenAI with its answer schema, and a new story is kept", async () => {
+  const { decisions, ports } = similarStoryRun(1);
+  const answer = { relation: "distinct", matchedPublishedArticleId: null, confidence: 0.9, reason: "another release" };
+  const { ai, requests } = openAiOverNetwork(() => Response.json({
+    id: "response-1",
+    object: "response",
+    status: "completed",
+    model: "gpt-5.4",
+    output: [{
+      type: "message", id: "message-1", role: "assistant", status: "completed",
+      content: [{ type: "output_text", text: JSON.stringify(answer), annotations: [] }],
+    }],
+    usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+  }));
+
+  await buildGateway({ ...ports, ai }).execute({ input: { query: "AI news" } });
+
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]?.text?.format?.name, "semantic_story_deduplication");
+  assert.deepEqual(requests[0]?.text?.format?.schema?.required, Object.keys(answer));
+  assert.equal(requests[0]?.reasoning?.effort, "low", "a short classification must finish inside its deadline");
+  assert.deepEqual(decisions, [{ relation: "distinct", decisionSource: "ai" }]);
+});
+
+test("a failing semantic check costs one request per candidate and lets nothing through", async () => {
+  const { decisions, ports } = similarStoryRun(1);
+  const { ai, requests } = openAiOverNetwork(() => Response.json({ error: { message: "down" } }, { status: 500 }));
+
+  await assert.rejects(buildGateway({ ...ports, ai }).execute({ input: { query: "AI news" } }));
+
+  assert.equal(requests.length, 1);
+  assert.deepEqual(decisions, [{ relation: "uncertain", decisionSource: "fallback" }]);
 });
 
 test("arXiv never supplies a story, whichever way the paper was found", () => {

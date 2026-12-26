@@ -33,6 +33,7 @@ import {
   excludedTopicDefinitions,
 } from "../settings/domain/excluded-topic-classification.js";
 import { assertPublicHttpUrl, canonicalizeUrl, hashText } from "./public-url.js";
+import { withRegisteredSchema } from "./research-ai-adapter.js";
 import { SOURCE_ACQUISITION } from "./source-acquisition.tokens.js";
 import type { ArticleContentPort } from "./content/article-content.contracts.js";
 import { ARTICLE_CONTENT_PORT } from "./content/article-content.tokens.js";
@@ -894,9 +895,13 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
       // reproduces the legacy shape and query count exactly.
       const semanticBudget = this.curation.createSemanticAttemptBudget(MAX_SEMANTIC_STORY_AI_CALLS);
       const semanticProvider = {
-        generateStructured: async (input: Record<string, unknown>) => {
+        generateStructured: async (input: Record<string, unknown> & { schemaName: string }) => {
           if (!semanticBudget.tryConsume()) throw new Error("Semantic attempt budget exhausted");
-          return this.ai.generateStructuredOnce({ ...input, signal }) as never;
+          // The budget travels along so that the adapter does not repeat the
+          // request on its own, which would cost more than one attempt.
+          return this.ai.generateStructuredOnce({
+            ...withRegisteredSchema(input), requestBudget: semanticBudget, signal,
+          }) as never;
         },
       };
 
