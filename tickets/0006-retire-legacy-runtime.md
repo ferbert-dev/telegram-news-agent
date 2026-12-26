@@ -177,6 +177,14 @@ the message checks now live in `src/telegram/transport/telegram-bot-api.client.t
 The module is still reached through `draft.js` and `editor.js`, which use its
 message check, and drops out when they do.
 
+**Re-measured 2026-12-26, after porting the Gemini provider:** fifteen legacy
+modules, counted by the same rule. `gemini-provider.js` got a typed twin,
+`src/ai/providers/gemini.adapter.ts`, and dropped out. The shapes a web search
+has to answer with now live in `src/ai/providers/search-answer-schemas.ts`,
+ready for the OpenAI and Exa providers. `ai-news-discovery.js`,
+`ai-feed-discovery.js` and `ai-fact-search.js` are still reached through those
+two old providers.
+
 ## Acceptance criteria
 
 - v2.0.0 (or a later 2.x) has run in production for at least 72 hours with no
