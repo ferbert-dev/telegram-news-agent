@@ -13,7 +13,7 @@ import { SemanticStoryDecision, SEMANTIC_STORY_DECISION_JSON_SCHEMA } from "./cu
  * {systemInstruction, input, schemaName, usageOperation} — the zod/JSON
  * schema pair each call needs was dropped from that port on purpose (it's a
  * DI-time concern, not a per-call one). The concrete provider adapters
- * (openai-provider.js, gemini-provider.js) still require a zodSchema to
+ * (openai-provider.js, gemini.adapter.ts) still require a zodSchema to
  * build their response format, so this registry restores it by schemaName,
  * from the typed schemas beside the curation engine.
  */

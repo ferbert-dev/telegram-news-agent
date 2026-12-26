@@ -1,10 +1,8 @@
 import { GoogleGenAI } from "@google/genai";
 
-import { createGeminiProvider } from "../../gemini-provider.js";
-import type { AiProviderPort, GeminiSdkPort } from "../ai-provider.contracts.js";
+import type { GeminiSdkPort } from "../ai-provider.contracts.js";
+import { createGeminiProvider, type GeminiClient, type GeminiConfig } from "./gemini.adapter.js";
 import type { AiProviderDescriptor } from "./provider-descriptor.contracts.js";
-
-export type GeminiConfig = { apiKey: string; model: string };
 
 export function getTypedGeminiProviderConfig(
   env: NodeJS.ProcessEnv = process.env,
@@ -26,5 +24,5 @@ export const geminiProviderDescriptor: AiProviderDescriptor<GeminiConfig, Gemini
   configure: getTypedGeminiProviderConfig,
   createClient: (config) => new GoogleGenAI({ apiKey: config.apiKey }) as GeminiSdkPort,
   createAdapter: (config, client) =>
-    createGeminiProvider(config, { client }) as AiProviderPort | null,
+    createGeminiProvider(config, { client: client as GeminiClient }),
 };
