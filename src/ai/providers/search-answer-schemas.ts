@@ -45,13 +45,15 @@ export const NEWS_DISCOVERY_JSON_SCHEMA = {
   required: ["items"],
 };
 
-const HttpUrl = z
-  .string()
-  .min(1)
-  .refine(
-    (value) => URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol),
-    "Invalid HTTP URL",
-  );
+const httpUrl = (message: string) =>
+  z
+    .string()
+    .min(1)
+    .refine(
+      (value) => URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol),
+      message,
+    );
+const HttpUrl = httpUrl("Invalid HTTP URL");
 
 export const FeedDiscovery = z.object({
   items: z
@@ -85,12 +87,12 @@ export const FEED_DISCOVERY_JSON_SCHEMA = {
   required: ["items"],
 };
 
-const FactSearchEvidence = z
+export const FactSearchEvidence = z
   .object({
     fact: z
       .object({
         claim: z.string().min(1).max(500),
-        sourceUrl: HttpUrl,
+        sourceUrl: httpUrl("Invalid HTTP evidence URL"),
         sourceTitle: z.string().min(1).max(300),
         sourceKind: z.enum([
           "official",

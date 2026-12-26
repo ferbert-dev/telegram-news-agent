@@ -165,7 +165,7 @@ export async function discoverOpenRouterModels({
  *
  * It is also a separate adapter rather than a base-URL override on the OpenAI
  * one: OpenRouter is OpenAI-compatible at CHAT COMPLETIONS only, and
- * openai-provider.js is built on the Responses API (`responses.parse`), which
+ * openai.adapter.ts is built on the Responses API (`responses.parse`), which
  * OpenRouter does not implement. Pointing that adapter here would 404 on every
  * call.
  */

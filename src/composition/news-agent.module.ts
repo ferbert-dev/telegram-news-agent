@@ -4,10 +4,10 @@ import { Inject, Injectable, Module, type DynamicModule, type OnModuleInit } fro
 
 import { callTelegram } from "../telegram/transport/telegram-bot-api.client.js";
 import { getNewsEditor } from "../editorial/news-editor.js";
-import { getOpenAiConfig } from "../openai-provider.js";
 import { AiProvidersModule } from "../ai/ai-providers.module.js";
 import { BUILTIN_PROVIDER_DESCRIPTORS } from "../ai/providers/index.js";
 import { getTypedGeminiProviderConfig } from "../ai/providers/gemini.provider.js";
+import { getTypedOpenAiProviderConfig } from "../ai/providers/openai.provider.js";
 import { AI_PROVIDER } from "../ai/ai-provider.tokens.js";
 import type { FallbackAiProvider } from "../ai/ai-provider-composition.js";
 
@@ -304,7 +304,7 @@ export class NewsAgentModule {
     // refusing to boot over an unresolvable model would reject a working
     // Exa-plus-provider deployment over a value nothing reads.
     const draftModel =
-      getOpenAiConfig(env)?.model ?? getTypedGeminiProviderConfig(env)?.model ?? "";
+      getTypedOpenAiProviderConfig(env)?.model ?? getTypedGeminiProviderConfig(env)?.model ?? "";
     const botApi = new TelegramBotApiGateway(
       token,
       identity.channelId,

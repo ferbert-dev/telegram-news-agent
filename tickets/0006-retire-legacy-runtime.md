@@ -185,6 +185,12 @@ ready for the OpenAI and Exa providers. `ai-news-discovery.js`,
 `ai-feed-discovery.js` and `ai-fact-search.js` are still reached through those
 two old providers.
 
+**Re-measured 2026-12-26, after porting the OpenAI provider:** thirteen legacy
+modules, counted by the same rule. `openai-provider.js` got a typed twin,
+`src/ai/providers/openai.adapter.ts`, and dropped out, and
+`ai-provider-attempts.js` with it, because `openai-provider.js` was its last
+importer on that path.
+
 ## Acceptance criteria
 
 - v2.0.0 (or a later 2.x) has run in production for at least 72 hours with no
