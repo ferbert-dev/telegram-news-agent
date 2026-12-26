@@ -8,7 +8,7 @@ import {
   EXCLUDED_TOPIC_CLASSIFICATION_JSON_SCHEMA,
   EXCLUDED_TOPIC_POLICY_PROMPT_VERSION,
   excludedTopicDefinitions,
-} from "../excluded-topic-policy.js";
+} from "../settings/domain/excluded-topic-classification.js";
 import {
   evaluateExcludedTopics,
   EXCLUDED_TOPIC_RELATIONS,

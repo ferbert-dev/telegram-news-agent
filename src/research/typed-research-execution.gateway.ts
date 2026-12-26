@@ -23,13 +23,15 @@ import {
   BlockedArticleMemory,
   checkSelectedEvidence,
   classifyRanked,
-  excludedTopicDefinitions,
-  EXCLUDED_TOPIC_POLICY_PROMPT_VERSION,
   policyAudit,
   ScreeningBudget,
   screenTitles,
   type PolicyAudit,
 } from "./excluded-topic-policy.js";
+import {
+  EXCLUDED_TOPIC_POLICY_PROMPT_VERSION,
+  excludedTopicDefinitions,
+} from "../settings/domain/excluded-topic-classification.js";
 import { assertPublicHttpUrl, canonicalizeUrl, hashText } from "./public-url.js";
 import { SOURCE_ACQUISITION } from "./source-acquisition.tokens.js";
 import type { ArticleContentPort } from "./content/article-content.contracts.js";
