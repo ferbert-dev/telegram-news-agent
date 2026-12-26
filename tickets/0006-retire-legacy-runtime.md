@@ -40,7 +40,7 @@ only part of it:
 | --- | --- |
 | `legacy-editorial-draft` | `draft.js` |
 | `legacy-editorial-publication` | none since 2026-12-26 |
-| `legacy-notion-audit` | none directly; the composition root builds its finalizer from `notion-audit.js` |
+| `legacy-notion-audit` | none; no typed file imports `notion-audit.js` |
 | `legacy-editorial-publication-policy` | none since 2026-12-26 |
 | `typed-research-execution` | none since 2026-12-26 |
 

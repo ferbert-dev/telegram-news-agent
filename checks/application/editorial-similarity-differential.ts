@@ -56,6 +56,9 @@ test("hand-picked texts score as expected, and as legacy scores them", () => {
     ["non-breaking spaces", text("new\u00a0bridge"), text("new bridge"), 1],
     ["headline and text form one sequence", text("bridge", "new"), text("new bridge"), 1],
     ["numbers as fields", text(2026, 7), text("2026", "7"), 1],
+    ["zeros as fields", text(0, 0), text("0", "0"), 1],
+    // Digits that no normalization turns into 0 to 9 are still words.
+    ["other number characters", text("፩ bridge"), text("፪ bridge"), 0.125],
     ["only symbols", text("!!! 🙂 —"), text("!!! 🙂 —"), 0],
   ];
   for (const [name, baseline, candidate, score] of cases) {
