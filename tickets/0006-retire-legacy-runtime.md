@@ -123,6 +123,13 @@ canonical URL and the text hash were still imported, by
 `src/composition/sources-cli.ts`. They now live in `src/research/public-url.ts`,
 and the source acquisition gateway uses them instead of its own copy.
 
+**Re-measured 2026-12-26, after porting the `/status` screen:** nineteen legacy
+modules, counted by the same rule. `telegram-status.js` got a typed twin,
+`src/telegram/transport/telegram-status.ts`, and dropped out, and
+`ai-provider.js` with it, because `telegram-status.js` was its last importer on
+that path. Recording usage and naming a provider error already had typed
+versions in `src/telemetry/`, and the twin uses those.
+
 ## Acceptance criteria
 
 - v2.0.0 (or a later 2.x) has run in production for at least 72 hours with no
