@@ -28,7 +28,8 @@ move in v2.2.14, or `/labs` after its move in v2.2.17.
 The code of v2.2.20 was tried on the integration stage before the release: it
 started at the first attempt with all workers, and one news run published the
 full, enriched article to the test channel with no error in the log. The
-hashtag line of that post was not looked at. The stage used to be refused for lack of memory (15 of 26 starts); since
+stored text of that post ends with its hashtag line, `#Science #History`
+([inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51930433961)). The stage used to be refused for lack of memory (15 of 26 starts); since
 #274 it needs 416 MiB instead of 448.
 
 The ban on war as a main subject was tried on the integration stage on
