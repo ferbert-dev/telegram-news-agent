@@ -7,7 +7,7 @@ import type { FallbackAiProvider } from "../ai/ai-provider-composition.js";
 import { AiProvidersModule } from "../ai/ai-providers.module.js";
 import { AI_PROVIDER } from "../ai/ai-provider.tokens.js";
 import { getTypedGeminiProviderConfig } from "../ai/providers/gemini.provider.js";
-import { getNewsEditor } from "../editor.js";
+import { getNewsEditor } from "../editorial/news-editor.js";
 import { buildCorroborationSearchPort } from "../editorial/corroboration/fact-search.factory.js";
 import { FactPlanService } from "../editorial/corroboration/fact-plan.service.js";
 import { EditorialApplicationModule } from "../editorial/editorial-application.module.js";

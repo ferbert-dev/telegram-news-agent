@@ -150,6 +150,12 @@ imported, by `src/composition/runtime-entry.ts`. They now live in
 modules, counted by the same rule. `telegram-labs.js` got a typed twin,
 `src/telegram/transport/telegram-labs.ts`, and dropped out.
 
+**Re-measured 2026-12-26, after porting the editor configuration:** still
+sixteen legacy modules, counted by the same rule. No typed file imports
+`editor.js` any more: reading `NEWS_EDITOR_KEY` and `NEWS_EDITOR_NAME` now lives
+in `src/editorial/news-editor.ts`. The module is still reached through
+`draft.js`, which adds the byline with it, and drops out when `draft.js` does.
+
 ## Acceptance criteria
 
 - v2.0.0 (or a later 2.x) has run in production for at least 72 hours with no

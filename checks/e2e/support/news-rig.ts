@@ -32,7 +32,7 @@ import { SettingsApplicationModule } from "../../../src/settings/settings-applic
 import { LateBoundPortRegistry } from "../../../src/composition/late-bound-port.js";
 import { FactPlanService } from "../../../src/editorial/corroboration/fact-plan.service.js";
 import type { ArticleContentPort } from "../../../src/research/content/article-content.contracts.js";
-import { getNewsEditor } from "../../../src/editor.js";
+import { getNewsEditor } from "../../../src/editorial/news-editor.js";
 import { tierOf } from "../../../src/editorial/corroboration/source-policy.js";
 import { LEGACY_PERSISTENCE } from "../../../src/persistence/legacy-persistence.tokens.js";
 import { TelegramPersistenceModule } from "../../../src/telegram/telegram-persistence.module.js";
