@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { draftRefusal } from "../../src/editorial/draft-refusal.js";
@@ -53,6 +54,7 @@ test("every rule that refuses a draft is named in the log, without the draft's t
     [answer({ telegramText: "Bridge opens\n\nA b. C d. E f. G h. I j. K l." }), "too_many_sentences", 6],
     [answer({ telegramText: `Bridge opens\n\n${"word ".repeat(130)}` }), "too_many_words", 132],
     [answer({ claims: [{ text: "Something else", sourceUrl: A }] }), "headline_not_a_claim", null],
+    [answer({ headline: "   ", claims: [{ text: " ", sourceUrl: A }] }), "headline_missing", null],
     [answer({ claims: [{ text: "Bridge opens", sourceUrl: SECRET }] }), "claim_source_unsupported", null],
     [answer({ sourceUrls: [A, SECRET] }), "listed_source_unsupported", null],
     [answer({ claims: [{ text: "Bridge opens", sourceUrl: "secret" }] }), "schema:claims.sourceUrl:invalid_format", null],
@@ -96,4 +98,12 @@ test("a logger that throws does not change what happens to the draft", async () 
   const log = { info: () => { throw new Error("log is gone"); } };
   assert.equal((await draft([null, answer()], log)).outcome, "drafted");
   assert.equal((await draft([null, null], log)).outcome, "draft_validation_failed");
+});
+
+test("the production inspection lets the drafting lines through its log filter", () => {
+  const workflow = readFileSync(new URL("../../.github/workflows/deploy.yml", import.meta.url), "utf8");
+  const filter = /grep -Ei '([^']*\|scheduler\|[^']*)'/.exec(workflow)?.[1]?.split("|") ?? [];
+  for (const event of ["draft_refused", "evidence_corroboration", "editorial_pass"]) {
+    assert.ok(filter.includes(event), event);
+  }
 });
