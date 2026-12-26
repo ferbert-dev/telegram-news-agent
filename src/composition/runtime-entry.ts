@@ -4,10 +4,10 @@ import { once } from "node:events";
 import { pathToFileURL } from "node:url";
 
 import { callTelegram, getTelegramConfig } from "../telegram.js";
-import { ensurePollingMode, getPollingConfig } from "../telegram-polling.js";
 import type { DynamicModule } from "@nestjs/common";
 import { registerBotCommands } from "../telegram/transport/telegram-bot-commands.js";
 import { createTelegramCallAdapter } from "../telegram/transport/telegram-call.adapter.js";
+import { ensurePollingMode, getPollingConfig } from "../telegram/transport/telegram-polling-mode.js";
 import { createStartupTelegramCall } from "../telegram/transport/telegram-startup-call.js";
 import type { TelegramBotApiCall } from "../telegram/transport/telegram-bot-api.gateway.js";
 import { ERROR_JOURNAL_RECORDER } from "../operations/operations-application.tokens.js";
@@ -95,16 +95,18 @@ export async function startNewsAgentRuntime(
   // Throws unless TELEGRAM_UPDATE_MODE is exactly "polling", so everything
   // below runs in a validated mode -- which is what the readiness file records.
   const { migrateWebhook } = getPollingConfig(env);
-  const startupCall = createStartupTelegramCall(
-    createTelegramCallAdapter(),
-  ) as typeof callTelegram;
+  const startupCall = createStartupTelegramCall(createTelegramCallAdapter());
   await ensurePollingMode({ token, migrateWebhook, callTelegram: startupCall });
   // getPollingConfig has now proven this; passing the proven value rather than
   // a literal keeps composeRuntime from recording a mode nothing checked when
   // it is called directly.
   const updateMode = VALIDATED_UPDATE_MODE;
 
-  const identity = options.identity ?? (await resolveRuntimeIdentity(token, channelId, startupCall));
+  const identity = options.identity ?? (await resolveRuntimeIdentity(
+    token,
+    channelId,
+    startupCall as typeof callTelegram,
+  ));
   await registerBotCommands(token, callTelegram as unknown as TelegramBotApiCall);
 
   // One reference, used once. bootstrapRuntime passes this same object to both

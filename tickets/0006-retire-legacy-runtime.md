@@ -139,6 +139,13 @@ were still imported, by the check before publishing. They now live in
 instead of its own copy. `excluded-topics.js` is still reached, through
 `news-settings.js`.
 
+**Re-measured 2026-12-26, after porting the start-up polling check:** seventeen
+legacy modules, counted by the same rule. `telegram-polling.js` dropped out. The
+polling loop already had a typed version in `src/telegram/telegram-polling-worker.ts`;
+only reading the update mode and the webhook check at start-up were still
+imported, by `src/composition/runtime-entry.ts`. They now live in
+`src/telegram/transport/telegram-polling-mode.ts`.
+
 ## Acceptance criteria
 
 - v2.0.0 (or a later 2.x) has run in production for at least 72 hours with no

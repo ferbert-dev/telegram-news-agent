@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
 import { resolveRuntimeIdentity, startNewsAgentRuntime } from "../../src/composition/runtime-entry.js";
-import { ensurePollingMode } from "../../src/telegram-polling.js";
+import { ensurePollingMode } from "../../src/telegram/transport/telegram-polling-mode.js";
 import { callTelegram } from "../../src/telegram.js";
 import type { LegacyCallTelegram } from "../../src/telegram/transport/telegram-call.adapter.js";
 import {
