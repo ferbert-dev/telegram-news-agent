@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { TelegramError } from "../../telegram.js";
+import { TelegramError } from "./telegram-bot-api.client.js";
 import type { TelegramCall } from "./telegram-call.adapter.js";
 
 /**
@@ -28,7 +28,7 @@ function isFinal(error: unknown): boolean {
   return code !== 429 && code < 500;
 }
 
-/** The legacy caller keeps Telegram's wait time only in the description. */
+/** The caller keeps Telegram's wait time only in the description. */
 function requestedWaitMs(error: unknown): number {
   if (!(error instanceof TelegramError)) return 0;
   const seconds = /retry after (\d+)/iu.exec(error.message)?.[1];

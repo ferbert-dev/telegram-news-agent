@@ -3,8 +3,7 @@ import test, { type TestContext } from "node:test";
 
 import { resolveRuntimeIdentity, startNewsAgentRuntime } from "../../src/composition/runtime-entry.js";
 import { ensurePollingMode } from "../../src/telegram/transport/telegram-polling-mode.js";
-import { callTelegram } from "../../src/telegram.js";
-import type { LegacyCallTelegram } from "../../src/telegram/transport/telegram-call.adapter.js";
+import { callTelegram } from "../../src/telegram/transport/telegram-bot-api.client.js";
 import {
   createStartupTelegramCall,
   STARTUP_BUDGET_MS,
@@ -43,7 +42,7 @@ function rig(answers: Answer[], attemptMs = 0) {
   const call = createStartupTelegramCall(
     (token, method, body, options) => {
       clock += attemptMs;
-      return (callTelegram as unknown as LegacyCallTelegram)(token, method, body, {
+      return callTelegram(token, method, body, {
         ...options,
         fetchImpl,
       });
@@ -56,7 +55,7 @@ function rig(answers: Answer[], attemptMs = 0) {
   );
   const start = async () => {
     await ensurePollingMode({ token: "secret-token", migrateWebhook: false, callTelegram: call });
-    return resolveRuntimeIdentity("secret-token", "@channel", call as typeof callTelegram);
+    return resolveRuntimeIdentity("secret-token", "@channel", call);
   };
   return { start, methods, delays, logs, elapsed: () => clock };
 }

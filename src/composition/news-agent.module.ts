@@ -2,7 +2,7 @@ import "reflect-metadata";
 
 import { Inject, Injectable, Module, type DynamicModule, type OnModuleInit } from "@nestjs/common";
 
-import { callTelegram } from "../telegram.js";
+import { callTelegram } from "../telegram/transport/telegram-bot-api.client.js";
 import { getNewsEditor } from "../editorial/news-editor.js";
 import { getOpenAiConfig } from "../openai-provider.js";
 import { AiProvidersModule } from "../ai/ai-providers.module.js";

@@ -297,8 +297,8 @@ use-case reaches a legacy JS module. They are listed here because they are the
 surface that has to disappear before `src/*.js` can, and not before.
 
 ```text
-legacy-editorial-draft        -> draft.js . editorial-enrichment.js . telegram.js
-legacy-editorial-publication  -> telegram.js
+legacy-editorial-draft        -> draft.js . editorial-enrichment.js
+legacy-editorial-publication  -> none; it uses src/telegram/transport/telegram-bot-api.client.ts
 ```
 
 `legacy-research-execution` was one of these seams and has been deleted:

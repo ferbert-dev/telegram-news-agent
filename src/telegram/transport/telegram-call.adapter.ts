@@ -1,10 +1,9 @@
-import { callTelegram as legacyCallTelegram } from "../../telegram.js";
+import { callTelegram } from "./telegram-bot-api.client.js";
 
 /**
  * The exact call shape every typed Telegram consumer already takes as a
  * constructor parameter (TelegramBotApiGateway, TelegramBotApiOutcomeRenderer,
- * the TelegramLegacy*Gateway classes, TelegramPollingWorker). Until now nothing
- * in TypeScript produced one — only legacy src/telegram.js did.
+ * the TelegramLegacy*Gateway classes, TelegramPollingWorker).
  */
 export type TelegramCall = (
   token: string,
@@ -13,24 +12,15 @@ export type TelegramCall = (
   options?: { signal?: AbortSignal },
 ) => Promise<unknown>;
 
-export type LegacyCallTelegram = (
-  token: string,
-  method: string,
-  body: unknown,
-  options?: { signal?: AbortSignal; fetchImpl?: typeof fetch },
-) => Promise<unknown>;
-
 /**
- * Typed adapter over the legacy Bot API caller. Deliberately a pass-through:
- * `telegram.js` already surfaces a non-2xx or `ok:false` response as a
+ * Narrows the Bot API caller to `TelegramCall`. Deliberately a pass-through:
+ * the client already surfaces a non-2xx or `ok:false` response as a
  * `TelegramError` carrying `status`/`errorCode`, which is what makes HTTP 409
  * distinguishable as a typed conflict — the polling worker treats 409 as fatal
- * rather than transient, and an existing legacy test pins that. Re-implementing
- * the request here would duplicate that error contract; wrapping or
- * re-throwing would erase it.
+ * rather than transient. Wrapping or re-throwing here would erase that contract.
  */
 export function createTelegramCallAdapter(
-  callTelegramImpl: LegacyCallTelegram = legacyCallTelegram as LegacyCallTelegram,
+  callTelegramImpl: TelegramCall = callTelegram,
 ): TelegramCall {
   return (token, method, body, options) =>
     callTelegramImpl(token, method, body, options);

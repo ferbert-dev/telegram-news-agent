@@ -9,7 +9,7 @@ import {
   TelegramError,
   callTelegram,
   validateMessage,
-} from "../telegram.js";
+} from "../telegram/transport/telegram-bot-api.client.js";
 
 type LegacyPublicationDependencies = {
   token: string;
@@ -38,12 +38,7 @@ async function defaultSendMessage(
   // Preserve the legacy local rejection boundary while sending the exact
   // content that the application classified and atomically claimed.
   validateMessage(text);
-  return (callTelegram as (
-    token: string,
-    method: string,
-    body: unknown,
-    options?: unknown,
-  ) => Promise<unknown>)(
+  return callTelegram(
     token,
     "sendMessage",
     {
@@ -54,6 +49,16 @@ async function defaultSendMessage(
     },
     signal ? { signal } : undefined,
   ) as Promise<{ message_id?: unknown; date?: number | null }>;
+}
+
+/**
+ * Only Telegram's own 4xx answer proves that nothing was sent. A cut-off 200, a
+ * proxy's error page and a server error are also a `TelegramError`, but the post
+ * may be out: calling them rejected would release the draft and send it again.
+ */
+function isDefiniteRefusal(error: unknown): boolean {
+  return error instanceof TelegramError &&
+    error.errorCode !== null && error.errorCode >= 400 && error.errorCode < 500;
 }
 
 export type LegacyEditorialPublicationGatewayDependencies =
@@ -101,7 +106,7 @@ export class LegacyEditorialPublicationGateway
           : null,
       };
     } catch (error) {
-      if (error instanceof TelegramError) {
+      if (isDefiniteRefusal(error)) {
         throw new PublicationDeliveryError(
           "Publication was rejected by Telegram",
           "rejected",

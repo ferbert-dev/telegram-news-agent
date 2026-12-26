@@ -3,10 +3,10 @@ import "reflect-metadata";
 import { once } from "node:events";
 import { pathToFileURL } from "node:url";
 
-import { callTelegram, getTelegramConfig } from "../telegram.js";
+import { callTelegram, getTelegramConfig } from "../telegram/transport/telegram-bot-api.client.js";
 import type { DynamicModule } from "@nestjs/common";
 import { registerBotCommands } from "../telegram/transport/telegram-bot-commands.js";
-import { createTelegramCallAdapter } from "../telegram/transport/telegram-call.adapter.js";
+import { createTelegramCallAdapter, type TelegramCall } from "../telegram/transport/telegram-call.adapter.js";
 import { ensurePollingMode, getPollingConfig } from "../telegram/transport/telegram-polling-mode.js";
 import { createStartupTelegramCall } from "../telegram/transport/telegram-startup-call.js";
 import type { TelegramBotApiCall } from "../telegram/transport/telegram-bot-api.gateway.js";
@@ -36,7 +36,7 @@ import {
 export async function resolveRuntimeIdentity(
   token: string,
   channelId: string,
-  call: typeof callTelegram = callTelegram,
+  call: TelegramCall = callTelegram,
 ): Promise<NewsAgentRuntimeIdentity> {
   const me = (await call(token, "getMe", {})) as { id?: number; username?: string };
   if (typeof me?.id !== "number" || typeof me?.username !== "string") {
@@ -105,7 +105,7 @@ export async function startNewsAgentRuntime(
   const identity = options.identity ?? (await resolveRuntimeIdentity(
     token,
     channelId,
-    startupCall as typeof callTelegram,
+    startupCall,
   ));
   await registerBotCommands(token, callTelegram as unknown as TelegramBotApiCall);
 

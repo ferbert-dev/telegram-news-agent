@@ -45,7 +45,7 @@ import {
   newsSettingsSnapshot,
   normalizeNewsSettings,
 } from "../settings/domain/news-settings.js";
-import { getTelegramConfig } from "../telegram.js";
+import { getTelegramConfig } from "../telegram/transport/telegram-bot-api.client.js";
 import { LateBoundPortRegistry } from "./late-bound-port.js";
 import {
   inTelegramWording,

@@ -1,6 +1,6 @@
 import { pathToFileURL } from "node:url";
 
-import { callTelegram, getTelegramConfig } from "../telegram.js";
+import { callTelegram, getTelegramConfig } from "../telegram/transport/telegram-bot-api.client.js";
 import { reportOperatorFailure, writeLine, type OperatorOutput } from "./operator-cli.js";
 
 type Bot = { username?: string };
