@@ -3,7 +3,8 @@ import { validateMessage } from "../../telegram/transport/telegram-bot-api.clien
 import { TelegramDraft } from "../telegram-draft.schema.js";
 import { countSentences } from "./sentence-count.js";
 
-const SOURCE_HEADINGS: Record<string, string> = {
+/** The word above the list of links, by language. */
+export const SOURCE_HEADINGS: Record<string, string> = {
   en: "Sources",
   uk: "Джерела",
   de: "Quellen",
@@ -46,8 +47,8 @@ function withHeadlineFirst(telegramText: string, headline: string): string {
  * Returns the normalised draft: the headline on the first line, and every cited
  * link listed under the text when the text does not already contain it.
  *
- * The typed twin of the function in the frozen `src/draft.js`, which still
- * checks the baseline draft. `checks/application/grounded-draft-differential.ts`
+ * Used for the baseline draft and for the enriched one. The typed twin of the
+ * function in the frozen `src/draft.js`; `checks/application/grounded-draft-differential.ts`
  * compares the two, so that this rule cannot drift between them.
  */
 export function validateGroundedDraft(

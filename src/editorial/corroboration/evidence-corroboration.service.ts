@@ -48,7 +48,7 @@ export const DEFAULT_CORROBORATION_OPTIONS: EvidenceCorroborationOptions = {
 /**
  * Earns the right to drop the "unverified" caveat, rather than deleting it.
  *
- * src/draft.js decides the caveat from the EVIDENCE, not from the prose: if any
+ * baseline-draft.ts decides the caveat from the EVIDENCE, not from the prose: if any
  * item is `unverified_community` the headline gets an UNVERIFIED TREND prefix
  * and the prompt is told to say the publisher could not be independently read.
  * Removing that line while the evidence is unchanged would publish a rumour as

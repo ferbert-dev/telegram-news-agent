@@ -298,7 +298,7 @@ export class NewsAgentModule {
       names: string[];
       generateStructured?: unknown;
     };
-    // src/draft.js reads `model` only on the branch taken when no aiProvider
+    // baseline-draft.ts reads `model` only on the branch taken when no aiProvider
     // is supplied -- unreachable here, since createAiProvider throws when
     // nothing is configured. Legacy passes undefined all the way down, so
     // refusing to boot over an unresolvable model would reject a working

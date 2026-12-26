@@ -132,8 +132,7 @@ export type EditorialEnrichmentRequest = {
  * `editorial-enrichment.ports.ts`.
  *
  * `validateGroundedDraft` is the control that refuses a claim whose source URL
- * was never supplied. The frozen `src/draft.js` holds the same rule for the
- * baseline draft, and a differential check keeps the two from drifting apart.
+ * was never supplied. The baseline draft goes through the same function.
  */
 export type GroundedDraftValidator = (
   draft: unknown,

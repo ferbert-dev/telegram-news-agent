@@ -1,12 +1,17 @@
 /**
- * The topic hashtag line under a post. Ported from `src/article-tags.js`.
+ * The topics of an article and the hashtag line under a post. Ported from
+ * `src/article-tags.js`.
  *
- * The frozen draft module still writes this line with its own copy, and the
- * draft gateway finds that line again by rendering it here, so the two must
- * stay equal.
+ * The draft gateway finds the line under a baseline draft again by rendering
+ * it, so the same topics must always give the same line.
  */
 type Hashtags = Readonly<Record<string, string>>;
-type CatalogEntry = Readonly<{ code: string; hashtags: Hashtags }>;
+type CatalogEntry = Readonly<{
+  code: string;
+  label: string;
+  description: string | null;
+  hashtags: Hashtags;
+}>;
 type Assignment = Readonly<{ code: string; confidence: number }>;
 type Tagging = Readonly<{
   state: "off" | "collect" | "enabled";
@@ -97,17 +102,23 @@ function normalizedCatalog(catalog: unknown): CatalogEntry[] {
       throw new Error(`Duplicate article tag code: ${code}`);
     }
     seenCodes.add(code);
-    // Not rendered, but a catalog row that breaks these rules is still refused.
-    normalizedText(entry.label, "Topic tag label", 120);
-    if (entry.description != null) {
-      normalizedText(entry.description, "Topic tag description", 500);
-    }
-    normalized.push({ code, hashtags: normalizedHashtags(entry.hashtags ?? entry.hashtag) });
+    const label = normalizedText(entry.label, "Topic tag label", 120);
+    const description =
+      entry.description == null
+        ? null
+        : normalizedText(entry.description, "Topic tag description", 500);
+    normalized.push({
+      code,
+      label,
+      description,
+      hashtags: normalizedHashtags(entry.hashtags ?? entry.hashtag),
+    });
   }
   return normalized;
 }
 
-function normalizedTagging(tagging: TopicTaggingInput): Tagging {
+/** The checked state and catalog, without switched-off topics. Throws on a bad catalog. */
+export function normalizeArticleTagging(tagging: TopicTaggingInput): Tagging {
   const state = String(tagging?.state ?? "off").trim().toLowerCase();
   if (state === "off") return { state, catalog: [] };
   if (state !== "collect" && state !== "enabled") {
@@ -151,6 +162,14 @@ function normalizedAssignments(assignments: unknown, tagging: Tagging): Assignme
   });
 }
 
+/** The topics a model chose, or an error when one is not in the catalog. */
+export function validateTopicTagAssignments(
+  assignments: unknown,
+  tagging: TopicTaggingInput,
+): Assignment[] {
+  return normalizedAssignments(assignments, normalizeArticleTagging(tagging));
+}
+
 function hashtagFor(hashtags: Hashtags, languageCode: string): string {
   // The catalog check refuses an empty map, so there is always a first value.
   return (
@@ -177,7 +196,7 @@ export function renderTopicHashtags(
   ) {
     throw new Error("Topic hashtag confidence threshold must be between 0 and 1");
   }
-  const { state, catalog } = normalizedTagging(tagging);
+  const { state, catalog } = normalizeArticleTagging(tagging);
   const validated = normalizedAssignments(assignments, { state, catalog });
   if (state !== "enabled") return "";
 

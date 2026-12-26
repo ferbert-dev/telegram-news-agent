@@ -38,7 +38,7 @@ only part of it:
 
 | Seam | Legacy modules it reaches |
 | --- | --- |
-| `legacy-editorial-draft` | `draft.js` |
+| `legacy-editorial-draft` | none since 2026-12-26 |
 | `legacy-editorial-publication` | none since 2026-12-26 |
 | `legacy-notion-audit` | none; no typed file imports `notion-audit.js` |
 | `legacy-editorial-publication-policy` | none since 2026-12-26 |
@@ -216,6 +216,13 @@ the shape of a draft in `src/editorial/telegram-draft.schema.ts`. The gateway
 `src/editorial/legacy-editorial-draft.gateway.ts` takes one function from
 `draft.js` now, `generateDraft`, which still checks the baseline draft with the
 old validator. Porting `generateDraft` brings the count to zero.
+
+**Re-measured 2026-12-26, after porting the baseline draft:** zero legacy
+modules, counted by the same rule. `generateDraft` now lives in
+`src/editorial/baseline-draft.ts`, without the old editorial pass that the
+gateway always switched off. No typed file imports an old JavaScript module, and
+`checks/architecture/nestjs-boundaries.ts` now refuses any such import instead
+of a list of names. Nothing was deleted: the old runtime is still the rollback.
 
 ## Acceptance criteria
 

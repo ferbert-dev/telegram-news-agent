@@ -4,7 +4,7 @@ import type {
   EditorialEvidence,
   GenerateReviewDraftInput,
 } from "./editorial-application.contracts.js";
-import { generateDraft as legacyGenerateDraft } from "../draft.js";
+import { generateDraft } from "./baseline-draft.js";
 import type { CreateReviewDraftInput } from "./editorial-persistence.contracts.js";
 import type { RecordAiUsageInput } from "../usage/usage-persistence.contracts.js";
 import type {
@@ -61,14 +61,8 @@ type LegacyDraftRepository = {
   recordAiUsage?: (input: RecordAiUsageInput) => Promise<unknown>;
 };
 
-type LegacyGenerateDraftResult = {
-  draft: {
-    telegramText: string;
-    [key: string]: unknown;
-  };
+type GenerateDraftResult = {
   baselineDraft: unknown;
-  enrichedDraft: unknown | null;
-  editorialEnrichment: unknown;
   saved: {
     article_id: string;
     body: string;
@@ -99,10 +93,9 @@ type GenerateDraftFunction = (
     newsSettings?: unknown;
     editor?: unknown;
     articleTagging: ArticleTagging;
-    editorialEnrichment: { state: "off" | "collect" | "enabled" };
   },
   signal?: AbortSignal,
-) => Promise<LegacyGenerateDraftResult>;
+) => Promise<GenerateDraftResult>;
 
 function featureState(row: unknown): "off" | "collect" | "enabled" {
   if (!row || typeof row !== "object") {
@@ -131,9 +124,9 @@ function buildGenerationRepositoryFacade(
             // The topic fields are passed through, not dropped.
             //
             // This proxy answers `createReviewDraft` with a synthetic row --
-            // legacy composes the draft and this gateway returns it to be
+            // the draft module composes the draft and this gateway returns it to be
             // saved, so nothing is persisted here. The first version of that
-            // row omitted the topic fields, so everything legacy had just
+            // row omitted the topic fields, so everything drafting had just
             // worked out about tagging died at the seam: the caller read
             // `saved.topic_assignments`, found undefined, and wrote an empty
             // array. On the stage that showed as article tagging switched on,
@@ -321,7 +314,7 @@ export type LegacyEditorialDraftGatewayDependencies = {
   log?: Pick<Console, "info">;
 };
 
-/** Any unverified item makes the whole set unverified, as draft.js decides it. */
+/** Any unverified item makes the whole set unverified, as baseline-draft.ts decides it. */
 function isUnverified(evidence: readonly { verificationStatus?: string | null }[]): boolean {
   return evidence.some(
     (item) => (item.verificationStatus ?? "") === "unverified_community",
@@ -401,7 +394,7 @@ function withCorroborationNotes(
       evidence_corroboration: summary,
     });
   } catch {
-    // Unparseable notes are legacy's to own, as in withEnrichmentNotes.
+    // Unparseable notes are the draft module's to own, as in withEnrichmentNotes.
     return notes;
   }
 }
@@ -413,10 +406,10 @@ type EditorialPassResult = {
 };
 
 /**
- * Replaces the `editorial_enrichment` block legacy wrote with what actually
+ * Replaces the `editorial_enrichment` block the draft module wrote with what actually
  * happened, leaving the rest of its reviewer notes untouched.
  *
- * Legacy was told the pass was off, so its own block says "disabled" -- which
+ * That module has no such pass, so its block says "disabled" -- which
  * would be a false record of a run where the pass ran here and succeeded.
  */
 /**
@@ -425,7 +418,7 @@ type EditorialPassResult = {
  *
  * Deliberately narrow. The credit is a whole line with a known prefix per
  * language, the hashtag line is one this gateway can render again, and links
- * and the source block are structural. The disclaimer sentence legacy's prompt
+ * and the source block are structural. The disclaimer sentence the baseline prompt
  * produces ("Важливо: це матеріал…") sits inside the prose, and cutting
  * sentences out of prose is a different and riskier kind of edit; the way to
  * be rid of that one is for the editorial pass to succeed, which is what the
@@ -446,7 +439,7 @@ function stripPublishingFurniture(
     ? renderTopicHashtags(topicAssignments, tagging, { languageCode })
     : "";
   let prose = body.replace(creditPattern, "").trimEnd();
-  // Taken off here and put back below: legacy writes the line after the source
+  // Taken off here and put back below: the draft module writes the line after the source
   // block when there is one and straight after the prose when there is not.
   if (hashtags && prose.endsWith(`\n\n${hashtags}`)) {
     prose = prose.slice(0, -hashtags.length).trimEnd();
@@ -464,7 +457,7 @@ function withEnrichmentNotes(
 ): string | null {
   if (!notes) return notes ?? null;
   // Nothing to say when the pass never ran. Writing a block for a disabled
-  // feature would put our record over legacy's for a decision legacy made,
+  // feature would put a second record over the one already there,
   // and would invent an editorial_enrichment key on notes that had none.
   if (pass.summary.status === "disabled") return notes;
   try {
@@ -472,7 +465,7 @@ function withEnrichmentNotes(
     parsed.editorial_enrichment = pass.summary;
     return JSON.stringify(parsed);
   } catch {
-    // Unparseable notes are legacy's to own; replacing them with our own
+    // Unparseable notes are the draft module's to own; replacing them with our own
     // shape would lose whatever they did contain.
     return notes;
   }
@@ -483,7 +476,7 @@ export class LegacyEditorialDraftGateway implements EditorialDraftGateway {
 
   constructor(
     private readonly dependencies: LegacyEditorialDraftGatewayDependencies,
-    generateDraftFn: GenerateDraftFunction = legacyGenerateDraft as GenerateDraftFunction,
+    generateDraftFn: GenerateDraftFunction = generateDraft as GenerateDraftFunction,
   ) {
     this.generateDraft = generateDraftFn;
   }
@@ -504,7 +497,7 @@ export class LegacyEditorialDraftGateway implements EditorialDraftGateway {
   /**
    * The editorial pass and the composition of its result into a publishable
    * body: editor credit and topic hashtags, then Telegram's own message
-   * validation -- the same finishing legacy applies to the baseline, applied
+   * validation -- the same finishing that is applied to the baseline, applied
    * once and only to the version that ships.
    *
    * Returns the baseline untouched whenever the pass is off, unavailable, or
@@ -520,7 +513,7 @@ export class LegacyEditorialDraftGateway implements EditorialDraftGateway {
     editor: unknown;
     tagging: { state: string } & Record<string, unknown>;
     /**
-     * The topics legacy assigned to this article.
+     * The topics assigned to this article.
      *
      * Threading these through is not optional decoration. The first version
      * passed an empty list, so an enriched article carried no hashtags however
@@ -551,7 +544,7 @@ export class LegacyEditorialDraftGateway implements EditorialDraftGateway {
     if (!this.dependencies.enrichment) {
       return baselineOnly("fallback_to_baseline", "pass_not_configured");
     }
-    // An unverified story keeps legacy's baseline, prefix and caveat intact.
+    // An unverified story keeps the baseline, its prefix and caveat intact.
     // Reproducing the UNVERIFIED TREND headline handling here would duplicate
     // a rule that exists to keep a rumour marked, and duplicated safety rules
     // drift. The pass is an improvement; skipping it costs nothing.
@@ -581,7 +574,7 @@ export class LegacyEditorialDraftGateway implements EditorialDraftGateway {
       // "Знайшов і підготував для вас: <name>" was appended to every article,
       // which is exactly why it stopped carrying information: a line that is
       // identical on every post is furniture. Removed at the owner's request.
-      // The baseline path keeps its own credit; legacy appends that one.
+      // The baseline path keeps its own credit; the draft module appends that one.
       body = appendTopicHashtags(
         outcome.draft.telegramText,
         request.topicAssignments,
@@ -645,11 +638,10 @@ export class LegacyEditorialDraftGateway implements EditorialDraftGateway {
       usageEvents,
     );
 
-    // Corroborate before drafting, because src/draft.js derives the unverified
-    // caveat from the EVIDENCE (draft.js:296), not from the prose. By the time
+    // Corroborate before drafting, because the draft module derives the
+    // unverified caveat from the EVIDENCE, not from the prose. By the time
     // the draft is being written the decision has already been taken, so this
-    // is the only point at which it can be affected without editing frozen
-    // legacy code.
+    // is the only point at which it can be affected.
     //
     // Every failure here falls back to the original evidence. Adding detail
     // must never become a way for an article to stop being produced.
@@ -759,14 +751,14 @@ export class LegacyEditorialDraftGateway implements EditorialDraftGateway {
         evidence: corroboratedEvidence,
         // Opted in HERE, and only when this gateway actually added sources.
         //
-        // draft.js:293 refuses a draft when `!allowUnverified && hasNonPrimary`,
+        // baseline-draft.ts refuses a draft when `!allowUnverified && hasNonPrimary`,
         // and every corroborating source arrives as `web_source`. Without this
         // a primary-source article that we deliberately corroborated becomes
         // undraftable -- the run fails with "Draft generation requires
         // primary-source evidence", which is exactly what happened in
         // integration and what the end-to-end check now reproduces.
         //
-        // The caveat does NOT come back. draft.js only sets `unverified` for
+        // The caveat does NOT come back. That module only sets `unverified` for
         // `unverified_community`, and a primary article gaining web sources
         // computes to `web_source`. What changes is the system prompt it picks,
         // which is the honest outcome: the story now rests on more than one
@@ -777,28 +769,16 @@ export class LegacyEditorialDraftGateway implements EditorialDraftGateway {
         newsSettings: effectiveNewsSettings,
         editor: this.dependencies.editor,
         articleTagging,
-        // Legacy's own editorial pass is switched off here, always.
-        //
-        // Not because it is bad, but because its structure validation demands
-        // the model reproduce source text verbatim (editorial-enrichment.js:237
-        // and :249) and `draft.js` swallows the throw, so a straight quote
-        // where the source had a typographic one discarded the entire pass as
-        // `enrichment_failed`. The owner's decision is that the model should
-        // write its own article from the retrieved details rather than copy
-        // them, so the pass moved here, where that requirement is gone and
-        // grounding is still enforced by the same rule.
-        editorialEnrichment: { state: "off" as const },
       },
       signal,
     );
 
-    // The editorial pass, ours, on the baseline legacy just produced.
+    // The editorial pass, ours, on the baseline just produced.
     //
     // It runs HERE and not inside `generateDraft` because the repository facade
-    // above intercepts `createReviewDraft` and persists nothing -- legacy
+    // above intercepts `createReviewDraft` and persists nothing -- the draft module
     // composes the draft, this gateway is what returns it to be saved. So the
-    // final article can still be changed at this point, which is what makes a
-    // typed editorial pass possible without porting draft.js.
+    // final article can still be changed at this point.
     const enrichment = await this.runEditorialPass({
       state: editorialEnrichment.state,
       article: input.article as { title?: string | null; canonical_url?: string | null },
@@ -842,8 +822,8 @@ export class LegacyEditorialDraftGateway implements EditorialDraftGateway {
         article_id: generated.saved.article_id,
         // The baseline gets the publishing rules applied too.
         //
-        // When the editorial pass falls back, the reader gets legacy's
-        // article -- and legacy's article carries the editor credit and lists
+        // When the editorial pass falls back, the reader gets the
+        // baseline -- and the baseline carries the editor credit and lists
         // every cited URL, which are the two things the owner asked to remove.
         // A run that failed for an internal reason then looks like the whole
         // change was reverted, and that is exactly how it was reported.
@@ -874,7 +854,7 @@ export class LegacyEditorialDraftGateway implements EditorialDraftGateway {
               ),
         lease_name: generated.saved.lease_name ?? input.lease?.name ?? null,
         lease_owner_id: generated.saved.lease_owner_id ?? input.lease?.ownerId ?? null,
-        // Omitted, not null, when tagging is off -- exactly what src/draft.js
+        // Omitted, not null, when tagging is off -- exactly what the draft module
         // does (`...(state !== "off" ? { topic_assignments } : {})`).
         //
         // This gateway translated that omission into an explicit null, and null

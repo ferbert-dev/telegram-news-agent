@@ -75,9 +75,9 @@ deploy. The pilot's criteria and results are in
    simple enough.
 2. Re-check the extraction-failure runs above.
 3. Only then, on an explicit decision, retire the legacy runtime —
-   [ticket 0006](../tickets/0006-retire-legacy-runtime.md). Ten legacy
-   modules are still reached from typed code, so that is a porting job before
-   it is a deletion.
+   [ticket 0006](../tickets/0006-retire-legacy-runtime.md). Typed code
+   reaches no legacy module any more, so what is left is the deletion itself
+   and a rollback that means the previous image.
 
 ## Release boundary
 

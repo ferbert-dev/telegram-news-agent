@@ -187,7 +187,7 @@ test("LegacyEditorialDraftGateway preserves dependency values and identity, uses
   assert.equal(legacyCallArgs.newsSettings, input.settingsSnapshot);
   assert.equal(legacyCallArgs.editor, editor);
   assert.deepEqual(legacyCallArgs.articleTagging, { state: "collect", catalog: CATALOG });
-  assert.deepEqual(legacyCallArgs.editorialEnrichment, { state: "off" });
+  assert.equal("editorialEnrichment" in legacyCallArgs, false);
   assert.equal(legacyCallSignal, signal);
 
   assert.equal(delegatedReceiverChecks.getNewsFeatureFlags, true);
@@ -352,14 +352,13 @@ test("LegacyEditorialDraftGateway builds effective news settings from input when
         state: "enabled",
         catalog: CATALOG,
       });
-      // Legacy is told the editorial pass is off, always, even when the
-      // feature is enabled for the channel. The pass moved into this gateway
-      // because legacy's version required the model to reproduce source text
-      // verbatim and discarded the whole result when it did not.
+      // The draft module has no editorial pass of its own and is told nothing
+      // about one, even when the feature is enabled for the channel: the pass
+      // runs in this gateway, on the baseline that module returns.
       //
       // The resolved state is not lost -- it is asserted below, on the output
       // this gateway returns, which is where it now belongs.
-      assert.deepEqual(args.editorialEnrichment, { state: "off" });
+      assert.equal("editorialEnrichment" in args, false);
       return {
         draft: { telegramText: "Generated body" },
         baselineDraft: { tag: "baseline" },
