@@ -8,7 +8,7 @@ import {
   generateDraft as legacyGenerateDraft,
   validateGroundedDraft as legacyValidateGroundedDraft,
 } from "../draft.js";
-import { measureEditorialSimilarity as legacyMeasureEditorialSimilarity } from "../editorial-enrichment.js";
+import { measureEditorialSimilarity } from "./enrichment/editorial-similarity.js";
 import type { CreateReviewDraftInput } from "./editorial-persistence.contracts.js";
 import type { RecordAiUsageInput } from "../usage/usage-persistence.contracts.js";
 import type {
@@ -34,12 +34,12 @@ import type {
 
 /**
  * The legacy seam for the typed editorial pass, in the file that is allowed to
- * hold one. Grounding stays the single implementation production already uses.
+ * hold one. Grounding stays the single implementation production already uses;
+ * the similarity measure has a typed twin.
  */
 export const LEGACY_EDITORIAL_ENRICHMENT_PORTS: EditorialEnrichmentPorts = {
   validateDraft: legacyValidateGroundedDraft as EditorialEnrichmentPorts["validateDraft"],
-  measureSimilarity:
-    legacyMeasureEditorialSimilarity as EditorialEnrichmentPorts["measureSimilarity"],
+  measureSimilarity: measureEditorialSimilarity,
 };
 import { linklessProse, withSourceBlock } from "./single-source.js";
 import { appendTopicHashtags, renderTopicHashtags } from "./topic-hashtags.js";

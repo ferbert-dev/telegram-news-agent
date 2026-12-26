@@ -127,15 +127,16 @@ export type EditorialEnrichmentRequest = {
 };
 
 /**
- * The two legacy functions this pass reuses, as injected ports.
+ * The two functions this pass is given, as injected ports. The draft validator
+ * is still the legacy one; the similarity measure is `editorial-similarity.ts`.
  *
- * They are not imported here. `npm run test:architecture` forbids an
+ * The validator is not imported here. `npm run test:architecture` forbids an
  * application-layer file from reaching into the legacy runtime, and it is
  * right to: the sanctioned place for that seam is `legacy-*.gateway.ts`. So
  * the gateway supplies them and this stays a pure service.
  *
- * Reusing rather than reimplementing is deliberate for the first one in
- * particular. `validateGroundedDraft` is the control that refuses a claim
+ * Reusing rather than reimplementing the validator is deliberate.
+ * `validateGroundedDraft` is the control that refuses a claim
  * whose source URL was never supplied, and a second copy of that rule is a
  * second copy that can drift away from the one production depends on.
  */

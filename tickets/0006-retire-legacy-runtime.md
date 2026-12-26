@@ -38,7 +38,7 @@ only part of it:
 
 | Seam | Legacy modules it reaches |
 | --- | --- |
-| `legacy-editorial-draft` | `draft.js`, `editorial-enrichment.js` |
+| `legacy-editorial-draft` | `draft.js` |
 | `legacy-editorial-publication` | none since 2026-12-26 |
 | `legacy-notion-audit` | none directly; the composition root builds its finalizer from `notion-audit.js` |
 | `legacy-editorial-publication-policy` | none since 2026-12-26 |
@@ -200,6 +200,14 @@ reached through `editorial-enrichment.js`. The only typed file that still
 imports legacy modules is `src/editorial/legacy-editorial-draft.gateway.ts`,
 which uses `draft.js` and `editorial-enrichment.js`; the other eight modules are
 reached through those two.
+
+**Re-measured 2026-12-26, after porting the similarity measure:** still ten
+legacy modules, counted by the same rule. No typed file imports
+`editorial-enrichment.js` any more: comparing a rewritten article with its
+baseline now lives in `src/editorial/enrichment/editorial-similarity.ts`. The
+module is still reached through `draft.js`, and drops out when `draft.js` does.
+`draft.js` is the only legacy module that typed code still imports, from
+`src/editorial/legacy-editorial-draft.gateway.ts`.
 
 ## Acceptance criteria
 
