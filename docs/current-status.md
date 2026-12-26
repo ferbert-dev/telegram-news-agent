@@ -26,7 +26,7 @@ TypeScript in v2.2.6, `/stats` after its move in v2.2.8, or `/status` after its
 move in v2.2.14.
 
 The code of v2.2.14 was tried on the integration stage before the release: it
-started at the first attempt, all workers ran and Telegram polling worked. No news
+started at the first attempt, with all workers and no error in its log. No news
 run was made there, because only the `/status` screen changed, and the screen
 itself was not opened. The last news run on the stage, on the code of v2.2.13,
 published the full article to the test channel. Before v2.2.12 the host had
