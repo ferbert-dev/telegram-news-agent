@@ -216,7 +216,7 @@ workflow, the source registry, publishing and deployment are covered in
    blocked to extraction — in progress.
 2. Restore a second AI provider in production.
 3. After the soak period, retire the legacy runtime. Typed code no longer
-   imports any legacy module, but a few operator commands and the deploy notice still run one, and
+   imports any legacy module, but a few operator commands still run one, and
    the deletion is the owner's decision — [ticket 0006](tickets/0006-retire-legacy-runtime.md).
 
 ## License

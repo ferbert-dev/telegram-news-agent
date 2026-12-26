@@ -77,7 +77,7 @@ deploy. The pilot's criteria and results are in
 3. Only then, on an explicit decision, retire the legacy runtime —
    [ticket 0006](../tickets/0006-retire-legacy-runtime.md). Typed code
    imports no legacy module any more. Still to do before a deletion: the
-   operator commands and the deploy notice that run one, and a rollback that means the previous
+   operator commands that run one, and a rollback that means the previous
    image.
 
 ## Release boundary
