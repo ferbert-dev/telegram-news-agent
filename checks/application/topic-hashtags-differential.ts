@@ -13,7 +13,8 @@ import * as typed from "../../src/editorial/topic-hashtags.js";
 const SCIENCE = {
   code: "science",
   label: "Science",
-  hashtag: { en: "#Science", uk: "#Наука", de: "#Wissenschaft" },
+  // Expected fallbacks are not listed first, or "first value" would hide a lost one.
+  hashtag: { uk: "#Наука", de: "#Wissenschaft", en: "#Science" },
 };
 const WORLD = {
   code: "world_news", label: "World news", hashtag: "#WorldNews", description: "Major events",
@@ -113,7 +114,7 @@ test("bad input is refused with the same words", () => {
     ...[null, 1, "", "x".repeat(500), "x".repeat(501)].map((description) => entry({ description })),
     ...[
       undefined, null, 1, [], {}, "", "Science", "#bad-tag", "#", `#${long}`, " #Science ", "#Ｓcience",
-      { fr: "#Science" }, { en: "bad" }, { en: 1 }, { default: "#Any", uk: "#Наука" }, { uk: "#Наука" },
+      { fr: "#Science" }, { en: "bad" }, { en: 1 }, { uk: "#Наука", default: "#Any" }, { uk: "#Наука" },
     ].map((hashtag) => entry({ hashtag })),
     entry({ hashtags: "#First" }), entry({ hashtags: null }), entry({ hashtags: {} }),
   ];
