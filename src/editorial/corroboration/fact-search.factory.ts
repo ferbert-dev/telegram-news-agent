@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Exa } from "exa-js";
 
 import { exaUsageEvent } from "../../telemetry/ai-usage.adapters.js";
-import { getExaProviderConfig } from "../../exa-provider.js";
+import { getExaConfig } from "../../ai/providers/exa.config.js";
 import type { CorroborationSearchPort } from "./evidence-corroboration.contracts.js";
 import { exaFactSearchPort } from "./exa-fact-search.adapter.js";
 
@@ -16,7 +16,7 @@ import { exaFactSearchPort } from "./exa-fact-search.adapter.js";
  * a way for the two to disagree.
  *
  * The daily ceiling reuses EXA_DAILY_SEARCH_CAP. Corroboration search, content
- * retrieval and the legacy provider's own searches all bill against one
+ * retrieval and the provider's own searches all bill against one
  * account, and they are counted separately here -- so the effective spend is a
  * multiple of the number the name suggests. Worth a dedicated setting; worth
  * not being silently uncapped now.
@@ -24,16 +24,14 @@ import { exaFactSearchPort } from "./exa-fact-search.adapter.js";
 export function buildCorroborationSearchPort(
   env: NodeJS.ProcessEnv = process.env,
 ): CorroborationSearchPort | null {
-  const config = getExaProviderConfig(env) as
-    | { apiKey: string; dailySearchCap: number; searchType?: string; maxResults?: number; model?: string }
-    | null;
+  const config = getExaConfig(env);
   if (!config) return null;
   return exaFactSearchPort(new Exa(config.apiKey) as never, {
     dailyCap: config.dailySearchCap,
     quotaKey: createHash("sha256").update(config.apiKey).digest("hex"),
-    ...(config.searchType ? { searchType: config.searchType } : {}),
-    ...(config.maxResults ? { maxResults: Math.min(8, config.maxResults) } : {}),
-    ...(config.model ? { model: config.model } : {}),
+    searchType: config.searchType,
+    maxResults: Math.min(8, config.maxResults),
+    model: config.model,
     usageEvent: exaUsageEvent as never,
   });
 }

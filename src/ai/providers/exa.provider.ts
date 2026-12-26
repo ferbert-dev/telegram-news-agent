@@ -1,10 +1,9 @@
 import { Exa } from "exa-js";
 
-import { createExaProvider, getExaProviderConfig } from "../../exa-provider.js";
-import type { AiProviderPort, ExaSdkPort } from "../ai-provider.contracts.js";
+import type { ExaSdkPort } from "../ai-provider.contracts.js";
+import { createExaProvider, type ExaClient } from "./exa.adapter.js";
+import { getExaConfig, type ExaConfig } from "./exa.config.js";
 import type { AiProviderDescriptor } from "./provider-descriptor.contracts.js";
-
-type ExaConfig = NonNullable<ReturnType<typeof getExaProviderConfig>>;
 
 export const exaProviderDescriptor: AiProviderDescriptor<ExaConfig, ExaSdkPort> = {
   id: "exa",
@@ -18,8 +17,7 @@ export const exaProviderDescriptor: AiProviderDescriptor<ExaConfig, ExaSdkPort> 
     supportsConnectionTest: true,
     includeInDefaultOrderOnlyIfConfigured: true,
   },
-  configure: (env) => getExaProviderConfig(env),
+  configure: getExaConfig,
   createClient: (config) => new Exa(config.apiKey) as ExaSdkPort,
-  createAdapter: (config, client) =>
-    createExaProvider(config, { client } as never) as AiProviderPort | null,
+  createAdapter: (config, client) => createExaProvider(config, { client: client as ExaClient }),
 };

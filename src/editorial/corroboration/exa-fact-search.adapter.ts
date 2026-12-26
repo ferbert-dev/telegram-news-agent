@@ -43,9 +43,9 @@ type ExaSearchClient = {
 /**
  * Corroboration search against Exa, returning everything it found.
  *
- * This exists because the equivalent in the frozen `src/exa-provider.js` does
- * two things that cost the feature its entire value, and it cannot be changed
- * there:
+ * This exists because `searchFact` in `src/ai/providers/exa.adapter.ts`, a port
+ * that keeps the behaviour of the frozen runtime, does two things that cost the
+ * feature its entire value:
  *
  *   1. It drops every result whose host is not one of about forty domains.
  *   2. It `return`s inside the loop, so at most ONE result survives per search.
