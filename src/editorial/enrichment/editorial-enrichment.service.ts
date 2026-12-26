@@ -14,7 +14,7 @@ import { countSentences } from "./sentence-count.js";
 import { linklessProse, withSourceBlock } from "../single-source.js";
 import { EDITORIAL_ENRICHMENT_LIMITS } from "./editorial-enrichment.tokens.js";
 
-/** What the saved draft may hold (`TelegramDraft` in `src/draft-contract.js`). */
+/** What the saved draft may hold (`TelegramDraft` in `telegram-draft.schema.ts`). */
 const MAX_DRAFT_CLAIMS = 12;
 const MAX_DRAFT_SOURCES = 6;
 

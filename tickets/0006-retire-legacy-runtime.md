@@ -209,6 +209,14 @@ module is still reached through `draft.js`, and drops out when `draft.js` does.
 `draft.js` is the only legacy module that typed code still imports, from
 `src/editorial/legacy-editorial-draft.gateway.ts`.
 
+**Re-measured 2026-12-26, after porting the draft validator:** still ten legacy
+modules, counted by the same rule. The check that refuses a draft with an
+invented source now lives in `src/editorial/enrichment/grounded-draft.ts`, with
+the shape of a draft in `src/editorial/telegram-draft.schema.ts`. The gateway
+`src/editorial/legacy-editorial-draft.gateway.ts` takes one function from
+`draft.js` now, `generateDraft`, which still checks the baseline draft with the
+old validator. Porting `generateDraft` brings the count to zero.
+
 ## Acceptance criteria
 
 - v2.0.0 (or a later 2.x) has run in production for at least 72 hours with no

@@ -1,0 +1,111 @@
+import { LANGUAGE_OPTIONS } from "../../settings/domain/news-settings.js";
+import { validateMessage } from "../../telegram/transport/telegram-bot-api.client.js";
+import { TelegramDraft } from "../telegram-draft.schema.js";
+import { countSentences } from "./sentence-count.js";
+
+const SOURCE_HEADINGS: Record<string, string> = {
+  en: "Sources",
+  uk: "Джерела",
+  de: "Quellen",
+};
+
+export type GroundedDraftOptions = {
+  languageCode?: string;
+  minWords?: number;
+  maxSentences?: number;
+  maxWords?: number;
+};
+
+/** Words and sentences of the article, without its list of sources. */
+function proseMetrics(text: string): { words: number; sentences: number } {
+  const prose = (text.split(/\n\s*(?:Sources?|Quellen?|Джерела):\s*\n/iu, 1)[0] ?? "").trim();
+  if (!prose) return { words: 0, sentences: 0 };
+  return {
+    words: prose.split(/\s+/).length,
+    sentences: Math.max(1, countSentences(prose)),
+  };
+}
+
+function withHeadlineFirst(telegramText: string, headline: string): string {
+  const normalizedHeadline = headline.trim();
+  if (!normalizedHeadline) {
+    throw new Error("Draft headline is required");
+  }
+  const normalizedText = telegramText.trim();
+  const firstLine = normalizedText.split(/\r?\n/u, 1)[0] ?? "";
+  if (firstLine.trim() === normalizedHeadline) {
+    return `${normalizedHeadline}${normalizedText.slice(firstLine.length)}`;
+  }
+  return `${normalizedHeadline}\n\n${normalizedText}`;
+}
+
+/**
+ * Refuses a draft that cites a source it was not given, whose headline is not
+ * one of its own sourced claims, or that is too short or too long.
+ *
+ * Returns the normalised draft: the headline on the first line, and every cited
+ * link listed under the text when the text does not already contain it.
+ *
+ * The typed twin of the function in the frozen `src/draft.js`, which still
+ * checks the baseline draft. `checks/application/grounded-draft-differential.ts`
+ * compares the two, so that this rule cannot drift between them.
+ */
+export function validateGroundedDraft(
+  draft: unknown,
+  evidence: readonly unknown[],
+  {
+    languageCode = "en",
+    minWords = 0,
+    maxSentences = 5,
+    maxWords = 120,
+  }: GroundedDraftOptions = {},
+): TelegramDraft {
+  if (!LANGUAGE_OPTIONS[languageCode]) {
+    throw new Error("languageCode must be en, uk, or de");
+  }
+  const parsed = TelegramDraft.parse(draft);
+  const allowedUrls = new Set(evidence.map((item) => (item as { url?: unknown }).url));
+
+  for (const claim of parsed.claims) {
+    if (!allowedUrls.has(claim.sourceUrl)) {
+      throw new Error(`Draft cites unsupported source: ${claim.sourceUrl}`);
+    }
+  }
+  for (const sourceUrl of parsed.sourceUrls) {
+    if (!allowedUrls.has(sourceUrl)) {
+      throw new Error(`Draft lists unsupported source: ${sourceUrl}`);
+    }
+  }
+
+  const headline = parsed.headline.normalize("NFKC").trim();
+  if (!parsed.claims.some((claim) => claim.text.normalize("NFKC").trim() === headline)) {
+    throw new Error("Draft headline must be an exact source-linked claim");
+  }
+
+  const sourceUrls = [
+    ...new Set([...parsed.sourceUrls, ...parsed.claims.map((claim) => claim.sourceUrl)]),
+  ];
+  const missingUrls = sourceUrls.filter((url) => !parsed.telegramText.includes(url));
+  const titledText = withHeadlineFirst(parsed.telegramText, parsed.headline);
+  const normalized = TelegramDraft.parse({
+    ...parsed,
+    telegramText: missingUrls.length
+      ? `${titledText}\n\n${SOURCE_HEADINGS[languageCode]}:\n${missingUrls.join("\n")}`
+      : titledText,
+    // Checked again: claims can add links beyond the limit of the list.
+    sourceUrls,
+  });
+
+  const metrics = proseMetrics(normalized.telegramText);
+  if (metrics.words < minWords) {
+    throw new Error(`Draft is below the ${minWords}-word editorial minimum`);
+  }
+  if (metrics.sentences > maxSentences) {
+    throw new Error(`Draft exceeds the ${maxSentences}-sentence limit`);
+  }
+  if (metrics.words > maxWords) {
+    throw new Error(`Draft exceeds the ${maxWords}-word safety limit`);
+  }
+  validateMessage(normalized.telegramText);
+  return normalized;
+}
