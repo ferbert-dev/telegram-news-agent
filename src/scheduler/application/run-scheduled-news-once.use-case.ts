@@ -703,8 +703,17 @@ export class RunScheduledNewsOnceUseCase {
       const draft = await this.editorialPersistence.getDraft(checkpoint.id);
       if (draft.status === "review") {
         await this.editorialPersistence.approveDraft(checkpoint.id);
+      } else if (draft.status === "publishing") {
+        // An earlier attempt claimed this draft and never recorded an answer,
+        // for example because the process was killed during the send. The post
+        // may be out. Publishing would refuse the draft as merely "not
+        // publishable" and the schedule would go on without a word about it;
+        // `errorCode` matches on "unresolved" and pauses it instead.
+        throw new Error(
+          "Publication outcome is unresolved; an earlier attempt left the draft in publishing state for manual reconciliation",
+        );
       } else if (
-        !new Set(["approved", "publishing", "published", "rejected"]).has(
+        !new Set(["approved", "published", "rejected"]).has(
           draft.status,
         )
       ) {

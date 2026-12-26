@@ -814,6 +814,7 @@ export async function withNewsRig(
       workflow: workflow as never,
       delivery: new TypedNewsJobDeliveryAdapter({
         checkpoints: checkpoints as never,
+        drafts: editorialPersistence as never,
         reviewDelivery: {
           async execute(input: Record<string, unknown>) {
             deliveries.push(input);

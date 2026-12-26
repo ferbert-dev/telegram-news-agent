@@ -1073,6 +1073,29 @@ test(
           /publication status is unresolved\. Reconcile the draft/,
           "the owner is told to check the post",
         );
+
+        // And killed during the send on the last allowed attempt: the claim
+        // goes stale, and the SQL function ends the job without a word about
+        // the draft.
+        await rig.pool.query(
+          `update public.telegram_news_jobs
+              set status = 'processing', outcome_status = null, error_code = null,
+                  completed_at = null, claim_token = gen_random_uuid(),
+                  claimed_at = now() - interval '2 hours', execution_attempt_count = 4
+            where telegram_channel_id = $1`,
+          [rig.channelId],
+        );
+        const sentBefore = rig.sentToTelegram.length;
+        await rig.runWorkerOnce();
+        assert.equal((await rig.jobRow())?.error_code, "stale_execution_claim", rig.diagnosis());
+        await rig.runWorkerOnce();
+        assert.equal(rig.sentToTelegram.length, sentBefore + 1);
+        assert.match(
+          String(rig.sentToTelegram.at(-1)?.payload.text),
+          /publication status is unresolved\. Reconcile the draft/,
+          "the owner is told to check the post after a hard stop too",
+        );
+        assert.equal(rig.published.length, 1, "and it is still sent once only");
       },
     );
   },
