@@ -13,7 +13,8 @@ import type { TelegramBotApiCall } from "./telegram-bot-api.gateway.js";
  * The `/status` screen and its one-search Exa test.
  *
  * Typed twin of the frozen `src/telegram-status.js`; the differential check in
- * `checks/application/telegram-status-differential.ts` holds the two equal.
+ * `checks/application/telegram-status-differential.ts` holds the two equal,
+ * except for the name of some provider errors, which it lists.
  * The `/status` command itself is parsed with the other commands, in
  * `telegram-control-update.parser.ts`.
  */

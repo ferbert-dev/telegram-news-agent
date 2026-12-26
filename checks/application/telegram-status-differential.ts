@@ -51,6 +51,7 @@ const VIEWS: Record<string, unknown> = {
   },
   "failed, stored code": attempt({ provider: "openai", status: "failed", error_code: "rate_limited", started_at: SUMMER, completed_at: WINTER }),
   "failed, camel-case code": attempt({ provider: "openai", status: "failed", errorCode: "timeout", started_at: SUMMER }),
+  "failed, both codes": attempt({ provider: "openai", status: "failed", error_code: "timeout", errorCode: "rate_limited", started_at: SUMMER }),
   "failed, no code or time": attempt({ provider: "openai", status: "failed", error_code: null }),
   "succeeded": attempt({ provider: "openai", status: "succeeded", started_at: SUMMER }),
   "failed but disabled": { ...attempt({ provider: "openai", status: "failed" }), providerNames: ["exa"] },
@@ -235,6 +236,8 @@ test("the Exa test makes the same calls, writes the same usage and keeps the sam
     {}, { usageEvents: undefined }, { usageEvents: [] }, { usageEvents: [null, USAGE_EVENT] }, { usageEvents: [USAGE_EVENT, USAGE_EVENT] },
     { noRow: true }, { without: ["recordAiUsage"] }, { fail: "usage" },
     { fail: "answerCallbackQuery" }, { fail: "dashboard" }, { fail: "health" }, { fail: "editMessageText" }, { fail: "exa" },
+    { extra: { timeZone: "Asia/Tokyo" } }, { providerNames: ["openai"] }, { providerNames: [] }, { extra: { appVersion: undefined } },
+    { callback: { id: "other", from: { id: 6 }, message: { message_id: 8, chat: { id: 10 } } } },
     { presses: [0, 1, 4.99, 5, 6] }, { presses: [0, 1], fail: "exa" },
     { parsed: null }, { parsed: {} }, { parsed: { action: "other" } },
     { callback: null }, { callback: { ...CALLBACK, from: {} } }, { callback: { ...CALLBACK, message: { message_id: 7 } } },
@@ -268,16 +271,37 @@ test("without a store of its own, the cooldown is shared between presses", async
   }
 });
 
+test("without a clock of its own, the screen uses the current time", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(WINTER) });
+  for (const screen of [LEGACY, TYPED]) {
+    const { calls, dependencies } = rig({ extra: { now: undefined } });
+    await screen.showSystemStatus(dependencies);
+    await screen.handleStatusCallback(CALLBACK, { action: "test_exa" }, { ...dependencies, cooldownStore: new Map() });
+    const times = calls.map((call) => call as [string, Row]).filter(([name]) => name === "dashboard").map(([, input]) => input.now);
+    assert.deepEqual(times, [WINTER, WINTER]);
+  }
+});
+
 test("a provider error is named like the attempt log names it", async () => {
-  // The one intended difference. Legacy also read an HTTP status from a numeric
-  // `code`; the typed runtime's own classifier does not, and Exa sends `statusCode`.
-  const scenario = { testError: Object.assign(new Error("x"), { code: 401 }) };
-  const result = async (screen: Screen) => {
-    const { dependencies } = rig(scenario);
-    return screen.handleStatusCallback(CALLBACK, { action: "test_exa" }, { ...dependencies, cooldownStore: new Map() });
+  // The intended difference. The typed runtime's own classifier, which the
+  // attempt log uses, also accepts other spellings of a known text code and
+  // the name "SyntaxError", and reads no HTTP status from a numeric `code` or
+  // from a number above 599. Only the name of the error can differ.
+  const cases: [unknown, string, string][] = [
+    [{ code: 401 }, "authentication_failed", "provider_failed"],
+    [{ status: 600 }, "upstream_unavailable", "provider_failed"],
+    [{ code: "RATE_LIMITED" }, "provider_failed", "rate_limited"],
+    [{ code: "RATE_LIMITED", statusCode: 500 }, "upstream_unavailable", "rate_limited"],
+    [{ name: "SyntaxError" }, "provider_failed", "invalid_response"],
+  ];
+  const name = async (screen: Screen, testError: unknown) => {
+    const { dependencies } = rig({ testError });
+    const result = await screen.handleStatusCallback(CALLBACK, { action: "test_exa" }, { ...dependencies, cooldownStore: new Map() });
+    return /sanitized code (\w+)\./.exec((result as { auditResult: string }).auditResult)?.[1];
   };
-  assert.deepEqual(await result(LEGACY), { auditResult: "Exa live search failed with sanitized code authentication_failed." });
-  assert.deepEqual(await result(TYPED), { auditResult: "Exa live search failed with sanitized code provider_failed." });
+  for (const [error, old, current] of cases) {
+    assert.deepEqual([await name(LEGACY, error), await name(TYPED, error)], [old, current], JSON.stringify(error));
+  }
 });
 
 // The gateway casts its dependencies, so a mismatch with the real ones would
@@ -292,7 +316,7 @@ test("the /status gateway shows the real text and runs the real Exa test", async
   const gateway = new TelegramLegacyStatusGateway(
     "token", "@channel", dependencies.repository,
     async (token, method, payload) => { await dependencies.callTelegram(token, method, payload as Row); return {}; },
-    dependencies.aiProvider, () => NAMES, "v1.2.3", undefined, dependencies.now,
+    dependencies.aiProvider, () => NAMES, "v1.2.3", undefined, dependencies.now, "Asia/Tokyo",
   );
   const base = { updateId: 1, channelId: "@channel", actorId: 5, chatId: 9, chatType: "private" as const };
   const opened = await gateway.execute({ ...base, updateKind: "status_command", route: { kind: "status", action: "open" } });
@@ -312,7 +336,7 @@ test("the /status gateway shows the real text and runs the real Exa test", async
     status: "status_updated", result: { auditResult: "Skipped an Exa live test during its cooldown." },
   });
 
-  const expected = rig({});
+  const expected = rig({ extra: { timeZone: "Asia/Tokyo" } });
   await LEGACY.showSystemStatus(expected.dependencies);
   const cooldownStore = new Map();
   for (const _ of [1, 2]) {
