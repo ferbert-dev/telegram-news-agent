@@ -7,6 +7,7 @@ import type { FallbackAiProvider } from "../ai/ai-provider-composition.js";
 import { AiProvidersModule } from "../ai/ai-providers.module.js";
 import { AI_PROVIDER } from "../ai/ai-provider.tokens.js";
 import { getTypedGeminiProviderConfig } from "../ai/providers/gemini.provider.js";
+import { getTypedOpenAiProviderConfig } from "../ai/providers/openai.provider.js";
 import { getNewsEditor } from "../editorial/news-editor.js";
 import { buildCorroborationSearchPort } from "../editorial/corroboration/fact-search.factory.js";
 import { FactPlanService } from "../editorial/corroboration/fact-plan.service.js";
@@ -22,7 +23,6 @@ import { EDITORIAL_PERSISTENCE } from "../editorial/editorial-persistence.tokens
 import { LegacyEditorialDraftGatewayModule } from "../editorial/legacy-editorial-draft.module.js";
 import { LegacyEditorialPublicationGateway } from "../editorial/legacy-editorial-publication.gateway.js";
 import { LegacyEditorialPublicationPolicyGateway } from "../editorial/legacy-editorial-publication-policy.gateway.js";
-import { getOpenAiConfig } from "../openai-provider.js";
 import { OperationsApplicationModule } from "../operations/operations-application.module.js";
 import { PIPELINE_LEASE_APPLICATION } from "../operations/operations-application.tokens.js";
 import type { PipelineLeaseApplicationPort } from "../operations/operations-application.contracts.js";
@@ -269,7 +269,7 @@ function pipelineModule(env: NodeJS.ProcessEnv = process.env) {
         draftModule: LegacyEditorialDraftGatewayModule.register({
           aiProvider: ai.port,
           model:
-            getOpenAiConfig(env)?.model ?? getTypedGeminiProviderConfig(env)?.model ?? "",
+            getTypedOpenAiProviderConfig(env)?.model ?? getTypedGeminiProviderConfig(env)?.model ?? "",
           repository: persistence.port as never,
           editor: getNewsEditor(env),
           factPlan: new FactPlanService(),
