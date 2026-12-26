@@ -4,11 +4,7 @@ import type {
   EditorialEvidence,
   GenerateReviewDraftInput,
 } from "./editorial-application.contracts.js";
-import {
-  generateDraft as legacyGenerateDraft,
-  validateGroundedDraft as legacyValidateGroundedDraft,
-} from "../draft.js";
-import { measureEditorialSimilarity } from "./enrichment/editorial-similarity.js";
+import { generateDraft as legacyGenerateDraft } from "../draft.js";
 import type { CreateReviewDraftInput } from "./editorial-persistence.contracts.js";
 import type { RecordAiUsageInput } from "../usage/usage-persistence.contracts.js";
 import type {
@@ -28,19 +24,8 @@ import type {
   EditorialEnrichmentService,
 } from "./enrichment/editorial-enrichment.service.js";
 import type {
-  EditorialEnrichmentPorts,
   EnrichedArticle,
 } from "./enrichment/editorial-enrichment.contracts.js";
-
-/**
- * The legacy seam for the typed editorial pass, in the file that is allowed to
- * hold one. Grounding stays the single implementation production already uses;
- * the similarity measure has a typed twin.
- */
-export const LEGACY_EDITORIAL_ENRICHMENT_PORTS: EditorialEnrichmentPorts = {
-  validateDraft: legacyValidateGroundedDraft as EditorialEnrichmentPorts["validateDraft"],
-  measureSimilarity: measureEditorialSimilarity,
-};
 import { linklessProse, withSourceBlock } from "./single-source.js";
 import { appendTopicHashtags, renderTopicHashtags } from "./topic-hashtags.js";
 import { validateMessage } from "../telegram/transport/telegram-bot-api.client.js";
@@ -801,7 +786,7 @@ export class LegacyEditorialDraftGateway implements EditorialDraftGateway {
         // `enrichment_failed`. The owner's decision is that the model should
         // write its own article from the retrieved details rather than copy
         // them, so the pass moved here, where that requirement is gone and
-        // grounding is still enforced by the same validator.
+        // grounding is still enforced by the same rule.
         editorialEnrichment: { state: "off" as const },
       },
       signal,

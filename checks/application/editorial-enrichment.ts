@@ -3,7 +3,7 @@ import "reflect-metadata";
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { validateGroundedDraft } from "../../src/draft.js";
+import { validateGroundedDraft } from "../../src/editorial/enrichment/grounded-draft.js";
 import { EditorialEnrichmentService } from "../../src/editorial/enrichment/editorial-enrichment.service.js";
 import type { EditorialEnrichmentPorts } from "../../src/editorial/enrichment/editorial-enrichment.contracts.js";
 
@@ -29,7 +29,7 @@ async function enrich(
     evidenceExcerpt: `Support ${index}`,
   }));
   const service = new EditorialEnrichmentService({
-    validateDraft: validateGroundedDraft as unknown as EditorialEnrichmentPorts["validateDraft"],
+    validateDraft: validateGroundedDraft,
     measureSimilarity: () => ({ metric: "m", score: 0, threshold: 1, tooSimilar: false }),
   });
   return service.enrich({

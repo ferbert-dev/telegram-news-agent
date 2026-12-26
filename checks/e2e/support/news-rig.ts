@@ -20,7 +20,7 @@ import { RESEARCH_EXECUTION_GATEWAY } from "../../../src/research/research-gatew
 import { EditorialApplicationModule } from "../../../src/editorial/editorial-application.module.js";
 import { EDITORIAL_WORKFLOW_APPLICATION } from "../../../src/editorial/editorial-application.tokens.js";
 import { EDITORIAL_PERSISTENCE } from "../../../src/editorial/editorial-persistence.tokens.js";
-import { LEGACY_EDITORIAL_ENRICHMENT_PORTS } from "../../../src/editorial/legacy-editorial-draft.gateway.js";
+import { EDITORIAL_ENRICHMENT_PORTS } from "../../../src/editorial/enrichment/editorial-enrichment.ports.js";
 import { LegacyEditorialDraftGatewayModule } from "../../../src/editorial/legacy-editorial-draft.module.js";
 import { EditorialEnrichmentService } from "../../../src/editorial/enrichment/editorial-enrichment.service.js";
 import { DEFAULT_ENRICHMENT_LIMITS } from "../../../src/editorial/enrichment/editorial-enrichment.contracts.js";
@@ -700,7 +700,7 @@ export async function withNewsRig(
           factPlan: new FactPlanService(),
           factSearch: factSearch as never,
           enrichment: new EditorialEnrichmentService(
-            LEGACY_EDITORIAL_ENRICHMENT_PORTS,
+            EDITORIAL_ENRICHMENT_PORTS,
             DEFAULT_ENRICHMENT_LIMITS,
           ),
         }),

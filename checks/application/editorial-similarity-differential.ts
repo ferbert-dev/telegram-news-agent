@@ -3,7 +3,7 @@ import test from "node:test";
 
 import * as legacy from "../../src/editorial-enrichment.js";
 import * as typed from "../../src/editorial/enrichment/editorial-similarity.js";
-import { LEGACY_EDITORIAL_ENRICHMENT_PORTS } from "../../src/editorial/legacy-editorial-draft.gateway.js";
+import { EDITORIAL_ENRICHMENT_PORTS } from "../../src/editorial/enrichment/editorial-enrichment.ports.js";
 
 /**
  * Runs the similarity measure of the frozen `src/editorial-enrichment.js`
@@ -26,7 +26,7 @@ const text = (telegramText: unknown, headline: unknown = ""): Draft => ({ headli
 
 test("the pass uses the typed measure, with the legacy threshold", () => {
   assert.equal(
-    LEGACY_EDITORIAL_ENRICHMENT_PORTS.measureSimilarity,
+    EDITORIAL_ENRICHMENT_PORTS.measureSimilarity,
     typed.measureEditorialSimilarity,
   );
   assert.equal(typed.EDITORIAL_SIMILARITY_THRESHOLD, legacy.EDITORIAL_SIMILARITY_THRESHOLD);

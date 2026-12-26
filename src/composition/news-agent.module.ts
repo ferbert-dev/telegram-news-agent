@@ -22,7 +22,7 @@ import type { LegacyPersistence } from "../persistence/legacy-persistence.contra
 import { EditorialApplicationModule } from "../editorial/editorial-application.module.js";
 import { EDITORIAL_WORKFLOW_APPLICATION } from "../editorial/editorial-application.tokens.js";
 import type { EditorialWorkflowApplicationPort } from "../editorial/editorial-application.contracts.js";
-import { LEGACY_EDITORIAL_ENRICHMENT_PORTS } from "../editorial/legacy-editorial-draft.gateway.js";
+import { EDITORIAL_ENRICHMENT_PORTS } from "../editorial/enrichment/editorial-enrichment.ports.js";
 import { LegacyEditorialDraftGatewayModule } from "../editorial/legacy-editorial-draft.module.js";
 import { EditorialEnrichmentService } from "../editorial/enrichment/editorial-enrichment.service.js";
 import { DEFAULT_ENRICHMENT_LIMITS } from "../editorial/enrichment/editorial-enrichment.contracts.js";
@@ -372,7 +372,7 @@ export class NewsAgentModule {
               ? { factSearch: buildCorroborationSearchPort(env)! }
               : {}),
             enrichment: new EditorialEnrichmentService(
-              LEGACY_EDITORIAL_ENRICHMENT_PORTS,
+              EDITORIAL_ENRICHMENT_PORTS,
               DEFAULT_ENRICHMENT_LIMITS,
             ),
             // Corroboration runs before drafting: the unverified caveat is

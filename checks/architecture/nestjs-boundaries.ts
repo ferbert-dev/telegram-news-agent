@@ -125,9 +125,10 @@ const FORBIDDEN_LEGACY_SETTINGS_MODULES = new Set([
   path.join(sourceRoot, "openai-provider.js"),
   path.join(sourceRoot, "exa-provider.js"),
   path.join(sourceRoot, "editorial-enrichment.js"),
+  path.join(sourceRoot, "draft-contract.js"),
 ]);
 
-test("no typed module reaches the legacy news-settings, quiet-hours, pipeline-states, excluded-topics, telegram-settings, telegram-stats, database, news-curation, story-deduplication, feed, safe-fetch, telegram-status, ai-provider, excluded-topic-policy, telegram-polling, telegram-labs, editor, ai-usage, article-tags, telegram, gemini-provider, openai-provider, exa-provider, or editorial-enrichment modules directly", async () => {
+test("no typed module reaches the legacy news-settings, quiet-hours, pipeline-states, excluded-topics, telegram-settings, telegram-stats, database, news-curation, story-deduplication, feed, safe-fetch, telegram-status, ai-provider, excluded-topic-policy, telegram-polling, telegram-labs, editor, ai-usage, article-tags, telegram, gemini-provider, openai-provider, exa-provider, editorial-enrichment, or draft-contract modules directly", async () => {
   for (const file of await sourceFiles(sourceRoot)) {
     const source = await readFile(file, "utf8");
     for (const specifier of importsOf(file, source)) {
@@ -140,6 +141,22 @@ test("no typed module reaches the legacy news-settings, quiet-hours, pipeline-st
       );
     }
   }
+});
+
+test("typed code takes only generateDraft from the legacy draft module, in the gateway", async () => {
+  const legacyDraft = path.join(sourceRoot, "draft.js");
+  const importers: string[] = [];
+  for (const file of await sourceFiles(sourceRoot)) {
+    const source = await readFile(file, "utf8");
+    const reachesDraft = importsOf(file, source).some((specifier) =>
+      specifier.startsWith(".") && path.resolve(path.dirname(file), specifier) === legacyDraft);
+    if (!reachesDraft) continue;
+    importers.push(relative(file));
+    assert.match(source, /import \{ generateDraft as legacyGenerateDraft \} from "\.\.\/draft\.js";/);
+    // And nothing else, in a second import of the same module.
+    assert.equal([...source.matchAll(/["'][^"'\n]*\/draft\.js["']/g)].length, 1, relative(file));
+  }
+  assert.deepEqual(importers, ["src/editorial/legacy-editorial-draft.gateway.ts"]);
 });
 
 const expectedPersistenceModules = new Map([
