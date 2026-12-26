@@ -1,6 +1,6 @@
 {
   "name": "telegram-news-agent",
-  "version": "2.2.18",
+  "version": "2.2.20",
   "license": "MIT",
   "private": true,
   "type": "module",

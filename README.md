@@ -13,7 +13,7 @@ hours, in production.**
   </a>
 </p>
 
-**v2.2.18 in production** · TypeScript · NestJS · PostgreSQL ·
+**v2.2.20 in production** · TypeScript · NestJS · PostgreSQL ·
 OpenAI / Gemini / Exa · Oracle Cloud ·
 [live channel](https://t.me/HonestAINews) · [current status](docs/current-status.md)
 
@@ -117,11 +117,11 @@ message with buttons for the everyday work; `/news`, `/settings`, `/stats`,
 
 | Area | Figure |
 | --- | --- |
-| TypeScript runtime | 29 NestJS modules · 231 files · ~32,600 lines |
+| TypeScript runtime | 29 NestJS modules · 232 files · ~32,900 lines |
 | Tests | 900+ test cases · 18 end-to-end scenarios · 18 compiled-build checks |
 | Database | PostgreSQL 17 · 42 migrations |
 | History | 230+ merged pull requests since June 2026 |
-| In production | v2.2.18 on the NestJS runtime |
+| In production | v2.2.20 on the NestJS runtime |
 
 ## The cutover to v2.0.0
 
