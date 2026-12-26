@@ -146,6 +146,10 @@ only reading the update mode and the webhook check at start-up were still
 imported, by `src/composition/runtime-entry.ts`. They now live in
 `src/telegram/transport/telegram-polling-mode.ts`.
 
+**Re-measured 2026-12-26, after porting the `/labs` screen:** sixteen legacy
+modules, counted by the same rule. `telegram-labs.js` got a typed twin,
+`src/telegram/transport/telegram-labs.ts`, and dropped out.
+
 ## Acceptance criteria
 
 - v2.0.0 (or a later 2.x) has run in production for at least 72 hours with no

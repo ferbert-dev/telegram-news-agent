@@ -1,8 +1,4 @@
 import {
-  handleLabsCallback,
-  showLabs,
-} from "../../telegram-labs.js";
-import {
   showUsageDashboard,
   type UsageDashboardSource,
 } from "../../usage/usage-dashboard-text.js";
@@ -13,6 +9,12 @@ import type {
 } from "../telegram-application.contracts.js";
 import { TelegramControlError } from "../telegram-application.contracts.js";
 import type { TelegramBotApiCall } from "./telegram-bot-api.gateway.js";
+import {
+  handleLabsCallback,
+  showLabs,
+  type LabsCallbackAction,
+  type LabsRepository,
+} from "./telegram-labs.js";
 import {
   handleSettingsCallback,
   handleSettingsInput,
@@ -35,8 +37,8 @@ type SettingsOperations = {
   input: (...args: Parameters<typeof handleSettingsInput>) => Promise<unknown>;
 };
 type LabsOperations = {
-  show: typeof showLabs;
-  callback: typeof handleLabsCallback;
+  show: (...args: Parameters<typeof showLabs>) => Promise<unknown>;
+  callback: (...args: Parameters<typeof handleLabsCallback>) => Promise<unknown>;
 };
 type StatusOperations = {
   show: (...args: Parameters<typeof showSystemStatus>) => Promise<unknown>;
@@ -196,7 +198,7 @@ export class TelegramLegacySettingsGateway implements TelegramControlFeatureGate
   }
 }
 
-/** Reuses the version-fenced legacy Labs UI behind the transport-neutral port. */
+/** Runs the typed, version-fenced `/labs` screen; only the name still says legacy. */
 export class TelegramLegacyLabsGateway implements TelegramControlFeatureGateway {
   constructor(
     private readonly token: string,
@@ -212,7 +214,10 @@ export class TelegramLegacyLabsGateway implements TelegramControlFeatureGateway 
   async execute(request: TelegramControlRequest, signal?: AbortSignal): Promise<TelegramControlOutcome> {
     signal?.throwIfAborted();
     const callTelegram = abortableTelegramCall(this.callTelegram, signal);
-    const repository = abortableDependency(this.repository, signal);
+    const repository = abortableDependency(
+      this.repository,
+      signal,
+    ) as unknown as LabsRepository;
     if (request.route.kind !== "labs") {
       throw new TelegramControlError("malformed_command", "Expected Labs route");
     }
@@ -231,7 +236,7 @@ export class TelegramLegacyLabsGateway implements TelegramControlFeatureGateway 
     const payload = callbackPayload(request.route.payload);
     const result = await this.operations.callback(
       callback(request, payload),
-      payload.action,
+      payload.action as LabsCallbackAction,
       {
         token: this.token,
         channelId: this.channelId,
