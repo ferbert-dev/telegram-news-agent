@@ -1,7 +1,7 @@
 # Current Status
 
 Last verified: **2026-12-26**, from a read-only
-[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52016416019) at 22:12 UTC, right after the v2.2.30 deploy.
+[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52016416019) at 22:13 UTC, right after the v2.2.30 deploy.
 
 ## Production
 
@@ -24,12 +24,14 @@ No scheduled run has happened on v2.2.30 yet; the next one is due 2026-12-27
 TypeScript in v2.2.6, `/stats` after its move in v2.2.8, `/status` after its
 move in v2.2.14, or `/labs` after its move in v2.2.17.
 
-The code of v2.2.30 was tried on the integration stage before the release. The
-typed draft writer (#313) published one full, enriched article to the test
-channel. Three other runs ended with `draft_validation_failed`: in the two that
-could be read, the model wrote 7 or 8 sentences where the limit is 5, both times
-for the same article. The old function sends the same question and refuses the
-same answers (#314); that such a story costs a run its post is #316.
+The typed draft writer of v2.2.30 (#313) was tried on the integration stage
+before the release. On 3fb952b it published one full, enriched article to the
+test channel. Then #315 added the log line that names the reason of a refusal;
+on that code, the one released, two runs were refused and no post was published.
+The model wrote 7 or 8 sentences where the limit is 5. An earlier refusal, whose
+reason was not logged, was for the same article. In the comparison (24 kinds of
+input, answers of 4 to 8 sentences) the old function sends the same question and
+refuses the same answers (#314). That such a story costs a run its post is #316.
 Refusing a draft with an invented source is covered by tests only. The editorial pass checks the
 word count itself, not through this validator. Also covered by tests only: sending an article back for being too close to its baseline, from
 v2.2.28; the searches for news, feeds and facts of the Exa
