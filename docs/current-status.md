@@ -1,17 +1,17 @@
 # Current Status
 
 Last verified: **2026-12-26**, from a read-only
-[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51868787083) at 00:09 UTC, right after the v2.2.13 deploy.
+[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51874317930) at 00:59 UTC, right after the v2.2.14 deploy.
 
 ## Production
 
 | Item | Verified state |
 | --- | --- |
-| Release | **v2.2.13** at [`cc1bdae`](https://github.com/ferbert-dev/telegram-news-agent/commit/cc1bdae), deployed 2026-12-26 |
-| Image | `ghcr.io/ferbert-dev/telegram-news-agent:v2.2.13` |
+| Release | **v2.2.14** at [`183eb27`](https://github.com/ferbert-dev/telegram-news-agent/commit/183eb27), deployed 2026-12-26 |
+| Image | `ghcr.io/ferbert-dev/telegram-news-agent:v2.2.14` |
 | Runtime | NestJS — `dist/composition/runtime-entry.js`, workers `telegram-polling`, `news-scheduler`, `telegram-news-jobs`, `runtime-health` |
 | Rollback | An earlier release through the `rollback-production` operation, see [releases](releases.md#rolling-back). Legacy `src/telegram-bot.js` also ships in the same image, unstarted — see the [runbook](nestjs-cutover-runbook.md) |
-| Container | Running, 0 restarts, not OOM-killed, started 2026-12-26 00:07 UTC |
+| Container | Running, 0 restarts, not OOM-killed, started 2026-12-26 00:57 UTC |
 | Release gate | Healthy |
 | Watchdog | Runs on the server every 15 minutes since v2.2.2. A [workflow check](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51558246831) at 09:43 UTC found the bot healthy and the timer's own run 2 minutes old. GitHub's schedule starts only a few runs a day, see [watchdog](watchdog.md) |
 | Telegram | Bot answers, polling mode, no webhook, 0 pending updates, channel reachable |
@@ -19,22 +19,25 @@ Last verified: **2026-12-26**, from a read-only
 | Database | PostgreSQL 17, 42 ordered migrations; v2.2.11 added one, a column right that lets `service_role` save the same AI usage event twice |
 | AI | OpenAI, Gemini and Exa keys present. OpenAI drafts and enrichment succeed; choosing among feed candidates succeeded in the first run on v2.1.1 (#197) |
 
-No scheduled run has happened on v2.2.13 yet; the next one is due 2026-12-26
+No scheduled run has happened on v2.2.14 yet; the next one is due 2026-12-26
 08:36 UTC. `/panel`, new in v2.2.0, was not tried by hand in the production
 chat when this was checked, and neither was `/settings` after its move to
-TypeScript in v2.2.6, or `/stats` after its move in v2.2.8.
+TypeScript in v2.2.6, `/stats` after its move in v2.2.8, or `/status` after its
+move in v2.2.14.
 
-The code of v2.2.13 was tried on the integration stage before the release: one
-news run ranked the candidates with AI and published the full article to the test
-channel. The stage started at the first attempt. Before v2.2.12 the host had
+The code of v2.2.14 was tried on the integration stage before the release: it
+started at the first attempt, all workers ran and Telegram polling worked. No news
+run was made there, because only the `/status` screen changed, and the screen
+itself was not opened. The last news run on the stage, on the code of v2.2.13,
+published the full article to the test channel. Before v2.2.12 the host had
 refused seven starts for lack of memory (427 to 447 of the 448 MiB it needs).
 
 The ban on war as a main subject was tried on the integration stage on
 2026-12-25 and can be switched on in `/settings`
 ([result](https://github.com/ferbert-dev/telegram-news-agent/issues/235)). It is off in production.
 
-Release evidence: [CI on the release commit](https://github.com/ferbert-dev/telegram-news-agent/commit/cc1bdaea526f56b9823d8e0752abf1cbd4b477da/checks),
-[release and deploy](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51868451492).
+Release evidence: [CI on the release commit](https://github.com/ferbert-dev/telegram-news-agent/commit/183eb27f364057b19a08b0a2030088b5834b8b35/checks),
+[release and deploy](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51874017705).
 
 ## Known issues
 
