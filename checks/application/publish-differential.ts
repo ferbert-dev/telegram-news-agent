@@ -4,6 +4,7 @@ import test from "node:test";
 import { publishApprovedDraft } from "../../src/publish.js";
 import { TelegramError } from "../../src/telegram.js";
 import { PublishApprovedDraftUseCase } from "../../src/editorial/application/publish-approved-draft.use-case.js";
+import { classifyNewsJobExecutionError } from "../../src/telegram/telegram-news-job-worker.js";
 import { PublicationDeliveryError } from "../../src/editorial/editorial-application.contracts.js";
 
 /**
@@ -232,7 +233,7 @@ async function attempt<T>(operation: () => Promise<T>) {
   try {
     return { outcome: "returned" as const, value: await operation() };
   } catch (error) {
-    return { outcome: "threw" as const, message: (error as Error).message };
+    return { outcome: "threw" as const, error: error as Error };
   }
 }
 
@@ -299,15 +300,13 @@ async function runTyped(scenario: Scenario) {
 
 /**
  * How `defaultExecutionError` in src/telegram-news-jobs.js classifies a failed
- * publication. Reproduced rather than imported because it is a private
- * function, and because the point is to check the message a caller would
- * actually see rather than to share an implementation with it.
+ * publication, as far as the retry decision goes. Reproduced rather than
+ * imported because it is a private function of a frozen module.
  */
-function classifyFailure(message: string): string {
-  if (/unresolved|already being published/i.test(message)) return "publication_unresolved(terminal)";
-  if (/already running/i.test(message)) return "pipeline_busy";
-  if (/rate.?limit/i.test(message)) return "rate_limited";
-  return "news_job_failed";
+function legacyClassification(error: Error) {
+  return /unresolved|already being published/i.test(error.message)
+    ? { errorCode: "publication_unresolved", terminal: true }
+    : { errorCode: "news_job_failed", terminal: false };
 }
 
 /**
@@ -337,10 +336,11 @@ function classifyFailure(message: string): string {
  *      difference below rather than asserted away.
  */
 function decisionOf(
-  result: { outcome: "threw"; message: string } | { outcome: "returned"; value: unknown },
+  result: { outcome: "threw"; error: Error } | { outcome: "returned"; value: unknown },
+  classify: (error: Error) => unknown,
 ) {
   if (result.outcome === "threw") {
-    return { outcome: "threw", classification: classifyFailure(result.message) };
+    return { outcome: "threw", classification: classify(result.error) };
   }
   const value = result.value as Record<string, unknown>;
   const publication = value.publication as { telegram_message_id?: number } | null;
@@ -372,8 +372,8 @@ async function assertIdentical(name: string, scenario: Scenario) {
     `${name}: both paths must make the same repository writes, including which keys are present`,
   );
   assert.deepEqual(
-    decisionOf(typed.result),
-    decisionOf(legacy.result),
+    decisionOf(typed.result, classifyNewsJobExecutionError),
+    decisionOf(legacy.result, legacyClassification),
     `${name}: both paths must reach the same decision, and a failure must classify the same way`,
   );
 }
@@ -453,12 +453,12 @@ test("the two known differences are shape and wording, and neither reaches the d
   const rejected = { send: "rejected" as const };
   const legacyRejected = await runLegacy(rejected);
   const typedRejected = await runTyped(rejected);
-  const legacyMessage = (legacyRejected.result as { message: string }).message;
-  const typedMessage = (typedRejected.result as { message: string }).message;
-  assert.notEqual(legacyMessage, typedMessage, "the wording differs, by design");
-  assert.equal(
-    classifyFailure(legacyMessage),
-    classifyFailure(typedMessage),
+  const legacyError = (legacyRejected.result as { error: Error }).error;
+  const typedError = (typedRejected.result as { error: Error }).error;
+  assert.notEqual(legacyError.message, typedError.message, "the wording differs, by design");
+  assert.deepEqual(
+    legacyClassification(legacyError),
+    classifyNewsJobExecutionError(typedError),
     "however worded, both must classify the same or the retry decision changes",
   );
 });

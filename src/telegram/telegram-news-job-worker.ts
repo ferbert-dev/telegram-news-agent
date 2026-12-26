@@ -83,8 +83,23 @@ const DEFAULT_STALE_AFTER_SECONDS = 1_800;
 const DEFAULT_MAX_EXECUTION_ATTEMPTS = 3;
 const DEFAULT_MAX_DELIVERY_ATTEMPTS = 10;
 
-/** Legacy's default: anything unrecognised is retryable. */
-function defaultExecutionError(error: unknown): TelegramNewsJobFailure {
+/**
+ * The words the publish use case and the SQL claim use when a post may already
+ * be out. Matched like legacy (`defaultExecutionError` in
+ * src/telegram-news-jobs.js) and the scheduler do.
+ */
+const PUBLICATION_UNRESOLVED = /unresolved|already being published/i;
+
+/**
+ * An unresolved publication ends the job: a retry cannot settle it, and the
+ * owner has to be told at once. It is checked before the code, because the SQL
+ * claim's error may carry a database code of its own. Anything else is
+ * retryable.
+ */
+export function classifyNewsJobExecutionError(error: unknown): TelegramNewsJobFailure {
+  if (PUBLICATION_UNRESOLVED.test(error instanceof Error ? error.message : "")) {
+    return { errorCode: "publication_unresolved", terminal: true };
+  }
   const code = (error as { code?: unknown })?.code;
   return {
     errorCode: typeof code === "string" && code ? code.slice(0, 128) : "news_job_failed",
@@ -158,7 +173,7 @@ export class TelegramNewsJobWorker implements RuntimeWorker {
       // its claim to the reaper while it is still working.
       claimHeartbeatIntervalMs:
         options.claimHeartbeatIntervalMs ?? Math.max(1_000, (staleAfterSeconds * 1000) / 3),
-      classifyExecutionError: options.classifyExecutionError ?? defaultExecutionError,
+      classifyExecutionError: options.classifyExecutionError ?? classifyNewsJobExecutionError,
       sleep: options.sleep ?? defaultSleep,
       setIntervalImpl:
         options.setIntervalImpl ?? ((callback, ms) => setInterval(callback, ms)),
