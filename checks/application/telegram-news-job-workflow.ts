@@ -96,6 +96,8 @@ function harness(
     settings?: Record<string, unknown>;
     /** The first checkpoint status whose save finds the claim gone. */
     claimLostAt?: string;
+    /** Articles whose drafts the rules refuse. */
+    refusedIds?: string[];
   } = {},
 ) {
   const calls: string[] = [];
@@ -117,11 +119,17 @@ function harness(
         if (next instanceof Error) throw next;
         return { selected: next as never };
       },
+      async setAsideArticle(article) {
+        calls.push(`setAside:${article.id}`);
+      },
     },
     editorial: {
       async generateReviewDraft(input: Record<string, unknown>) {
         calls.push("generate");
         generateInputs.push(input);
+        if (options.refusedIds?.includes((input.article as { id: string }).id)) {
+          throw Object.assign(new Error("refused"), { code: "draft_validation_failed" });
+        }
         return {
           draft: { id: "draft-1" },
           generation: { draft: { body: "Preview body" } },
@@ -801,4 +809,23 @@ test("review_ready still completes without an operator message", async () => {
   await adapter.deliver(job({ outcome_status: "review_ready", draft_id: "draft-1" }), {});
   assert.equal(reviews.length, 1);
   assert.deepEqual(sent, []);
+});
+
+test("a refused draft costs the article, not the job: the next one is drafted under the same lease", async () => {
+  const { adapter, calls } = harness({
+    researchResults: [selection("a"), selection("b")],
+    refusedIds: ["a"],
+  });
+  assert.equal((await adapter.run(job(), {})).status, "review_ready");
+  assert.deepEqual(calls, [
+    "getCheckpoint", "acquire", "research:48", "generate", "setAside:a",
+    "research:48", "generate", "release", "saveCheckpoint:review_ready",
+  ]);
+});
+
+test("a job whose every article was refused fails, and is not checkpointed as a day without news", async () => {
+  const { adapter, saved, calls } = harness({ researchResults: [selection("a")], refusedIds: ["a"] });
+  await assert.rejects(adapter.run(job(), {}), { code: "draft_validation_failed" });
+  assert.deepEqual(saved, []);
+  assert.equal(calls.at(-1), "release");
 });

@@ -4,6 +4,8 @@ import test from "node:test";
 import {
   TypedSchedulerNewsWorkflowAdapter,
   buildDraftEvidence,
+  type NewsWorkflowEditorialPort,
+  type NewsWorkflowResearchPort,
   type ResearchSelection,
 } from "../../src/scheduler/typed-scheduler-news-workflow.adapter.js";
 import { buildDraftEvidence as legacyBuildDraftEvidence } from "../../src/pipeline.js";
@@ -47,6 +49,17 @@ function noCandidates(): Error {
   const error = new Error("No recent news candidates were found");
   error.name = "NoResearchCandidatesError";
   return error;
+}
+
+/** Research that also sets articles aside only where a test expects it. */
+function newsWorkflow(
+  research: Pick<NewsWorkflowResearchPort, "execute"> & Partial<NewsWorkflowResearchPort>,
+  editorial: NewsWorkflowEditorialPort,
+) {
+  return new TypedSchedulerNewsWorkflowAdapter(
+    { setAsideArticle: async () => assert.fail("no article was refused"), ...research },
+    editorial,
+  );
 }
 
 function editorialFake(record?: unknown[]) {
@@ -116,7 +129,7 @@ test("buildDraftEvidence matches the legacy pipeline.js implementation exactly",
 
 test("a first-tier selection returns review_ready with that tier's window and never escalates", async () => {
   const queries: number[] = [];
-  const adapter = new TypedSchedulerNewsWorkflowAdapter(
+  const adapter = newsWorkflow(
     {
       async execute(request) {
         queries.push(request.input.windowHours!);
@@ -139,7 +152,7 @@ test("a first-tier selection returns review_ready with that tier's window and ne
 
 test("an empty first tier escalates to the seven-day tier and reports its window", async () => {
   const windows: number[] = [];
-  const adapter = new TypedSchedulerNewsWorkflowAdapter(
+  const adapter = newsWorkflow(
     {
       async execute(request) {
         windows.push(request.input.windowHours!);
@@ -162,7 +175,7 @@ test("every tier empty reports no_candidates rather than throwing", async () => 
   // news-scheduler.js's catch; the scheduler port models it as a normal
   // terminal outcome instead.
   let attempts = 0;
-  const adapter = new TypedSchedulerNewsWorkflowAdapter(
+  const adapter = newsWorkflow(
     {
       async execute() {
         attempts += 1;
@@ -188,7 +201,7 @@ test("a non-empty-tier failure surfaces immediately instead of escalating", asyn
     name: "AiProvidersExhaustedError",
   });
   let attempts = 0;
-  const adapter = new TypedSchedulerNewsWorkflowAdapter(
+  const adapter = newsWorkflow(
     {
       async execute() {
         attempts += 1;
@@ -208,7 +221,7 @@ test("a non-empty-tier failure surfaces immediately instead of escalating", asyn
 
 test("draft generation receives the lease, language, channel and allowUnverified derived from the source", async () => {
   const drafts: unknown[] = [];
-  const adapter = new TypedSchedulerNewsWorkflowAdapter(
+  const adapter = newsWorkflow(
     { async execute() { return { selected: selection({ source: { name: "Web", is_primary: false } }) }; } },
     editorialFake(drafts),
   );
@@ -232,7 +245,7 @@ test("draft generation receives the lease, language, channel and allowUnverified
 
 test("a primary source is not treated as unverified", async () => {
   const drafts: unknown[] = [];
-  const adapter = new TypedSchedulerNewsWorkflowAdapter(
+  const adapter = newsWorkflow(
     { async execute() { return { selected: selection() }; } },
     editorialFake(drafts),
   );
@@ -252,7 +265,7 @@ test("a pre-aborted signal prevents any research or draft work", async () => {
   controller.abort(cancellation);
   let touched = false;
 
-  const adapter = new TypedSchedulerNewsWorkflowAdapter(
+  const adapter = newsWorkflow(
     { async execute() { touched = true; return { selected: selection() }; } },
     editorialFake(),
   );
@@ -269,7 +282,7 @@ test("an abort between research and draft generation stops before generating", a
   const cancellation = new Error("shutting down");
   let generated = false;
 
-  const adapter = new TypedSchedulerNewsWorkflowAdapter(
+  const adapter = newsWorkflow(
     {
       async execute() {
         controller.abort(cancellation);
@@ -296,7 +309,7 @@ test("the signal is forwarded into both collaborators", async () => {
   let researchSignal: AbortSignal | undefined;
   let editorialSignal: AbortSignal | undefined;
 
-  const adapter = new TypedSchedulerNewsWorkflowAdapter(
+  const adapter = newsWorkflow(
     {
       async execute(_request, signal) {
         researchSignal = signal;
@@ -329,7 +342,7 @@ test("a lease lost between research and generation fails before any generation t
   let generated = false;
   let researched = false;
 
-  const adapter = new TypedSchedulerNewsWorkflowAdapter(
+  const adapter = newsWorkflow(
     { async execute() { researched = true; return { selected: selection() }; } },
     {
       async generateReviewDraft() {
@@ -355,7 +368,7 @@ test("ownership is re-checked at the top of every tier, as legacy did per pipeli
   const checks: number[] = [];
   let tier = 0;
 
-  const adapter = new TypedSchedulerNewsWorkflowAdapter(
+  const adapter = newsWorkflow(
     {
       async execute() {
         tier += 1;
@@ -377,7 +390,7 @@ test("ownership is re-checked at the top of every tier, as legacy did per pipeli
 });
 
 test("omitting assertOwned keeps the adapter working, so it stays an opt-in contract extension", async () => {
-  const adapter = new TypedSchedulerNewsWorkflowAdapter(
+  const adapter = newsWorkflow(
     { async execute() { return { selected: selection() }; } },
     editorialFake(),
   );
@@ -385,9 +398,84 @@ test("omitting assertOwned keeps the adapter working, so it stays an opt-in cont
 });
 
 test("adapter is assignable to the exact port SchedulerApplicationModule requires", () => {
-  const port: SchedulerNewsWorkflowApplicationPort = new TypedSchedulerNewsWorkflowAdapter(
+  const port: SchedulerNewsWorkflowApplicationPort = newsWorkflow(
     { async execute() { return { selected: selection() }; } },
     editorialFake(),
   );
   assert.equal(typeof port.run, "function");
+});
+
+// ---------------------------------------------------------------------------
+// Refused drafts
+// ---------------------------------------------------------------------------
+
+/** Three ranked articles a window; `refusedIds` are those whose drafts break a rule. */
+function refusingWorkflow(ranked: Record<number, string[]>, refusedIds: string[]) {
+  const searched: number[] = [];
+  const drafted: string[] = [];
+  const setAside: unknown[] = [];
+  const gone = new Set<string>();
+  const adapter = newsWorkflow(
+    {
+      async execute({ input }) {
+        searched.push(input.windowHours!);
+        const id = ranked[input.windowHours!]!.find((candidate) => !gone.has(candidate));
+        if (!id) throw noCandidates();
+        return { selected: selection({ article: { id } }) };
+      },
+      async setAsideArticle(article, refusal) {
+        gone.add(article.id);
+        setAside.push([article.id, refusal]);
+      },
+    },
+    {
+      async generateReviewDraft(input) {
+        const { id } = input.article as { id: string };
+        drafted.push(id);
+        if (refusedIds.includes(id)) {
+          throw Object.assign(
+            new Error(`refused ${id}`, { cause: Object.assign(new Error("long"), { code: "too_many_sentences", measured: 7 }) }),
+            { code: "draft_validation_failed" },
+          );
+        }
+        return { draft: { id: `draft-${id}` }, generation: { draft: { body: "Preview body" } } };
+      },
+    },
+  );
+  return { run: () => adapter.run({ settingsSnapshot, lease }), searched, drafted, setAside };
+}
+
+test("an article whose drafts are refused is set aside, and the next one is published", async () => {
+  const { run, searched, drafted, setAside } = refusingWorkflow({ 48: ["a", "b"], 168: [] }, ["a"]);
+  assert.equal(((await run()) as { draftId: string }).draftId, "draft-b");
+  assert.deepEqual(searched, [48, 48]);
+  assert.deepEqual(drafted, ["a", "b"]);
+  assert.deepEqual(setAside, [["a", { reason: "too_many_sentences", measured: 7 }]]);
+});
+
+test("a window left empty by a refusal widens the search, and the refusal is reported when nothing is left", async () => {
+  const wider = refusingWorkflow({ 48: ["a"], 168: ["a", "old"] }, ["a"]);
+  const result = await wider.run();
+  assert.equal((result as { windowHours: number }).windowHours, 168);
+  assert.deepEqual(wider.searched, [48, 48, 168]);
+
+  const nothing = refusingWorkflow({ 48: ["a"], 168: ["a"] }, ["a"]);
+  await assert.rejects(nothing.run(), { code: "draft_validation_failed", message: "refused a" });
+  assert.deepEqual(nothing.searched, [48, 48, 168]);
+});
+
+test("a run drafts at most three articles, and sets the last refused one aside too", async () => {
+  const ids = ["a", "b", "c", "d"];
+  const { run, drafted, setAside } = refusingWorkflow({ 48: ids, 168: ids }, ids);
+  await assert.rejects(run(), { code: "draft_validation_failed", message: "refused c" });
+  assert.deepEqual(drafted, ["a", "b", "c"]);
+  assert.equal(setAside.length, 3);
+});
+
+test("any other failure while drafting ends the run at once", async () => {
+  const adapter = newsWorkflow(
+    { async execute() { return { selected: selection() }; } },
+    { async generateReviewDraft() { throw Object.assign(new Error("quota"), { code: "ai_providers_exhausted" }); } },
+  );
+  await assert.rejects(adapter.run({ settingsSnapshot, lease }), /quota/);
 });

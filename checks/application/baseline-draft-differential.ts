@@ -16,6 +16,10 @@ import * as contract from "../../src/editorial/telegram-draft.schema.js";
  * the same question to the model, the same rows for the repository, the same
  * result, and the same refusals.
  *
+ * One difference is on purpose: the typed one tells the model why its first
+ * answer was refused. `run` takes that note out of the second question, and
+ * fails when it is missing.
+ *
  * The frozen function is told that its own editorial pass is off, as the draft
  * gateway always told it. The typed one has no such pass, so equal results here
  * prove that nothing was lost with it.
@@ -50,10 +54,18 @@ const USAGE = {
   cachedInputTokens: 1, outputTokens: 7, reasoningTokens: 2, webSearchCalls: 0, estimatedCostUsd: 0.1, pricing: { tier: "x" },
 };
 
+const REFUSAL_NOTE = /\nYour previous answer to this task was refused: .+$/su;
+
 type Reply = { value: unknown } | { fails: Error } | { text: string | undefined };
 
 /** One run with everything it asked, wrote and answered, in order. */
-async function run(generate: Generate, input: Json, replies: Reply[], { direct = false, usageFails = false } = {}) {
+async function run(generate: Generate, input: Json, replies: Reply[], { direct = false, usageFails = false, explains = false } = {}) {
+  let questions = 0;
+  const withoutNote = (instruction: unknown) => {
+    questions += 1;
+    assert.equal(REFUSAL_NOTE.test(String(instruction)), explains && questions > 1);
+    return String(instruction).replace(REFUSAL_NOTE, "");
+  };
   const events: unknown[] = [];
   const traceIds: unknown[] = [];
   const queue = [...replies];
@@ -66,6 +78,7 @@ async function run(generate: Generate, input: Json, replies: Reply[], { direct =
   const provider = {
     async generateStructured({ zodSchema, traceId, ...request }: Json) {
       traceIds.push(traceId);
+      request.systemInstruction = withoutNote(request.systemInstruction);
       events.push({ asked: structuredClone(request), accepts: z.toJSONSchema(zodSchema as z.ZodType) });
       const reply = next();
       return { value: (reply as { value: unknown }).value, provider: "openai", model: "m1", usageEvents: [null, USAGE] };
@@ -74,7 +87,9 @@ async function run(generate: Generate, input: Json, replies: Reply[], { direct =
   const client = {
     models: {
       async generateContent(request: Json) {
-        events.push({ askedDirectly: structuredClone(request) });
+        const asked = structuredClone(request) as { config: Json };
+        asked.config.systemInstruction = withoutNote(asked.config.systemInstruction);
+        events.push({ askedDirectly: asked });
         return { text: (next() as { text?: string }).text };
       },
     },
@@ -123,7 +138,7 @@ async function same(input: Json, replies: Reply[], options?: { direct?: boolean;
     (args) => (legacyGenerateDraft as unknown as Generate)({ ...args, editorialEnrichment: { state: "off" } }),
     input, replies, options,
   );
-  const typed = await run(generateDraft as unknown as Generate, input, replies, options);
+  const typed = await run(generateDraft as unknown as Generate, input, replies, { ...options, explains: true });
   assert.deepEqual(typed, legacy, JSON.stringify({ input, replies }).slice(0, 600));
   return typed as { events: Json[]; outcome: Json };
 }

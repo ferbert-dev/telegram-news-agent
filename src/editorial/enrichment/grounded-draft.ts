@@ -11,6 +11,10 @@ export const SOURCE_HEADINGS: Record<string, string> = {
   de: "Quellen",
 };
 
+/** What a post may have, when the caller sets no limits of its own. */
+export const MAX_DRAFT_SENTENCES = 5;
+export const MAX_DRAFT_WORDS = 120;
+
 export type GroundedDraftOptions = {
   languageCode?: string;
   minWords?: number;
@@ -58,8 +62,8 @@ export function validateGroundedDraft(
   {
     languageCode = "en",
     minWords = 0,
-    maxSentences = 5,
-    maxWords = 120,
+    maxSentences = MAX_DRAFT_SENTENCES,
+    maxWords = MAX_DRAFT_WORDS,
   }: GroundedDraftOptions = {},
 ): TelegramDraft {
   if (!LANGUAGE_OPTIONS[languageCode]) {

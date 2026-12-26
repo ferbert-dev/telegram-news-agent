@@ -773,6 +773,8 @@ export async function withNewsRig(
     // whole job is to find out WHY, the reason has to be captured.
     const researchErrors: string[] = [];
     const wrappedResearch = {
+      setAsideArticle: (...args: unknown[]) =>
+        (research as { setAsideArticle: (...a: unknown[]) => Promise<void> }).setAsideArticle(...args),
       async execute(input: unknown, signal?: AbortSignal) {
         try {
           return await (

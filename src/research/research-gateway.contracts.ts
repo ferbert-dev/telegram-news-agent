@@ -1,3 +1,4 @@
+import type { DraftRefusal } from "../editorial/draft-refusal.js";
 import type { ArticleRow } from "./research-persistence.contracts.js";
 import type { RecordAiUsageInput } from "../usage/usage-persistence.contracts.js";
 
@@ -150,4 +151,7 @@ export interface ResearchExecutionGateway {
     request: ResearchExecutionRequest,
     signal?: AbortSignal,
   ): Promise<RunResearchResult>;
+
+  /** Keeps a selected article out of every later search: no draft of it was accepted. */
+  setAsideArticle(article: ArticleRow, refusal: DraftRefusal): Promise<void>;
 }

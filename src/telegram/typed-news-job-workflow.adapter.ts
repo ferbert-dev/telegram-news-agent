@@ -12,6 +12,7 @@ import type { EditorialPersistence } from "../editorial/editorial-persistence.co
 import type { PipelineLeaseApplicationPort } from "../operations/operations-application.contracts.js";
 import type { JsonObject } from "../database/schema/common.js";
 
+import { RefusedArticles } from "../scheduler/refused-articles.js";
 import {
   assertTiersWereJudged,
   buildDraftEvidence,
@@ -222,7 +223,8 @@ export class TypedNewsJobWorkflowAdapter implements TelegramNewsJobWorkflowPort 
       }>;
       let lastEmpty: unknown;
       let reason: string | undefined;
-      for (const tier of tiers) {
+      const refused = new RefusedArticles(this.options.research);
+      for (const tier of refused.over(tiers)) {
         signal?.throwIfAborted();
         heartbeat.assertOwned();
         let selected: ResearchSelection;
@@ -254,18 +256,21 @@ export class TypedNewsJobWorkflowAdapter implements TelegramNewsJobWorkflowPort 
         // lease lost during a long research pass must fail before any
         // generation tokens are spent.
         heartbeat.assertOwned();
-        const draft = await this.options.editorial.generateReviewDraft(
-          {
-            article: selected.article,
-            evidence: buildDraftEvidence(selected),
-            allowUnverified: !selected.source.is_primary,
-            lease: { name: this.leaseName, ownerId: this.options.ownerId },
-            languageCode: settings.languageCode,
-            channelId,
-            settingsSnapshot: generationSettings,
-          } as never,
-          signal,
+        const draft = await refused.draft(selected.article, () =>
+          this.options.editorial.generateReviewDraft(
+            {
+              article: selected.article,
+              evidence: buildDraftEvidence(selected),
+              allowUnverified: !selected.source.is_primary,
+              lease: { name: this.leaseName, ownerId: this.options.ownerId },
+              languageCode: settings.languageCode,
+              channelId,
+              settingsSnapshot: generationSettings,
+            } as never,
+            signal,
+          ),
         );
+        if (!draft) continue;
         heartbeat.assertOwned();
         return {
           draftId: draft.draft.id,
@@ -273,6 +278,7 @@ export class TypedNewsJobWorkflowAdapter implements TelegramNewsJobWorkflowPort 
           windowHours: tier.windowHours,
         };
       }
+      refused.assertNone();
       assertTiersWereJudged(reason);
       // Every tier came back empty. Rethrowing the engine's own error keeps the
       // `no_candidates` classification in one place -- the caller's catch.

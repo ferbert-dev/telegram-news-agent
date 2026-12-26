@@ -1124,10 +1124,11 @@ test("a link that redirects to arXiv is skipped, and its summary is not used eit
 // a published story. `older` is what only the seven-day window can see.
 async function runScheduledSearch(
   older: Array<typeof FEED_ENTRY>,
-  { recent = {} as Partial<typeof FEED_ENTRY>, aiFailures = 0, verdict = "same_story", redirectTo = "" } = {},
+  { recent = {} as Partial<typeof FEED_ENTRY>, aiFailures = 0, verdict = "same_story", redirectTo = "", refusedUrls = [] as string[] } = {},
 ) {
   const finished: Array<{ resultCount: number; metadata: Record<string, unknown> }> = [];
   const rejected = new Set<string>();
+  const transitions: unknown[] = [];
   const drafted: Array<{ url: string; text: string }> = [];
   const repeated = "OpenAI releases a new agent model for research teams";
   const research: Partial<ResearchIngestionPersistence> = {
@@ -1137,7 +1138,11 @@ async function runScheduledSearch(
       return rejected.has(input.canonical_url) ? null : ({ id: input.canonical_url, metadata: {}, ...input } as never);
     },
     async saveRawContent() { return {} as never; },
-    async transitionArticle(id) { rejected.add(id); return {} as never; },
+    async transitionArticle(id, from, to, changes) {
+      rejected.add(id);
+      transitions.push([id, from, to, changes?.metadata]);
+      return {} as never;
+    },
     async finishSearchRun(_id, details) { finished.push(details as never); return {} as never; },
     async failSearchRun(_id, error) {
       // The second window holds nothing new, which is recorded as before.
@@ -1198,6 +1203,9 @@ async function runScheduledSearch(
   const adapter = new TypedSchedulerNewsWorkflowAdapter(gateway as never, {
     async generateReviewDraft(input) {
       drafted.push(...input.evidence.map(({ url, text }) => ({ url, text })));
+      if (refusedUrls.includes(input.evidence[0]!.url)) {
+        throw Object.assign(new Error("refused"), { code: "draft_validation_failed", cause: { code: "too_many_words", measured: 130 } });
+      }
       return { draft: { id: "draft-1" }, generation: { draft: { body: "Preview" } } };
     },
   });
@@ -1210,7 +1218,7 @@ async function runScheduledSearch(
     },
     lease: { name: "news-pipeline", ownerId: "owner-1" },
   });
-  return { run, finished, drafted };
+  return { run, finished, drafted, transitions };
 }
 
 const OLDER_ENTRY = {
@@ -1237,6 +1245,27 @@ test("a scheduled run goes on to the seven-day window when no recent article can
   assert.equal(finished[0].metadata.reason, "stories_already_covered");
   assert.equal(finished[0].metadata.duplicate_count, 1);
   assert.equal(finished[0].metadata.window_hours, 48);
+});
+
+test("an article whose drafts were refused is not picked again, in this run or a later one", async () => {
+  const next = {
+    ...OLDER_ENTRY, title: "Library opens a reading room for night workers",
+    canonicalUrl: "https://example.com/next", summary: "The city library opens a room at night.", contentHash: "next-hash",
+    publishedAt: "2026-06-23T17:00:00Z",
+  };
+  const { run, drafted, transitions } = await runScheduledSearch([OLDER_ENTRY, next], { refusedUrls: [OLDER_ENTRY.canonicalUrl] });
+  assert.equal((await run()).status, "review_ready");
+  assert.deepEqual(drafted.map(({ url }) => url).sort(), [next.canonicalUrl, OLDER_ENTRY.canonicalUrl].sort());
+
+  const setAside = transitions.filter((entry) => (entry as unknown[])[0] === OLDER_ENTRY.canonicalUrl);
+  assert.equal(setAside.length, 1);
+  const [, from, to, metadata] = setAside[0] as [string, string, string, Record<string, unknown>];
+  assert.deepEqual([from, to], ["discovered", "rejected"]);
+  assert.deepEqual(metadata.draft_refusal, { reason: "too_many_words", measured: 130 });
+  assert.equal(metadata.feed_summary, OLDER_ENTRY.summary, "what was known about the article is kept");
+
+  await run();
+  assert.equal(drafted.filter(({ url }) => url === OLDER_ENTRY.canonicalUrl).length, 1);
 });
 
 test("a scheduled run with nothing usable in any window ends as no_candidates, not as an error", async () => {

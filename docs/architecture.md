@@ -47,6 +47,14 @@ normalized topic set so repeated empty runs cannot repeatedly incur search-tool
 costs. Automatically discovered sources are additive and can be disabled by an
 operator; the pipeline never deletes them automatically.
 
+### Refused Drafts
+
+A draft that breaks a rule is asked for once more, with the broken rule and the
+count in the question. When both answers are refused, the article is set aside
+for good and the same run goes on with the next ranked one, at most three
+articles in all. A run that found news and could not draft any of it fails with
+`draft_validation_failed`; it does not report a day without news.
+
 ### Editorial Research
 
 The optional editorial pass starts from the already grounded draft and source

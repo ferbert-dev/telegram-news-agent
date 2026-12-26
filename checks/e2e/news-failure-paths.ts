@@ -1023,6 +1023,58 @@ test(
 );
 
 test(
+  "an article whose drafts are too long is set aside, and the same run drafts the next one",
+  { skip },
+  async () => {
+    const asked: Array<{ title: string; instruction: string }> = [];
+    await withNewsRig(
+      {
+        host: "too-long.example.test",
+        ai(request, schema) {
+          if (!schema.startsWith("telegram_news_draft")) return undefined;
+          const { article, evidence } = request.input as {
+            article: { title: string };
+            evidence: Array<{ url: string }>;
+          };
+          asked.push({ title: article.title, instruction: String(request.systemInstruction) });
+          if (article.title !== asked[0]?.title) return undefined;
+          const url = String(evidence[0]?.url);
+          return {
+            headline: article.title,
+            telegramText: `${article.title}\n\nOne. Two. Three. Four. Five. Six. Seven.\n\nSources:\n${url}`,
+            claims: [{ text: article.title, sourceUrl: url }],
+            sourceUrls: [url],
+            caveat: "None.",
+            topicTags: [],
+          };
+        },
+      },
+      async (rig) => {
+        assert.equal((await rig.enqueue()).status, "research_queued");
+        await rig.runWorkerOnce();
+        assertPipelineRan(rig);
+
+        const job = await rig.jobRow();
+        assert.equal(job?.outcome_status, "review_ready", rig.diagnosis());
+        assert.equal(asked.length, 3, "two answers refused, then the next article");
+        assert.equal(asked[1]?.title, asked[0]?.title);
+        assert.match(String(asked[1]?.instruction), /it had 7 sentences and the limit is 5/);
+        assert.doesNotMatch(String(asked[2]?.instruction), /previous answer/);
+
+        const { rows } = await rig.pool.query(
+          `select status, metadata -> 'draft_refusal' as refusal from public.articles
+            where title = $1 and canonical_url like $2`,
+          [asked[0]?.title, `%${rig.host}%`],
+        );
+        assert.deepEqual(rows, [
+          { status: "rejected", refusal: { reason: "too_many_sentences", measured: 7 } },
+        ]);
+      },
+    );
+  },
+);
+
+test(
   "an automatic post whose Telegram answer is lost is reported at once and never sent again",
   { skip },
   async () => {
