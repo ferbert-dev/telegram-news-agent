@@ -35,7 +35,7 @@ comparison test only. A lost answer from Telegram was not provoked there
 either; that case, new in v2.2.22, is covered by tests only.
 The stage used to be refused for lack of memory (15 of 26 starts); since
 #274 it needs 416 MiB instead of 448. The first start of this trial was refused at
-413 MiB, right after the image was pulled; the second one worked.
+413 MiB by the check that runs before the image is pulled; the second one worked.
 
 The ban on war as a main subject was tried on the integration stage on
 2026-12-25 and can be switched on in `/settings`
@@ -72,7 +72,7 @@ deploy. The pilot's criteria and results are in
    simple enough.
 2. Re-check the extraction-failure runs above.
 3. Only then, on an explicit decision, retire the legacy runtime —
-   [ticket 0006](../tickets/0006-retire-legacy-runtime.md). Sixteen legacy
+   [ticket 0006](../tickets/0006-retire-legacy-runtime.md). Fifteen legacy
    modules are still reached from typed code, so that is a porting job before
    it is a deletion.
 
