@@ -165,6 +165,32 @@ for (const [name, error] of [
   });
 }
 
+for (const [message, expected] of [
+  ["Publication outcome is unresolved; draft remains in publishing state", ["publication_unresolved"]],
+  ["The operation was aborted", []],
+] as const) {
+  test(`a stop during the run records ${expected[0] ?? "nothing"} for "${message}"`, async () => {
+    const controller = new AbortController();
+    const codes: unknown[] = [];
+    const { worker } = build({
+      workflow: {
+        async run() {
+          controller.abort();
+          throw new Error(message);
+        },
+      },
+      jobs: {
+        async retryTelegramNewsJob(input: Record<string, unknown>) {
+          codes.push(input.errorCode);
+          return { status: "outcome_ready" };
+        },
+      },
+    });
+    await worker.runOnce(controller.signal);
+    assert.deepEqual(codes, expected);
+  });
+}
+
 test("a refused publication stays retryable, because nothing was posted", async () => {
   const seen: Record<string, unknown>[] = [];
   const { worker } = build({

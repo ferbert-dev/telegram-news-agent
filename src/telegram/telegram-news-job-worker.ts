@@ -284,8 +284,12 @@ export class TelegramNewsJobWorker implements RuntimeWorker {
       // The research already ran and its outcome is durable. Retrying would
       // spend the whole run again for nothing.
       if (outcomePersisted) return "advanced";
-      if (signal?.aborted) return "stopped";
       const failure = this.options.classifyExecutionError(error);
+      // A stop leaves the job for the next start, except when it cut off a
+      // send: the post may be out, and the owner must not wait for the stale
+      // claim to hear it. The runtime drains its workers before it closes the
+      // pool, so this write still has a database.
+      if (signal?.aborted && !failure.terminal) return "stopped";
       await this.options.errorJournal
         ?.record({
           source: "telegram_news_job_execute",

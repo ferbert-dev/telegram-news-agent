@@ -447,6 +447,8 @@ export type NewsRigOptions = {
    * being the thing that kept breaking.
    */
   featureFlags?: Record<string, "off" | "collect" | "enabled">;
+  /** How often the worker may run the job. Default: 1, so a failure is final. */
+  maxExecutionAttempts?: number;
   /** The Telegram send, the one thing between this rig and a real post. */
   publish?: (
     request: Record<string, unknown>,
@@ -825,7 +827,7 @@ export async function withNewsRig(
         },
       }) as never,
       newClaimToken: () => randomUUID(),
-      maxExecutionAttempts: 1,
+      maxExecutionAttempts: options.maxExecutionAttempts ?? 1,
       // Captured, not discarded. A failed job that logs nothing is the state
       // that made a stage failure take a whole session to diagnose.
       log: {
