@@ -1,17 +1,17 @@
 # Current Status
 
 Last verified: **2026-12-26**, from a read-only
-[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51938511699) at 11:03 UTC, right after the v2.2.21 deploy.
+[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51945858416) at 12:12 UTC, right after the v2.2.22 deploy.
 
 ## Production
 
 | Item | Verified state |
 | --- | --- |
-| Release | **v2.2.21** at [`e6ca4c0`](https://github.com/ferbert-dev/telegram-news-agent/commit/e6ca4c0), deployed 2026-12-26 |
-| Image | `ghcr.io/ferbert-dev/telegram-news-agent:v2.2.21` |
+| Release | **v2.2.22** at [`e45d135`](https://github.com/ferbert-dev/telegram-news-agent/commit/e45d135), deployed 2026-12-26 |
+| Image | `ghcr.io/ferbert-dev/telegram-news-agent:v2.2.22` |
 | Runtime | NestJS — `dist/composition/runtime-entry.js`, workers `telegram-polling`, `news-scheduler`, `telegram-news-jobs`, `runtime-health` |
 | Rollback | An earlier release through the `rollback-production` operation, see [releases](releases.md#rolling-back). Legacy `src/telegram-bot.js` also ships in the same image, unstarted — see the [runbook](nestjs-cutover-runbook.md) |
-| Container | Running, 0 restarts, not OOM-killed, started 2026-12-26 11:02 UTC |
+| Container | Running, 0 restarts, not OOM-killed, started 2026-12-26 12:10 UTC |
 | Release gate | Healthy |
 | Watchdog | Runs on the server every 15 minutes since v2.2.2. A [workflow check](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51558246831) at 09:43 UTC found the bot healthy and the timer's own run 2 minutes old. GitHub's schedule starts only a few runs a day, see [watchdog](watchdog.md) |
 | Telegram | Bot answers, polling mode, no webhook, 0 pending updates, channel reachable |
@@ -19,17 +19,19 @@ Last verified: **2026-12-26**, from a read-only
 | Database | PostgreSQL 17, 42 ordered migrations; v2.2.11 added one, a column right that lets `service_role` save the same AI usage event twice |
 | AI | OpenAI, Gemini and Exa keys present. OpenAI drafts and enrichment succeed; choosing among feed candidates succeeded in the first run on v2.1.1 (#197) |
 
-No scheduled run has happened on v2.2.21 yet; the next one is due 2026-12-26
+No scheduled run has happened on v2.2.22 yet; the next one is due 2026-12-26
 20:39 UTC. `/panel`, new in v2.2.0, was not tried by hand in the production
 chat when this was checked, and neither was `/settings` after its move to
 TypeScript in v2.2.6, `/stats` after its move in v2.2.8, `/status` after its
 move in v2.2.14, or `/labs` after its move in v2.2.17.
 
-The code of v2.2.21 was tried on the integration stage before the release: it
-started at the first attempt with all workers, and its overdue scheduled run
-published the full, enriched article to the test channel with no error in the
-log ([inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51937146784)).
-A cut-off answer from Telegram was not provoked there; that case is covered by
+The code of v2.2.22 was tried on the integration stage before the release: it
+started at the first attempt with all workers, and one `/news` run with
+automatic approval published the full, enriched article to the test channel
+([inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51944208427)).
+One AI call failed in that run, the check for repeated stories: the bot
+rejected that candidate and published another (#293).
+A lost answer from Telegram was not provoked there; that case is covered by
 tests only. The stage used to be refused for lack of memory (15 of 26 starts); since
 #274 it needs 416 MiB instead of 448.
 
@@ -37,8 +39,8 @@ The ban on war as a main subject was tried on the integration stage on
 2026-12-25 and can be switched on in `/settings`
 ([result](https://github.com/ferbert-dev/telegram-news-agent/issues/235)). It is off in production.
 
-Release evidence: [CI on the release commit](https://github.com/ferbert-dev/telegram-news-agent/commit/e6ca4c0b5ff802758e6fc4f34cf8b5a711287700/checks),
-[release and deploy](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51938162943).
+Release evidence: [CI on the release commit](https://github.com/ferbert-dev/telegram-news-agent/commit/e45d1353883aca905e258d815760ff12bd4795e1/checks),
+[release and deploy](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51945549797).
 
 ## Known issues
 
