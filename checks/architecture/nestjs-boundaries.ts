@@ -116,9 +116,10 @@ const FORBIDDEN_LEGACY_SETTINGS_MODULES = new Set([
   path.join(sourceRoot, "ai-provider.js"),
   path.join(sourceRoot, "excluded-topic-policy.js"),
   path.join(sourceRoot, "telegram-polling.js"),
+  path.join(sourceRoot, "telegram-labs.js"),
 ]);
 
-test("no typed module reaches the legacy news-settings, quiet-hours, pipeline-states, excluded-topics, telegram-settings, telegram-stats, database, news-curation, story-deduplication, feed, safe-fetch, telegram-status, ai-provider, excluded-topic-policy, or telegram-polling modules directly", async () => {
+test("no typed module reaches the legacy news-settings, quiet-hours, pipeline-states, excluded-topics, telegram-settings, telegram-stats, database, news-curation, story-deduplication, feed, safe-fetch, telegram-status, ai-provider, excluded-topic-policy, telegram-polling, or telegram-labs modules directly", async () => {
   for (const file of await sourceFiles(sourceRoot)) {
     const source = await readFile(file, "utf8");
     for (const specifier of importsOf(file, source)) {

@@ -4,7 +4,7 @@ import type {
   TelegramControlRoute,
 } from "../telegram-application.contracts.js";
 import { TelegramControlError } from "../telegram-application.contracts.js";
-import { parseLabsCallback } from "../../telegram-labs.js";
+import { parseLabsCallback } from "./telegram-labs.js";
 import { PANEL_CALLBACK_PREFIX, parsePanelCallback } from "./telegram-panel.callback.js";
 import { parseSettingsCallback } from "./telegram-settings.js";
 import { parseStatusCallback } from "./telegram-status.js";
