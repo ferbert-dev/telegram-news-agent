@@ -786,7 +786,7 @@ export class LegacyEditorialDraftGateway implements EditorialDraftGateway {
         // `enrichment_failed`. The owner's decision is that the model should
         // write its own article from the retrieved details rather than copy
         // them, so the pass moved here, where that requirement is gone and
-        // grounding is still enforced by the same validator.
+        // grounding is still enforced by the same rule.
         editorialEnrichment: { state: "off" as const },
       },
       signal,

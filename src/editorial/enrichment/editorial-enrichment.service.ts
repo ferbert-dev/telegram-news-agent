@@ -141,8 +141,9 @@ Write the whole result in ${languageName}.`;
  * What still prevents invention is the control that always did the work:
  * `validateGroundedDraft` refuses any claim whose source URL was not supplied
  * as evidence for this article, and refuses a headline that is not itself a
- * source-linked claim. It is reused here rather than reimplemented, so there
- * is one grounding rule and not two that can drift.
+ * source-linked claim. This pass uses `grounded-draft.ts`; the baseline draft
+ * still goes through the copy in the frozen `src/draft.js`, and
+ * `checks/application/grounded-draft-differential.ts` keeps the two equal.
  *
  * It also does NOT search. The corroboration service already spends the Exa
  * budget for this article before drafting; the legacy module ran its own
@@ -238,7 +239,7 @@ export class EditorialEnrichmentService {
         continue;
       }
 
-      // Grounding and length in one call, against the same validator the
+      // Grounding and length in one call, by the same rule the
       // baseline goes through, with our limits rather than its defaults.
       let grounded: EnrichedArticle;
       try {

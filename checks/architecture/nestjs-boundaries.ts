@@ -153,6 +153,8 @@ test("typed code takes only generateDraft from the legacy draft module, in the g
     if (!reachesDraft) continue;
     importers.push(relative(file));
     assert.match(source, /import \{ generateDraft as legacyGenerateDraft \} from "\.\.\/draft\.js";/);
+    // And nothing else, in a second import of the same module.
+    assert.equal([...source.matchAll(/["'][^"'\n]*\/draft\.js["']/g)].length, 1, relative(file));
   }
   assert.deepEqual(importers, ["src/editorial/legacy-editorial-draft.gateway.ts"]);
 });

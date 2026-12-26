@@ -93,6 +93,11 @@ test("accepted drafts come back with the same text", () => {
   }
 });
 
+test("fields the validator does not check come back unchanged", () => {
+  const value = draft({ caveat: " One source. ", topicTags: [{ code: "world-news", confidence: 0.5 }] });
+  assert.deepEqual(same(value, evidence), { value });
+});
+
 test("refused drafts are refused for the same reason", () => {
   const C = "https://c.example/story";
   const cases: Array<[string, unknown, RegExp, GroundedDraftOptions?, unknown?]> = [
@@ -134,6 +139,14 @@ test("each limit holds on both sides", () => {
   for (const heading of ["Sources", "SOURCE", "Quelle", "джерела"]) {
     const listed = `Bridge opens\n\n${words(100)}\n${heading}:\n${words(100)} ${A}`;
     assert.ok("value" in same(draft({ telegramText: listed }), evidence), heading);
+  }
+  // A title does not end a sentence, any other short word with a dot does.
+  const dotted = (word: string) => draft({ telegramText: `Bridge opens\n\nWe saw ${word}. Lee there.\n${A}` });
+  for (const title of ["Mr", "Mrs", "Ms", "Dr", "Prof", "St", "Sen", "Rep", "Gov", "Gen", "Jr", "Sr", "vs", "U.S", "т.д"]) {
+    assert.ok("value" in same(dotted(title), evidence, { maxSentences: 1 }), title);
+  }
+  for (const word of ["No", "Inc", "Ltd", "Co", "etc", "Mt", "mr", "DR", "p", "ст", "xDr"]) {
+    assert.equal(refusal(same(dotted(word), evidence, { maxSentences: 1 })), "Draft exceeds the 1-sentence limit", word);
   }
   // Text without a full stop is still one sentence; the source list is none.
   assert.ok("message" in same(of(3), evidence, { maxSentences: 0 }));
