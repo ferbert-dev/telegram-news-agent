@@ -4,7 +4,7 @@
  * sentence really ends in "U.S." is counted one short. That errs towards
  * publishing: the ceiling exists to stop rambling, not to reject a name.
  *
- * `src/draft.js` holds the same rule for the baseline draft.
+ * The frozen `src/draft.js` holds the same rule.
  */
 const ABBREVIATION =
   /(?<![\p{L}\p{N}])(?:(?:\p{L}\.){2,}|(?:Mr|Mrs|Ms|Dr|Prof|St|Sen|Rep|Gov|Gen|Jr|Sr|vs)\.)/gu;

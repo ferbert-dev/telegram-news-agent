@@ -38,7 +38,7 @@ only part of it:
 
 | Seam | Legacy modules it reaches |
 | --- | --- |
-| `legacy-editorial-draft` | `draft.js` |
+| `legacy-editorial-draft` | none since 2026-12-26 |
 | `legacy-editorial-publication` | none since 2026-12-26 |
 | `legacy-notion-audit` | none; no typed file imports `notion-audit.js` |
 | `legacy-editorial-publication-policy` | none since 2026-12-26 |
@@ -217,6 +217,13 @@ the shape of a draft in `src/editorial/telegram-draft.schema.ts`. The gateway
 `draft.js` now, `generateDraft`, which still checks the baseline draft with the
 old validator. Porting `generateDraft` brings the count to zero.
 
+**Re-measured 2026-12-26, after porting the baseline draft:** zero legacy
+modules, counted by the same rule. `generateDraft` now lives in
+`src/editorial/baseline-draft.ts`, without the old editorial pass that the
+gateway always switched off. No typed file imports an old JavaScript module, and
+`checks/architecture/nestjs-boundaries.ts` now refuses any such import instead
+of a list of names. Nothing was deleted: the old runtime is still the rollback.
+
 ## Acceptance criteria
 
 - v2.0.0 (or a later 2.x) has run in production for at least 72 hours with no
@@ -231,6 +238,12 @@ old validator. Porting `generateDraft` brings the count to zero.
 - `src/telegram-bot.js` and the flat `src/*.js` runtime modules are deleted
   only after no typed module imports them, proven by
   `npm run test:architecture` rather than by search.
+- The operator commands in `package.json` that still start an old file are ported
+  or dropped first: `database:check`, `audit:flush`, `research`,
+  `telegram:control`, `telegram:control:container`, `telegram:send` and
+  `telegram:smoke`. The deploy notice needs no port:
+  `ops/notify-deployment.sh` starts `src/deployment-notification.js` only inside
+  older images that lack the typed `src/composition/release-notification-cli.ts`.
 - `compose.yaml`'s default, `ops/validate-production-env.sh`,
   `ops/production-runtime.env` and `checks/ops/production-runtime.sh` stop
   offering `src/telegram-bot.js` as a runtime in the same change that removes it.

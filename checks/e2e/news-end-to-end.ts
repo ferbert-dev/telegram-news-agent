@@ -135,10 +135,10 @@ test(
       // Both Exa paths, on a primary-source article, which is the case that
       // used to fail outright.
       //
-      // The search path adds `web_source` items, and draft.js:293 refuses a
+      // The search path adds `web_source` items, and the draft module refuses a
       // primary article whose evidence is not all primary. The gateway opts the
       // draft in only when it actually added sources, which is what makes
-      // "always search" possible without touching frozen legacy. Removing
+      // "always search" possible. Removing
       // either the guard or the opt-in brings back "Draft generation requires
       // primary-source evidence".
       assert.ok(

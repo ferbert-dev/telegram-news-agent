@@ -141,9 +141,8 @@ Write the whole result in ${languageName}.`;
  * What still prevents invention is the control that always did the work:
  * `validateGroundedDraft` refuses any claim whose source URL was not supplied
  * as evidence for this article, and refuses a headline that is not itself a
- * source-linked claim. This pass uses `grounded-draft.ts`; the baseline draft
- * still goes through the copy in the frozen `src/draft.js`, and
- * `checks/application/grounded-draft-differential.ts` keeps the two equal.
+ * source-linked claim. This pass and the baseline draft both use
+ * `grounded-draft.ts`.
  *
  * It also does NOT search. The corroboration service already spends the Exa
  * budget for this article before drafting; the legacy module ran its own

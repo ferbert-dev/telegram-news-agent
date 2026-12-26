@@ -297,22 +297,23 @@ use-case reaches a legacy JS module. They are listed here because they are the
 surface that has to disappear before `src/*.js` can, and not before.
 
 ```text
-legacy-editorial-draft        -> draft.js
+legacy-editorial-draft        -> none; it uses src/editorial/baseline-draft.ts
 legacy-editorial-publication  -> none; it uses src/telegram/transport/telegram-bot-api.client.ts
 ```
 
 `legacy-research-execution` was one of these seams and has been deleted:
 nothing imported it, so removing it needed no port before it.
 
-"Typed" means the orchestration is typed, not that the seam is gone.
-The typed research gateway itself reaches no old module any more: it records
+Since 2026-12-26 no typed file imports an old JavaScript module, and
+`npm run test:architecture` refuses a new such import. The two draft and
+publication gateways keep their names until the old runtime is removed.
+The typed research gateway records
 usage through `src/telemetry/ai-usage.adapters.ts`, and the URL helpers it took
 from `feed.js` are now in `src/research/public-url.ts`. Research and the
 publication check share the typed `src/settings/domain/excluded-topic-classification.ts`
 instead of `excluded-topic-policy.js`. `news-settings.js` came off this list in "Port settings and scheduling
 helpers to TypeScript": the gateway now reaches the typed twin at
-`src/settings/domain/news-settings.ts` instead. That is what the gateway is
-for, and it is also the measure of how much is left.
+`src/settings/domain/news-settings.ts` instead.
 
 Cross-cutting modules that are not persistence slices: `ai-providers` (the
 provider-neutral port and its adapters), `editorial-integration-events`,

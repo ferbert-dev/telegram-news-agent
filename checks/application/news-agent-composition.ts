@@ -272,7 +272,7 @@ test("the readiness snapshot reports the reduced worker set it was actually give
 test("registering with no AI provider at all fails from the provider composition", () => {
   // An Exa-only deployment is legitimate (search works; drafting falls to
   // another provider), so the composition root deliberately does NOT refuse
-  // over an unresolvable draft model -- src/draft.js only reads `model` on the
+  // over an unresolvable draft model -- baseline-draft.ts only reads `model` on the
   // no-aiProvider branch, which createAiProvider makes unreachable.
   assert.throws(
     () =>

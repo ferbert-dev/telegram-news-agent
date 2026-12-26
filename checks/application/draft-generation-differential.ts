@@ -10,12 +10,11 @@ import { LegacyEditorialDraftGateway } from "../../src/editorial/legacy-editoria
  * What this can and cannot prove, stated up front, because a differential test
  * that is misread is worse than none:
  *
- * Draft generation is NOT reimplemented in TypeScript. `pipeline.js` calls
- * `generateDraft` directly; `LegacyEditorialDraftGateway` calls the same
- * function through two translation layers -- typed request in, typed result and
- * repository write out. So this does not compare two generators. It compares
- * the generator against itself with the adapter in the way, which is precisely
- * where a wrapping migration goes wrong.
+ * `pipeline.js` calls `generateDraft` directly; `LegacyEditorialDraftGateway`
+ * calls its typed twin through two translation layers -- typed request in, typed
+ * result and repository write out. The two generators themselves are compared in
+ * `baseline-draft-differential.ts`. This compares the call sites around them,
+ * which is precisely where a wrapping migration goes wrong.
  *
  * It is not hypothetical. The adapter invented a value the legacy call site
  * never produced: with article tagging off, `pipeline.js` omits
@@ -145,9 +144,8 @@ function recordingProvider(asked: string[]) {
 }
 
 test("the typed draft gateway asks generateDraft for exactly what pipeline.js asks it", async () => {
-  // The input seam. Both sides run the real generator, but it is replaced with
-  // a recorder so the ARGUMENTS can be compared -- the generator's output is
-  // identical by construction and would prove nothing.
+  // The input seam: the generator is replaced with a recorder, so that the
+  // ARGUMENTS can be compared.
   const legacyArgs: Record<string, unknown>[] = [];
   const typedArgs: Record<string, unknown>[] = [];
 
@@ -228,10 +226,8 @@ test("the gateway's result carries the same keys the legacy call site produces",
   // The output seam, and the only part of it worth a differential test: what
   // the gateway hands onward for the repository to write.
   //
-  // Driven with an injected generator rather than the real one. Standing up
-  // enough repository surface to run legacy generateDraft through both paths
-  // would test the generator, which both paths share and neither changes --
-  // the divergence was never in there.
+  // Driven with an injected generator rather than the real one: the generators
+  // are compared elsewhere, and the divergence was never in there.
   const savedFrom = (topicAssignments?: unknown) => ({
     saved: {
       article_id: ARTICLE.id,

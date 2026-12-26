@@ -298,7 +298,7 @@ export class NewsAgentModule {
       names: string[];
       generateStructured?: unknown;
     };
-    // src/draft.js reads `model` only on the branch taken when no aiProvider
+    // baseline-draft.ts reads `model` only on the branch taken when no aiProvider
     // is supplied -- unreachable here, since createAiProvider throws when
     // nothing is configured. Legacy passes undefined all the way down, so
     // refusing to boot over an unresolvable model would reject a working
@@ -359,13 +359,12 @@ export class NewsAgentModule {
             model: draftModel,
             repository: legacyPersistence.port as never,
             editor: getNewsEditor(env),
-            // The editorial pass, ours. Legacy's is switched off inside the
-            // gateway: its structure validation required the model to
+            // The editorial pass, ours. The legacy one was not
+            // ported: its structure validation required the model to
             // reproduce source text verbatim, which discarded the whole pass
             // whenever the model wrote rather than copied.
             // Corroboration searches through the typed Exa adapter when Exa
-            // is configured. The cascade's own searchFact reaches the frozen
-            // provider, which returns one result per search and only from a
+            // is configured. The cascade's own searchFact returns one result per search and only from a
             // fixed host list -- fifteen paid candidates became one cited
             // source on the integration stage.
             ...(buildCorroborationSearchPort(env)
@@ -377,7 +376,7 @@ export class NewsAgentModule {
             ),
             // Corroboration runs before drafting: the unverified caveat is
             // derived from the evidence, so this is the only point that can
-            // affect it without editing the frozen legacy draft module. The
+            // affect it. The
             // service itself is injected by the draft module from
             // EVIDENCE_CORROBORATION; only the plan, which has no dependencies
             // at all, is built here.

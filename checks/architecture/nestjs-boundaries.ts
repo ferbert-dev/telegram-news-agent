@@ -95,68 +95,30 @@ function resolveRelativeImport(from: string, specifier: string): string | null {
   return candidate;
 }
 
-// These legacy modules have typed twins under src/settings/domain,
-// src/scheduler/domain, src/operations/domain, src/telegram/transport, src/usage, src/telemetry, src/database, src/editorial, src/ai, and src/research. A text grep for ".js"
-// would false-negative here: under NodeNext a .ts file importing a .ts twin
-// also uses a ".js" specifier (see CLAUDE.md, "How a task starts"), so this
-// resolves each relative specifier to its actual file on disk instead.
-const FORBIDDEN_LEGACY_SETTINGS_MODULES = new Set([
-  path.join(sourceRoot, "news-settings.js"),
-  path.join(sourceRoot, "quiet-hours.js"),
-  path.join(sourceRoot, "pipeline-states.js"),
-  path.join(sourceRoot, "excluded-topics.js"),
-  path.join(sourceRoot, "telegram-settings.js"),
-  path.join(sourceRoot, "telegram-stats.js"),
-  path.join(sourceRoot, "database.js"),
-  path.join(sourceRoot, "news-curation.js"),
-  path.join(sourceRoot, "story-deduplication.js"),
-  path.join(sourceRoot, "feed.js"),
-  path.join(sourceRoot, "safe-fetch.js"),
-  path.join(sourceRoot, "telegram-status.js"),
-  path.join(sourceRoot, "ai-provider.js"),
-  path.join(sourceRoot, "excluded-topic-policy.js"),
-  path.join(sourceRoot, "telegram-polling.js"),
-  path.join(sourceRoot, "telegram-labs.js"),
-  path.join(sourceRoot, "editor.js"),
-  path.join(sourceRoot, "ai-usage.js"),
-  path.join(sourceRoot, "article-tags.js"),
-  path.join(sourceRoot, "telegram.js"),
-  path.join(sourceRoot, "gemini-provider.js"),
-  path.join(sourceRoot, "openai-provider.js"),
-  path.join(sourceRoot, "exa-provider.js"),
-  path.join(sourceRoot, "editorial-enrichment.js"),
-  path.join(sourceRoot, "draft-contract.js"),
-]);
-
-test("no typed module reaches the legacy news-settings, quiet-hours, pipeline-states, excluded-topics, telegram-settings, telegram-stats, database, news-curation, story-deduplication, feed, safe-fetch, telegram-status, ai-provider, excluded-topic-policy, telegram-polling, telegram-labs, editor, ai-usage, article-tags, telegram, gemini-provider, openai-provider, exa-provider, editorial-enrichment, or draft-contract modules directly", async () => {
+// The old JavaScript modules lie directly in src/. A text grep for ".js" would
+// mislead here: under NodeNext a .ts file importing another .ts file also uses
+// a ".js" specifier (see CLAUDE.md, "How a task starts"), so this resolves each
+// relative specifier to the file it names instead.
+test("no typed module imports an old JavaScript module", async () => {
+  const legacyModules = new Set(
+    (await readdir(sourceRoot, { recursive: true }))
+      .filter((name) => name.endsWith(".js"))
+      .map((name) => path.join(sourceRoot, name)),
+  );
+  // Without the old runtime in place this check would pass over nothing.
+  assert.ok(legacyModules.has(path.join(sourceRoot, "draft.js")));
   for (const file of await sourceFiles(sourceRoot)) {
     const source = await readFile(file, "utf8");
     for (const specifier of importsOf(file, source)) {
       if (!specifier.startsWith(".")) continue;
       const resolved = path.resolve(path.dirname(file), specifier);
       assert.equal(
-        FORBIDDEN_LEGACY_SETTINGS_MODULES.has(resolved),
+        legacyModules.has(resolved),
         false,
-        `${relative(file)} imports the legacy JS module ${specifier} (resolved: ${path.relative(projectRoot, resolved)}) — use its typed twin instead`,
+        `${relative(file)} imports the old module ${path.relative(projectRoot, resolved)} — port what it needs to TypeScript instead`,
       );
     }
   }
-});
-
-test("typed code takes only generateDraft from the legacy draft module, in the gateway", async () => {
-  const legacyDraft = path.join(sourceRoot, "draft.js");
-  const importers: string[] = [];
-  for (const file of await sourceFiles(sourceRoot)) {
-    const source = await readFile(file, "utf8");
-    const reachesDraft = importsOf(file, source).some((specifier) =>
-      specifier.startsWith(".") && path.resolve(path.dirname(file), specifier) === legacyDraft);
-    if (!reachesDraft) continue;
-    importers.push(relative(file));
-    assert.match(source, /import \{ generateDraft as legacyGenerateDraft \} from "\.\.\/draft\.js";/);
-    // And nothing else, in a second import of the same module.
-    assert.equal([...source.matchAll(/["'][^"'\n]*\/draft\.js["']/g)].length, 1, relative(file));
-  }
-  assert.deepEqual(importers, ["src/editorial/legacy-editorial-draft.gateway.ts"]);
 });
 
 const expectedPersistenceModules = new Map([
