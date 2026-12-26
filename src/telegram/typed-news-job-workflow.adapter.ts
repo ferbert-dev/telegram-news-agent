@@ -323,7 +323,16 @@ export class TypedNewsJobWorkflowAdapter implements TelegramNewsJobWorkflowPort 
       // `claim_draft_for_publication_with_policy` refuses anything but
       // `approved`, so this is a precondition of publishing, not a courtesy.
       await this.options.editorialPersistence.approveDraft(draftId);
-    } else if (!new Set(["approved", "publishing", "published"]).has(draft.status)) {
+    } else if (draft.status === "publishing") {
+      // An earlier attempt claimed this draft and never recorded an answer,
+      // for example because the process stopped during the send. The post may
+      // be out, so say so before paying for another topic check: the SQL claim
+      // would refuse the draft anyway, but as merely "not publishable". The
+      // worker's error classifier matches on "unresolved".
+      throw new Error(
+        "Publication outcome is unresolved; an earlier attempt left the draft in publishing state for manual reconciliation",
+      );
+    } else if (!new Set(["approved", "published"]).has(draft.status)) {
       // Deliberately narrower than the scheduler's equivalent, which also
       // tolerates `rejected`. Legacy's /news path does not, and a rejected
       // draft reaching publication is the failure that matters most here.

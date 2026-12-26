@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { classifyNewsJobExecutionError } from "../../src/telegram/telegram-news-job-worker.js";
 import { TypedNewsJobWorkflowAdapter } from "../../src/telegram/typed-news-job-workflow.adapter.js";
 import { TypedNewsJobDeliveryAdapter } from "../../src/telegram/typed-news-job-delivery.adapter.js";
 import type {
@@ -449,6 +450,30 @@ test("a rejected draft is refused rather than published", async () => {
     ),
     /is not publishable/,
   );
+});
+
+test("a draft left in publishing is reported as unresolved, not published again", async () => {
+  const { adapter, calls } = harness({
+    draftStatus: "publishing",
+    checkpoints: checkpointRow({
+      settings_snapshot: { ...SETTINGS, approvalPolicy: "automatic" } as never,
+    }),
+  });
+
+  await assert.rejects(
+    adapter.run(
+      job({ settings_snapshot: { ...SETTINGS, approvalPolicy: "automatic" } as never }),
+      {},
+    ),
+    (error) => {
+      assert.deepEqual(classifyNewsJobExecutionError(error), {
+        errorCode: "publication_unresolved",
+        terminal: true,
+      });
+      return true;
+    },
+  );
+  assert.ok(!calls.includes("publish"), "publishing would pay for the topic check again");
 });
 
 test("a policy block is checkpointed as blocked_by_policy, not as published", async () => {

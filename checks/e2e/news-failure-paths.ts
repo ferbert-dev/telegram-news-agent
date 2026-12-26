@@ -1021,3 +1021,59 @@ test(
     );
   },
 );
+
+test(
+  "an automatic post whose Telegram answer is lost is reported at once and never sent again",
+  { skip },
+  async () => {
+    await withNewsRig(
+      {
+        host: "lost-answer.example.test",
+        // More than one, so that only a terminal failure ends the job at once.
+        maxExecutionAttempts: 5,
+        async publish() {
+          throw new Error("socket hang up");
+        },
+      },
+      async (rig) => {
+        assert.equal((await rig.enqueue()).status, "research_queued");
+        await rig.pool.query(
+          `update public.telegram_news_jobs
+              set settings_snapshot = jsonb_set(settings_snapshot, '{approvalPolicy}', '"automatic"')
+            where telegram_channel_id = $1`,
+          [rig.channelId],
+        );
+        await rig.runWorkerOnce();
+        assertPipelineRan(rig);
+
+        const assertUnresolved = async (attempts: number) => {
+          const job = await rig.jobRow();
+          assert.equal(job?.status, "outcome_ready", rig.diagnosis());
+          assert.equal(Number(job?.execution_attempt_count), attempts);
+          assert.equal(job?.outcome_status, "failed", rig.diagnosis());
+          assert.equal(job?.error_code, "publication_unresolved", rig.diagnosis());
+          assert.equal(rig.published.length, 1, "the post may be out, so it is sent once only");
+        };
+        await assertUnresolved(1);
+
+        // The same job picked up again, as after a restart during the send: the
+        // draft is still in `publishing`, and that has to read the same way.
+        await rig.pool.query(
+          `update public.telegram_news_jobs
+              set status = 'queued', outcome_status = null, error_code = null, available_at = now()
+            where telegram_channel_id = $1`,
+          [rig.channelId],
+        );
+        await rig.runWorkerOnce();
+        await assertUnresolved(2);
+
+        await rig.runWorkerOnce();
+        assert.match(
+          String(rig.sentToTelegram.at(-1)?.payload.text),
+          /publication status is unresolved\. Reconcile the draft/,
+          "the owner is told to check the post",
+        );
+      },
+    );
+  },
+);
