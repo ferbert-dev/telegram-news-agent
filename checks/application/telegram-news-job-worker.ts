@@ -134,6 +134,79 @@ test("research that fails before its outcome is retried with the classified erro
   );
 });
 
+for (const [name, error] of [
+  [
+    "a lost Telegram answer",
+    new Error("Publication outcome is unresolved; draft remains in publishing state for manual reconciliation"),
+  ],
+  [
+    "a draft an earlier attempt left in publishing",
+    Object.assign(
+      new Error("Claim draft for publication failed: Draft is not approved or is already being published"),
+      { code: "P0001" },
+    ),
+  ],
+] as const) {
+  test(`${name} ends the job at once as publication_unresolved`, async () => {
+    const seen: Record<string, unknown>[] = [];
+    const { worker } = build({
+      workflow: { async run() { throw error; } },
+      jobs: {
+        async retryTelegramNewsJob(input: Record<string, unknown>) {
+          seen.push(input);
+          return { status: "outcome_ready" };
+        },
+      },
+    });
+    assert.equal(await worker.runOnce(), "advanced");
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0]?.errorCode, "publication_unresolved");
+    assert.equal(seen[0]?.terminal, true, "a retry cannot settle whether the post is out");
+  });
+}
+
+for (const [message, expected] of [
+  ["Publication outcome is unresolved; draft remains in publishing state", ["publication_unresolved"]],
+  ["The operation was aborted", []],
+] as const) {
+  test(`a stop during the run records ${expected[0] ?? "nothing"} for "${message}"`, async () => {
+    const controller = new AbortController();
+    const codes: unknown[] = [];
+    const { worker } = build({
+      workflow: {
+        async run() {
+          controller.abort();
+          throw new Error(message);
+        },
+      },
+      jobs: {
+        async retryTelegramNewsJob(input: Record<string, unknown>) {
+          codes.push(input.errorCode);
+          return { status: "outcome_ready" };
+        },
+      },
+    });
+    await worker.runOnce(controller.signal);
+    assert.deepEqual(codes, expected);
+  });
+}
+
+test("a refused publication stays retryable, because nothing was posted", async () => {
+  const seen: Record<string, unknown>[] = [];
+  const { worker } = build({
+    workflow: { async run() { throw new Error("Publication was rejected; draft was released for retry"); } },
+    jobs: {
+      async retryTelegramNewsJob(input: Record<string, unknown>) {
+        seen.push(input);
+        return { status: "queued" };
+      },
+    },
+  });
+  await worker.runOnce();
+  assert.equal(seen[0]?.errorCode, "news_job_failed");
+  assert.equal(seen[0]?.terminal, false);
+});
+
 test("a failure AFTER the outcome is persisted must not re-run the research", async () => {
   // The run already happened and was paid for. Retrying would spend it again --
   // and a research run costs hundreds of AI calls.
