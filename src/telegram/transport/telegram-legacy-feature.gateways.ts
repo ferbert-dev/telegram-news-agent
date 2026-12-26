@@ -3,10 +3,6 @@ import {
   showLabs,
 } from "../../telegram-labs.js";
 import {
-  handleStatusCallback,
-  showSystemStatus,
-} from "../../telegram-status.js";
-import {
   showUsageDashboard,
   type UsageDashboardSource,
 } from "../../usage/usage-dashboard-text.js";
@@ -24,6 +20,13 @@ import {
   type SettingsCallbackAction,
   type TelegramSettingsRepository,
 } from "./telegram-settings.js";
+import {
+  handleStatusCallback,
+  showSystemStatus,
+  type ExaConnectionTester,
+  type StatusCallbackAction,
+  type SystemStatusRepository,
+} from "./telegram-status.js";
 
 type LegacyRepository = Record<string, unknown>;
 type SettingsOperations = {
@@ -36,8 +39,8 @@ type LabsOperations = {
   callback: typeof handleLabsCallback;
 };
 type StatusOperations = {
-  show: typeof showSystemStatus;
-  callback: typeof handleStatusCallback;
+  show: (...args: Parameters<typeof showSystemStatus>) => Promise<unknown>;
+  callback: (...args: Parameters<typeof handleStatusCallback>) => Promise<unknown>;
 };
 
 type CallbackPayload = {
@@ -274,7 +277,7 @@ export class TelegramLegacyStatsGateway implements TelegramControlFeatureGateway
   }
 }
 
-/** Preserves the redacted status dashboard and explicit one-search Exa probe. */
+/** Runs the typed `/status` screen and its one-search Exa test; only the name still says legacy. */
 export class TelegramLegacyStatusGateway implements TelegramControlFeatureGateway {
   private providerNames(): string[] {
     return typeof this.providerNamesSource === "function"
@@ -306,7 +309,10 @@ export class TelegramLegacyStatusGateway implements TelegramControlFeatureGatewa
   async execute(request: TelegramControlRequest, signal?: AbortSignal): Promise<TelegramControlOutcome> {
     signal?.throwIfAborted();
     const callTelegram = abortableTelegramCall(this.callTelegram, signal);
-    const repository = abortableDependency(this.repository, signal);
+    const repository = abortableDependency(
+      this.repository,
+      signal,
+    ) as unknown as SystemStatusRepository;
     if (request.route.kind !== "status") {
       throw new TelegramControlError("malformed_command", "Expected status route");
     }
@@ -328,13 +334,13 @@ export class TelegramLegacyStatusGateway implements TelegramControlFeatureGatewa
     const payload = callbackPayload(request.route.payload);
     const result = await this.operations.callback(
       callback(request, payload),
-      payload.action,
+      payload.action as StatusCallbackAction,
       {
         token: this.token,
         channelId: this.channelId,
         repository,
         callTelegram,
-        aiProvider: abortableDependency(this.aiProvider, signal),
+        aiProvider: abortableDependency(this.aiProvider, signal) as unknown as ExaConnectionTester,
         providerNames: this.providerNames(),
         appVersion: this.appVersion,
         now: this.now,
