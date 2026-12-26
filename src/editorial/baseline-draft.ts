@@ -6,6 +6,7 @@ import {
   type RecordAiUsageRepository,
 } from "../telemetry/ai-usage.adapters.js";
 import { validateMessage } from "../telegram/transport/telegram-bot-api.client.js";
+import { draftRefusal, type DraftRefusal } from "./draft-refusal.js";
 import type { EditorialEvidence, GenerateReviewDraftInput } from "./editorial-application.contracts.js";
 import type { CreateReviewDraftInput } from "./editorial-persistence.contracts.js";
 import { SOURCE_HEADINGS, validateGroundedDraft } from "./enrichment/grounded-draft.js";
@@ -145,6 +146,8 @@ export type GenerateDraftInput = {
   newsSettings?: Record<string, unknown> | null;
   editor?: NewsEditor;
   articleTagging?: TopicTaggingInput;
+  /** Told about every refused answer, also when the second one is accepted. */
+  onRefused?: (refusal: DraftRefusal & { attempt: number; provider: string }) => void;
 };
 
 function draftValidationError(traceId: string, cause: unknown): Error {
@@ -265,6 +268,7 @@ export async function generateDraft({
   newsSettings,
   editor = DEFAULT_NEWS_EDITOR,
   articleTagging,
+  onRefused,
 }: GenerateDraftInput) {
   if (!article?.id) {
     throw new Error("Article is required for draft generation");
@@ -321,7 +325,7 @@ export async function generateDraft({
         schemaName: "telegram_news_draft",
       };
 
-  const generateBaseline = async () => {
+  const generateBaseline = async (attempt: number) => {
     const traceId = randomUUID();
     const generated = aiProvider
       ? await aiProvider.generateStructured({
@@ -368,17 +372,18 @@ export async function generateDraft({
       });
       return { generated, topicTags, topicTaggingDiagnostic, draft };
     } catch (error) {
+      onRefused?.({ attempt, provider: generated.provider, ...draftRefusal(error) });
       throw draftValidationError(traceId, error);
     }
   };
 
   let baseline: Awaited<ReturnType<typeof generateBaseline>>;
   try {
-    baseline = await generateBaseline();
+    baseline = await generateBaseline(1);
   } catch (error) {
     // One more try for an answer that broke the rules; a failed call is not repeated.
     if ((error as { code?: unknown } | null)?.code !== "draft_validation_failed") throw error;
-    baseline = await generateBaseline();
+    baseline = await generateBaseline(2);
   }
   const { generated, topicTags, topicTaggingDiagnostic, draft } = baseline;
 
