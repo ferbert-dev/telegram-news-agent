@@ -29,6 +29,8 @@ The code of v2.2.22 was tried on the integration stage before the release: it
 started at the first attempt with all workers, and one `/news` run with
 automatic approval published the full, enriched article to the test channel
 ([inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51944208427)).
+One AI call failed in that run, the check for repeated stories: the bot
+rejected that candidate and published another (#293).
 A lost answer from Telegram was not provoked there; that case is covered by
 tests only. The stage used to be refused for lack of memory (15 of 26 starts); since
 #274 it needs 416 MiB instead of 448.
