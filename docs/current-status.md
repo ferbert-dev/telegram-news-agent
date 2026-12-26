@@ -26,8 +26,8 @@ TypeScript in v2.2.6, `/stats` after its move in v2.2.8, `/status` after its
 move in v2.2.14, or `/labs` after its move in v2.2.17.
 
 The code of v2.2.17 was tried on the integration stage before the release: it
-started three times in a row, with all workers and no error in its log. No news
-run was made there, because only the `/labs` screen changed for the running bot;
+started and reported healthy three times in a row; the log of the first start
+showed all workers and no error. No news run was made there, because only the `/labs` screen changed for the running bot;
 the screen itself was not opened by hand. The last news run on the stage, on the
 code of v2.2.15, published the full article to the test channel. The stage used
 to be refused for lack of memory (15 of 26 starts); since #274 it needs 416 MiB
