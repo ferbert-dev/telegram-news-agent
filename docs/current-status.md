@@ -1,7 +1,7 @@
 # Current Status
 
 Last verified: **2026-12-26**, from a read-only
-[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51868787083) at 00:10 UTC, right after the v2.2.13 deploy.
+[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51868787083) at 00:09 UTC, right after the v2.2.13 deploy.
 
 ## Production
 
