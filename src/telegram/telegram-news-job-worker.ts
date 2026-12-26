@@ -93,8 +93,12 @@ const PUBLICATION_UNRESOLVED = /unresolved|already being published/i;
 /**
  * An unresolved publication ends the job: a retry cannot settle it, and the
  * owner has to be told at once. It is checked before the code, because the SQL
- * claim's error may carry a database code of its own. Anything else is
- * retryable.
+ * claim's error may carry a database code of its own.
+ *
+ * Refused drafts end it too: the run has tried other articles itself, and set
+ * the refused ones aside. A retry would find nothing and report no news.
+ *
+ * Anything else is retryable.
  */
 export function classifyNewsJobExecutionError(error: unknown): TelegramNewsJobFailure {
   if (PUBLICATION_UNRESOLVED.test(error instanceof Error ? error.message : "")) {
@@ -103,7 +107,7 @@ export function classifyNewsJobExecutionError(error: unknown): TelegramNewsJobFa
   const code = (error as { code?: unknown })?.code;
   return {
     errorCode: typeof code === "string" && code ? code.slice(0, 128) : "news_job_failed",
-    terminal: false,
+    terminal: code === "draft_validation_failed",
   };
 }
 

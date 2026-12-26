@@ -290,7 +290,8 @@ test("manual run preserves the claimed settings snapshot, lease fencing, checkpo
   const calls: unknown[][] = [];
   const { useCase, calls: internalCalls, timers } = fixture({
     workflow: {
-      async run(input) {
+      async run({ assertOwned, ...input }) {
+        assert.equal(typeof assertOwned, "function");
         calls.push(["workflow", input]);
         return {
           status: "review_ready",
@@ -571,6 +572,7 @@ test("AbortSignal is checked before claim and within the workflow while both hea
 
 test("pipeline heartbeat fences a long workflow after lease ownership is lost and still releases the owner", async () => {
   let renewals = 0;
+  let toldInside: unknown;
   let workflowStarted!: () => void;
   const started = new Promise<void>((resolve) => { workflowStarted = resolve; });
   let finishWorkflow!: () => void;
@@ -580,9 +582,11 @@ test("pipeline heartbeat fences a long workflow after lease ownership is lost an
       async renew() { renewals += 1; return false; },
     },
     workflow: {
-      async run() {
+      async run({ assertOwned }) {
+        await assertOwned?.();
         workflowStarted();
         await finish;
+        try { await assertOwned?.(); } catch (error) { toldInside = error; }
         return {
           status: "review_ready",
           draftId: "draft-lost",
@@ -603,6 +607,7 @@ test("pipeline heartbeat fences a long workflow after lease ownership is lost an
 
   assert.equal(result.status, "failed");
   assert.equal(result.errorCode, "claim_lost");
+  assert.match(String(toldInside), /ownership was lost/, "the workflow itself can see the loss");
   assert.equal(renewals, 1);
   assert.deepEqual(
     lost.calls

@@ -98,6 +98,8 @@ function harness(
     claimLostAt?: string;
     /** Articles whose drafts the rules refuse. */
     refusedIds?: string[];
+    /** Runs while an article is drafted. */
+    whileDrafting?: () => Promise<void>;
   } = {},
 ) {
   const calls: string[] = [];
@@ -127,8 +129,11 @@ function harness(
       async generateReviewDraft(input: Record<string, unknown>) {
         calls.push("generate");
         generateInputs.push(input);
+        await options.whileDrafting?.();
         if (options.refusedIds?.includes((input.article as { id: string }).id)) {
-          throw Object.assign(new Error("refused"), { code: "draft_validation_failed" });
+          throw Object.assign(new Error("refused"), {
+            code: "draft_validation_failed", cause: { code: "too_many_sentences", measured: 7 },
+          });
         }
         return {
           draft: { id: "draft-1" },
@@ -825,7 +830,40 @@ test("a refused draft costs the article, not the job: the next one is drafted un
 
 test("a job whose every article was refused fails, and is not checkpointed as a day without news", async () => {
   const { adapter, saved, calls } = harness({ researchResults: [selection("a")], refusedIds: ["a"] });
-  await assert.rejects(adapter.run(job(), {}), { code: "draft_validation_failed" });
+  await assert.rejects(adapter.run(job(), {}), (error) => {
+    // A retry would find the article gone and report no news.
+    assert.deepEqual(classifyNewsJobExecutionError(error), { errorCode: "draft_validation_failed", terminal: true });
+    return true;
+  });
   assert.deepEqual(saved, []);
   assert.equal(calls.at(-1), "release");
+});
+
+test("an outage after a refused article is reported as the outage, which a retry can settle", async () => {
+  const outage = Object.assign(new NoResearchCandidatesError("unchecked"), { code: "story_deduplication_unavailable" });
+  const { adapter } = harness({ researchResults: [selection("a"), outage], refusedIds: ["a"] });
+  await assert.rejects(adapter.run(job(), {}), (error) => {
+    assert.deepEqual(classifyNewsJobExecutionError(error), {
+      errorCode: "story_deduplication_unavailable", terminal: false,
+    });
+    return true;
+  });
+});
+
+test("a job that lost its lease or was cancelled while drafting sets no article aside", async () => {
+  const lost = harness({
+    refusedIds: ["article-1"],
+    renew: false,
+    whileDrafting: async () => {
+      lost.fireHeartbeat();
+      await new Promise((resolve) => setImmediate(resolve));
+    },
+  });
+  await assert.rejects(lost.adapter.run(job(), {}));
+  assert.deepEqual(lost.calls.filter((call) => /setAside|research/.test(call)), ["research:48"]);
+
+  const controller = new AbortController();
+  const stopped = harness({ refusedIds: ["article-1"], whileDrafting: async () => controller.abort() });
+  await assert.rejects(stopped.adapter.run(job(), { signal: controller.signal }), { name: "AbortError" });
+  assert.deepEqual(stopped.calls.filter((call) => /setAside|research/.test(call)), ["research:48"]);
 });

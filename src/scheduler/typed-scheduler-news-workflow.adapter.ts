@@ -203,7 +203,10 @@ export class TypedSchedulerNewsWorkflowAdapter
       windowHours: number;
     }>;
 
-    const refused = new RefusedArticles(this.research);
+    const refused = new RefusedArticles(this.research, async () => {
+      signal?.throwIfAborted();
+      await assertOwned?.();
+    });
     let reason: string | undefined;
     for (const tier of refused.over(tiers)) {
       signal?.throwIfAborted();
@@ -262,8 +265,8 @@ export class TypedSchedulerNewsWorkflowAdapter
       };
     }
 
-    refused.assertNone();
     assertTiersWereJudged(reason);
+    refused.assertNone();
     return { status: "no_candidates", ...(reason ? { reason } : {}) };
   }
 }

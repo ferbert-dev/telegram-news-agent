@@ -193,6 +193,8 @@ which `inspect-production` shows in its log tail:
   `rejected`, `metadata.draft_refusal` keeps the reason, and no later run picks
   it. The run then searches again for the next ranked article, up to three
   articles in all, and fails with `draft_validation_failed` when none is left.
+  A `/news` job that fails so is not retried. The reason `other` ends the run
+  at once and sets nothing aside.
   `pipeline:run` drafts one article only and sets none aside.
   `attempt` 1 alone means that the second answer was
   accepted, when an `editorial_pass` line follows; without one, the second call

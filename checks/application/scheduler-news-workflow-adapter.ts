@@ -410,7 +410,7 @@ test("adapter is assignable to the exact port SchedulerApplicationModule require
 // ---------------------------------------------------------------------------
 
 /** Three ranked articles a window; `refusedIds` are those whose drafts break a rule. */
-function refusingWorkflow(ranked: Record<number, string[]>, refusedIds: string[]) {
+function refusingWorkflow(ranked: Record<number, string[]>, refusedIds: string[], rule = "too_many_sentences") {
   const searched: number[] = [];
   const drafted: string[] = [];
   const setAside: unknown[] = [];
@@ -434,7 +434,7 @@ function refusingWorkflow(ranked: Record<number, string[]>, refusedIds: string[]
         drafted.push(id);
         if (refusedIds.includes(id)) {
           throw Object.assign(
-            new Error(`refused ${id}`, { cause: Object.assign(new Error("long"), { code: "too_many_sentences", measured: 7 }) }),
+            new Error(`refused ${id}`, { cause: Object.assign(new Error("long"), { code: rule, measured: 7 }) }),
             { code: "draft_validation_failed" },
           );
         }
@@ -442,7 +442,7 @@ function refusingWorkflow(ranked: Record<number, string[]>, refusedIds: string[]
       },
     },
   );
-  return { run: () => adapter.run({ settingsSnapshot, lease }), searched, drafted, setAside };
+  return { run: (assertOwned?: () => void) => adapter.run({ settingsSnapshot, lease, assertOwned }), searched, drafted, setAside };
 }
 
 test("an article whose drafts are refused is set aside, and the next one is published", async () => {
@@ -470,6 +470,18 @@ test("a run drafts at most three articles, and sets the last refused one aside t
   await assert.rejects(run(), { code: "draft_validation_failed", message: "refused c" });
   assert.deepEqual(drafted, ["a", "b", "c"]);
   assert.equal(setAside.length, 3);
+});
+
+test("a refusal no rule explains ends the run and costs no article", async () => {
+  const { run, drafted, setAside } = refusingWorkflow({ 48: ["a", "b"], 168: [] }, ["a"], "our_own_defect");
+  await assert.rejects(run(), { code: "draft_validation_failed" });
+  assert.deepEqual([drafted, setAside], [["a"], []]);
+});
+
+test("a run that lost its lease while drafting sets no article aside", async () => {
+  const { run, drafted, setAside, searched } = refusingWorkflow({ 48: ["a", "b"], 168: [] }, ["a"]);
+  await assert.rejects(run(() => { if (drafted.length) throw new Error("lease lost"); }), /lease lost/);
+  assert.deepEqual([searched, setAside], [[48], []]);
 });
 
 test("any other failure while drafting ends the run at once", async () => {

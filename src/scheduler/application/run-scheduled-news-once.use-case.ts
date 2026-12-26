@@ -573,6 +573,7 @@ export class RunScheduledNewsOnceUseCase {
             },
             lease: { name: lease.name, ownerId: lease.ownerId },
             signal,
+            assertOwned: () => pipelineHeartbeat.assertOwned(),
           }),
         );
         pipelineHeartbeat.assertOwned();

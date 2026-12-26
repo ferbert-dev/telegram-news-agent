@@ -963,6 +963,8 @@ test(
     await withNewsRig(
       {
         host: "ungrounded.example.test",
+        // A retry would find every article set aside and report no news.
+        maxExecutionAttempts: 3,
         ai(request, schema) {
           if (!schema.includes("draft") && !schema.includes("Draft")) return undefined;
           const input = request.input as { article?: { title?: string } };
@@ -989,6 +991,7 @@ test(
           "review_ready",
           `an ungrounded draft must not become a review card\n  ${rig.diagnosis()}`,
         );
+        assert.equal(job?.outcome_status, "failed", "it is reported as a failure at once");
         assert.equal(rig.published.length, 0, "and nothing may be posted");
         assert.equal(
           rig.deliveries.length,

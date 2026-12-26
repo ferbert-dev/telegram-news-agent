@@ -19,7 +19,11 @@ export class RefusedArticles<Article> {
   private last: unknown;
   private searchAgain = false;
 
-  constructor(private readonly research: SetAsideArticlePort<Article>) {}
+  constructor(
+    private readonly research: SetAsideArticlePort<Article>,
+    /** Throws when the run was cancelled or lost its lease while it drafted. */
+    private readonly assertMayGoOn: () => void | Promise<void>,
+  ) {}
 
   /** Gives every tier once, and the same one again after a refused article. */
   *over<Tier>(tiers: readonly Tier[]): Generator<Tier> {
@@ -38,7 +42,12 @@ export class RefusedArticles<Article> {
     } catch (error) {
       const { code, cause } = (error ?? {}) as { code?: unknown; cause?: unknown };
       if (code !== "draft_validation_failed") throw error;
-      await this.research.setAsideArticle(article, draftRefusal(cause));
+      const refusal = draftRefusal(cause);
+      // Not a known rule, so perhaps our own defect: that must not cost articles.
+      if (refusal.reason === "other") throw error;
+      // Another run may own the article by now.
+      await this.assertMayGoOn();
+      await this.research.setAsideArticle(article, refusal);
       this.count += 1;
       if (this.count >= MAX_DRAFTED_ARTICLES) throw error;
       this.last = error;

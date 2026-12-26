@@ -223,7 +223,10 @@ export class TypedNewsJobWorkflowAdapter implements TelegramNewsJobWorkflowPort 
       }>;
       let lastEmpty: unknown;
       let reason: string | undefined;
-      const refused = new RefusedArticles(this.options.research);
+      const refused = new RefusedArticles(this.options.research, () => {
+        signal?.throwIfAborted();
+        heartbeat.assertOwned();
+      });
       for (const tier of refused.over(tiers)) {
         signal?.throwIfAborted();
         heartbeat.assertOwned();
@@ -278,8 +281,8 @@ export class TypedNewsJobWorkflowAdapter implements TelegramNewsJobWorkflowPort 
           windowHours: tier.windowHours,
         };
       }
-      refused.assertNone();
       assertTiersWereJudged(reason);
+      refused.assertNone();
       // Every tier came back empty. Rethrowing the engine's own error keeps the
       // `no_candidates` classification in one place -- the caller's catch.
       throw lastEmpty ?? new Error("No research tiers were planned");
