@@ -38,7 +38,7 @@ only part of it:
 
 | Seam | Legacy modules it reaches |
 | --- | --- |
-| `legacy-editorial-draft` | `draft.js`, `editorial-enrichment.js`, `article-tags.js`, `telegram.js` |
+| `legacy-editorial-draft` | `draft.js`, `editorial-enrichment.js`, `telegram.js` |
 | `legacy-editorial-publication` | `telegram.js` |
 | `legacy-notion-audit` | none directly; the composition root builds its finalizer from `notion-audit.js` |
 | `legacy-editorial-publication-policy` | none since 2026-12-26 |
@@ -162,6 +162,13 @@ still sixteen legacy modules, counted by the same rule. No typed file imports
 existed and now also serves research, article content and corroboration search.
 The module is still reached through the old providers, `draft.js` and
 `editorial-enrichment.js`, and drops out when they do.
+
+**Re-measured 2026-12-26, after porting the topic hashtags:** still sixteen
+legacy modules, counted by the same rule. No typed file imports
+`article-tags.js` any more: writing the hashtag line now lives in
+`src/editorial/topic-hashtags.ts`. The module is still reached through
+`draft.js`, which writes the same line under the baseline draft, and drops out
+when `draft.js` does.
 
 ## Acceptance criteria
 
