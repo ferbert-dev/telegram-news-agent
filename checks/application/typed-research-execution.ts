@@ -968,41 +968,63 @@ test("semantic story classification stops at its budget and falls back determini
   );
 });
 
-test("the semantic check reaches OpenAI with its answer schema, and a new story is kept", async () => {
-  // The provider is real down to the network: a fake one accepts a request
-  // without a schema, while the real adapter fails on it before sending.
-  const { decisions, ports } = similarStoryRun(1);
-  const requests: Array<{ text?: { format?: { name?: string; schema?: { required?: string[] } } } }> = [];
-  const answer = { relation: "distinct", matchedPublishedArticleId: null, confidence: 0.9, reason: "another release" };
+type OpenAiRequest = {
+  reasoning?: { effort?: string };
+  text?: { format?: { name?: string; schema?: { required?: string[] } } };
+};
+
+/**
+ * The provider is real down to the network: a fake one accepts a request
+ * without a schema, while the real adapter fails on it before sending.
+ */
+function openAiOverNetwork(respond: () => Response) {
+  const requests: OpenAiRequest[] = [];
   const client = new OpenAI({
     apiKey: "test",
-    maxRetries: 0,
     fetch: async (_url, init) => {
       requests.push(JSON.parse(String(init?.body)));
-      return Response.json({
-        id: "response-1",
-        object: "response",
-        status: "completed",
-        model: "gpt-5.4",
-        output: [{
-          type: "message", id: "message-1", role: "assistant", status: "completed",
-          content: [{ type: "output_text", text: JSON.stringify(answer), annotations: [] }],
-        }],
-        usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
-      });
+      return respond();
     },
   });
   const ai = createFallbackAiProvider(
     [openaiProviderDescriptor.createAdapter({ apiKey: "test", model: "gpt-5.4", reasoningEffort: "high" }, client as never)],
     { log: { warn() {} } },
   );
+  return { ai, requests };
+}
+
+test("the semantic check reaches OpenAI with its answer schema, and a new story is kept", async () => {
+  const { decisions, ports } = similarStoryRun(1);
+  const answer = { relation: "distinct", matchedPublishedArticleId: null, confidence: 0.9, reason: "another release" };
+  const { ai, requests } = openAiOverNetwork(() => Response.json({
+    id: "response-1",
+    object: "response",
+    status: "completed",
+    model: "gpt-5.4",
+    output: [{
+      type: "message", id: "message-1", role: "assistant", status: "completed",
+      content: [{ type: "output_text", text: JSON.stringify(answer), annotations: [] }],
+    }],
+    usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+  }));
 
   await buildGateway({ ...ports, ai }).execute({ input: { query: "AI news" } });
 
   assert.equal(requests.length, 1);
   assert.equal(requests[0]?.text?.format?.name, "semantic_story_deduplication");
   assert.deepEqual(requests[0]?.text?.format?.schema?.required, Object.keys(answer));
+  assert.equal(requests[0]?.reasoning?.effort, "low", "a short classification must finish inside its deadline");
   assert.deepEqual(decisions, [{ relation: "distinct", decisionSource: "ai" }]);
+});
+
+test("a failing semantic check costs one request per candidate and lets nothing through", async () => {
+  const { decisions, ports } = similarStoryRun(1);
+  const { ai, requests } = openAiOverNetwork(() => Response.json({ error: { message: "down" } }, { status: 500 }));
+
+  await assert.rejects(buildGateway({ ...ports, ai }).execute({ input: { query: "AI news" } }));
+
+  assert.equal(requests.length, 1);
+  assert.deepEqual(decisions, [{ relation: "uncertain", decisionSource: "fallback" }]);
 });
 
 test("arXiv never supplies a story, whichever way the paper was found", () => {

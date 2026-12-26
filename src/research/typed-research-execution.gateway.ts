@@ -897,7 +897,11 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
       const semanticProvider = {
         generateStructured: async (input: Record<string, unknown> & { schemaName: string }) => {
           if (!semanticBudget.tryConsume()) throw new Error("Semantic attempt budget exhausted");
-          return this.ai.generateStructuredOnce({ ...withRegisteredSchema(input), signal }) as never;
+          // The budget travels along so that the adapter does not repeat the
+          // request on its own, which would cost more than one attempt.
+          return this.ai.generateStructuredOnce({
+            ...withRegisteredSchema(input), requestBudget: semanticBudget, signal,
+          }) as never;
         },
       };
 
