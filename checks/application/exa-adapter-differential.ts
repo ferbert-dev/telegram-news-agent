@@ -104,7 +104,7 @@ const PAGES: Record<string, Answer> = {
     page({ title: null }), page({ url: undefined }), page({ highlights: undefined, text: "" }), page({ url: "nope" }),
   ),
   "addresses that are not public pages": results(
-    page({ url: "ftp://nasa.gov/a" }), page({ url: "https://user:pass@nasa.gov/a" }), page({ url: "mailto:a@nasa.gov" }),
+    page({ url: "ftp://nasa.gov/a" }), page({ url: "https://user:pass@nasa.gov/a" }), page({ url: "https://:pass@nasa.gov/a" }), page({ url: "mailto:a@nasa.gov" }),
   ),
   "text only": results(page({ highlights: undefined })),
   "highlights that are empty or not a list": results(page({ highlights: [" ", null, "Second"] }), page({ highlights: "text" })),
@@ -189,6 +189,32 @@ test("connection test: same minimal search", async () => {
   for (const [label, answer] of Object.entries(PAGES)) await same("testConnection", undefined, answer, label);
 });
 
+test("the configured search type and model reach every request and usage event", async () => {
+  const config = { ...CONFIG, searchType: "fast", model: "custom" };
+  for (const method of ["searchNews", "searchFeeds", "searchFact", "testConnection"]) {
+    const { requests, value } = await same(method, { query: "q" }, PAGES["a page"]!, "own settings", config);
+    assert.equal((requests[0]![3] as { type: string }).type, "fast", method);
+    assert.equal(value!.model, "custom", method);
+    assert.equal((value!.usageEvents as Array<{ model: string }>)[0]!.model, "custom", method);
+  }
+});
+
+test("every API key has a daily cap of its own", async () => {
+  const run = async (create: unknown) => {
+    const capStore = new Map();
+    const client = { search: async () => results() };
+    const outcomes = [];
+    for (const apiKey of ["one", "two", "one"]) {
+      const provider = build(create, { ...CONFIG, apiKey, dailySearchCap: 1 }, { client, now: NOW, capStore });
+      outcomes.push(await attempt(() => provider.searchFeeds!()));
+    }
+    return outcomes;
+  };
+  const outcomes = await run(createTyped);
+  assert.deepEqual(outcomes, await run(createLegacy));
+  assert.deepEqual(outcomes.map((outcome) => Boolean(outcome.error)), [false, false, true]);
+});
+
 test("the daily cap is shared in one process, counts failed calls and starts again the next day", async () => {
   const run = async (create: unknown) => {
     let calls = 0;
@@ -235,7 +261,7 @@ test("the settings are read the same way", async () => {
   const environments: NodeJS.ProcessEnv[] = [
     {}, { EXA_API_KEY: "key" }, { EXA_ENABLED: "true" }, { ...on, EXA_API_KEY: " " }, on,
     ...["1", "YES", " on ", "0", "no", "off", "false", " ", "maybe"].map((EXA_ENABLED) => ({ ...on, EXA_ENABLED })),
-    ...["fast", " NEURAL ", " ", "deep"].map((EXA_SEARCH_TYPE) => ({ ...on, EXA_SEARCH_TYPE })),
+    ...["auto", "fast", "hybrid", "instant", "keyword", " NEURAL ", " ", "deep"].map((EXA_SEARCH_TYPE) => ({ ...on, EXA_SEARCH_TYPE })),
     ...["1", " 12 ", " ", "0", "1000", "1001", "1.5", "ten", "0x10"].map((EXA_DAILY_SEARCH_CAP) => ({ ...on, EXA_DAILY_SEARCH_CAP })),
     ...["1", "10", "11", "-1", ""].map((EXA_MAX_RESULTS) => ({ ...on, EXA_MAX_RESULTS })),
     { ...on, EXA_MODEL: " custom " }, { ...on, EXA_MODEL: " " },
