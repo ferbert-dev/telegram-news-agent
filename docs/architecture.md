@@ -222,7 +222,7 @@ Polling is simpler to run locally. Webhooks are better for production because Te
 
 From v2.0.0 production runs the typed NestJS runtime; the legacy JavaScript
 runtime ships in the same image as the rollback. The runtime is a standalone
-Nest application context -- no HTTP server -- composed from 31 modules. The
+Nest application context -- no HTTP server -- composed from 29 modules. The
 picture of one run through it is at the top of the [README](../README.md).
 
 The graph is acyclic by rule and checked by `npm run test:architecture`: no

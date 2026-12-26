@@ -77,7 +77,7 @@ message with buttons for the everyday work; `/news`, `/settings`, `/stats`,
 
 ### Software engineering
 
-- **A modular NestJS runtime** — 31 modules in four layers: database,
+- **A modular NestJS runtime** — 29 modules in four layers: database,
   persistence, application, transport and runtime. Ports and adapters with
   `Symbol`-token dependency injection. An architecture test fails the build on
   a layering violation, an import cycle or a `forwardRef`.
