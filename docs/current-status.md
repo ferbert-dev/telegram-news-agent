@@ -30,8 +30,8 @@ started at the first attempt, and one `/news` run with automatic approval
 published the full, enriched article to the test channel
 ([inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51999768093)).
 The new draft validator checked that article and accepted it; refusing a draft
-with an invented source or a wrong length is covered by tests only. Also covered
-by tests only: sending an article back for being too close to its baseline, from
+with an invented source is covered by tests only. The editorial pass checks the
+word count itself, not through this validator. Also covered by tests only: sending an article back for being too close to its baseline, from
 v2.2.28; the searches for news, feeds and facts of the Exa
 adapter from v2.2.27 and the OpenAI adapter from v2.2.26; the Gemini adapter
 from v2.2.24, because OpenAI answers; the message to the owner after a process
