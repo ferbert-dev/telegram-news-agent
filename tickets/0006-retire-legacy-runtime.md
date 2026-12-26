@@ -42,7 +42,7 @@ only part of it:
 | `legacy-editorial-publication` | `telegram.js` |
 | `legacy-notion-audit` | none directly; the composition root builds its finalizer from `notion-audit.js` |
 | `legacy-editorial-publication-policy` | none since 2026-12-26 |
-| `typed-research-execution` | `ai-usage.js` (`news-settings.js` ported 2026-09-24; see below) |
+| `typed-research-execution` | none since 2026-12-26 |
 
 `legacy-research-execution` was removed from this table: it and its module
 were deleted (2026-09-24), the one seam with no porting behind it, matching
@@ -155,6 +155,13 @@ sixteen legacy modules, counted by the same rule. No typed file imports
 `editor.js` any more: reading `NEWS_EDITOR_KEY` and `NEWS_EDITOR_NAME` now lives
 in `src/editorial/news-editor.ts`. The module is still reached through
 `draft.js`, which adds the byline with it, and drops out when `draft.js` does.
+
+**Re-measured 2026-12-26, after switching usage recording to its typed twin:**
+still sixteen legacy modules, counted by the same rule. No typed file imports
+`ai-usage.js` any more: its twin, `src/telemetry/ai-usage.adapters.ts`, already
+existed and now also serves research, article content and corroboration search.
+The module is still reached through the old providers, `draft.js` and
+`editorial-enrichment.js`, and drops out when they do.
 
 ## Acceptance criteria
 

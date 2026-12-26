@@ -1,4 +1,4 @@
-import { exaUsageEvent } from "../../ai-usage.js";
+import { exaUsageEvent } from "../../telemetry/ai-usage.adapters.js";
 import type {
   ArticleContent,
   ArticleContentPort,

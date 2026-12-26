@@ -305,9 +305,9 @@ legacy-editorial-publication  -> telegram.js
 nothing imported it, so removing it needed no port before it.
 
 "Typed" means the orchestration is typed, not that the seam is gone.
-`typed-research-execution.gateway.ts` still reaches `ai-usage.js`, a shared
-helper that has not been ported yet; the URL helpers it took from `feed.js` are
-now in `src/research/public-url.ts`. Research and the
+The typed research gateway itself reaches no old module any more: it records
+usage through `src/telemetry/ai-usage.adapters.ts`, and the URL helpers it took
+from `feed.js` are now in `src/research/public-url.ts`. Research and the
 publication check share the typed `src/settings/domain/excluded-topic-classification.ts`
 instead of `excluded-topic-policy.js`. `news-settings.js` came off this list in "Port settings and scheduling
 helpers to TypeScript": the gateway now reaches the typed twin at
