@@ -13,7 +13,7 @@ hours, in production.**
   </a>
 </p>
 
-**v2.2.23 in production** · TypeScript · NestJS · PostgreSQL ·
+**v2.2.24 in production** · TypeScript · NestJS · PostgreSQL ·
 OpenAI / Gemini / Exa · Oracle Cloud ·
 [live channel](https://t.me/HonestAINews) · [current status](docs/current-status.md)
 
@@ -121,7 +121,7 @@ message with buttons for the everyday work; `/news`, `/settings`, `/stats`,
 | Tests | 900+ test cases · 19 end-to-end scenarios · 18 compiled-build checks |
 | Database | PostgreSQL 17 · 42 migrations |
 | History | 230+ merged pull requests since June 2026 |
-| In production | v2.2.23 on the NestJS runtime |
+| In production | v2.2.24 on the NestJS runtime |
 
 ## The cutover to v2.0.0
 
@@ -215,7 +215,7 @@ workflow, the source registry, publishing and deployment are covered in
 1. Keep scheduled runs from failing when every candidate article's page is
    blocked to extraction — in progress.
 2. Restore a second AI provider in production.
-3. After the soak period, retire the legacy runtime. Sixteen legacy modules are
+3. After the soak period, retire the legacy runtime. Fifteen legacy modules are
    still reached from typed code, so that is porting work before it is a
    deletion — [ticket 0006](tickets/0006-retire-legacy-runtime.md).
 
