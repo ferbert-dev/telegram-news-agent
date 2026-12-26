@@ -227,6 +227,8 @@ export class TypedSchedulerNewsWorkflowAdapter
           signal,
         );
         selected = research.selected;
+        // This window was judged: an outage in an earlier one no longer explains anything.
+        reason = undefined;
       } catch (error) {
         // Only an empty tier escalates. Anything else (provider exhaustion,
         // persistence failure, cancellation) must surface immediately rather

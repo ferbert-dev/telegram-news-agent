@@ -867,3 +867,10 @@ test("a job that lost its lease or was cancelled while drafting sets no article 
   await assert.rejects(stopped.adapter.run(job(), { signal: controller.signal }), { name: "AbortError" });
   assert.deepEqual(stopped.calls.filter((call) => /setAside|research/.test(call)), ["research:48"]);
 });
+
+test("a refusal is reported when an outage came before it, in a window that a wider one made good", async () => {
+  const outage = Object.assign(new NoResearchCandidatesError("unchecked"), { code: "story_deduplication_unavailable" });
+  const { adapter, calls } = harness({ researchResults: [outage, selection("a"), "empty"], refusedIds: ["a"] });
+  await assert.rejects(adapter.run(job(), {}), { code: "draft_validation_failed" });
+  assert.deepEqual(calls.filter((call) => call.startsWith("research")), ["research:48", "research:168", "research:168"]);
+});

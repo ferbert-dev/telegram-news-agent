@@ -244,6 +244,8 @@ export class TypedNewsJobWorkflowAdapter implements TelegramNewsJobWorkflowPort 
             signal,
           );
           selected = research.selected;
+          // This window was judged: an outage in an earlier one no longer explains anything.
+          reason = undefined;
         } catch (error) {
           // Only an empty tier escalates to a wider window. Anything else --
           // provider exhaustion, persistence failure, cancellation -- surfaces

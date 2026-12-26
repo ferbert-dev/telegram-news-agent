@@ -478,6 +478,28 @@ test("a refusal no rule explains ends the run and costs no article", async () =>
   assert.deepEqual([drafted, setAside], [["a"], []]);
 });
 
+test("a refusal is reported when an outage came before it, in a window that a wider one made good", async () => {
+  const outage = Object.assign(noCandidates(), { code: "story_deduplication_unavailable" });
+  const results = [outage, selection(), noCandidates()];
+  const adapter = newsWorkflow(
+    {
+      async execute() {
+        const next = results.shift()!;
+        if (next instanceof Error) throw next;
+        return { selected: next };
+      },
+      async setAsideArticle() {},
+    },
+    {
+      async generateReviewDraft() {
+        throw Object.assign(new Error("refused"), { code: "draft_validation_failed", cause: { code: "headline_missing" } });
+      },
+    },
+  );
+  await assert.rejects(adapter.run({ settingsSnapshot, lease }), { code: "draft_validation_failed" });
+  assert.equal(results.length, 0);
+});
+
 test("a run that lost its lease while drafting sets no article aside", async () => {
   const { run, drafted, setAside, searched } = refusingWorkflow({ 48: ["a", "b"], 168: [] }, ["a"]);
   await assert.rejects(run(() => { if (drafted.length) throw new Error("lease lost"); }), /lease lost/);
