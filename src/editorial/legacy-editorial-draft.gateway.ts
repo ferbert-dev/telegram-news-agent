@@ -4,7 +4,7 @@ import type {
   EditorialEvidence,
   GenerateReviewDraftInput,
 } from "./editorial-application.contracts.js";
-import { generateDraft } from "./baseline-draft.js";
+import { generateDraft, type GenerateDraftInput } from "./baseline-draft.js";
 import type { CreateReviewDraftInput } from "./editorial-persistence.contracts.js";
 import type { RecordAiUsageInput } from "../usage/usage-persistence.contracts.js";
 import type {
@@ -92,6 +92,7 @@ type GenerateDraftFunction = (
     languageCode: GenerateReviewDraftInput["languageCode"];
     newsSettings?: unknown;
     editor?: unknown;
+    onRefused?: GenerateDraftInput["onRefused"];
     articleTagging: ArticleTagging;
   },
   signal?: AbortSignal,
@@ -769,6 +770,14 @@ export class LegacyEditorialDraftGateway implements EditorialDraftGateway {
         newsSettings: effectiveNewsSettings,
         editor: this.dependencies.editor,
         articleTagging,
+        // Logged here, because a scheduled run reports only the class and code
+        // of its error, and that says `draft_validation_failed` for every rule.
+        onRefused: (refusal) =>
+          this.logEvent({
+            event: "draft_refused",
+            article_id: articleIdOf(input.article),
+            ...refusal,
+          }),
       },
       signal,
     );

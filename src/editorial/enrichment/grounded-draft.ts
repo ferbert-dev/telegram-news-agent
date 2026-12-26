@@ -1,5 +1,6 @@
 import { LANGUAGE_OPTIONS } from "../../settings/domain/news-settings.js";
 import { validateMessage } from "../../telegram/transport/telegram-bot-api.client.js";
+import { draftRuleError } from "../draft-refusal.js";
 import { TelegramDraft } from "../telegram-draft.schema.js";
 import { countSentences } from "./sentence-count.js";
 
@@ -30,7 +31,7 @@ function proseMetrics(text: string): { words: number; sentences: number } {
 function withHeadlineFirst(telegramText: string, headline: string): string {
   const normalizedHeadline = headline.trim();
   if (!normalizedHeadline) {
-    throw new Error("Draft headline is required");
+    throw draftRuleError("headline_missing", "Draft headline is required");
   }
   const normalizedText = telegramText.trim();
   const firstLine = normalizedText.split(/\r?\n/u, 1)[0] ?? "";
@@ -69,18 +70,27 @@ export function validateGroundedDraft(
 
   for (const claim of parsed.claims) {
     if (!allowedUrls.has(claim.sourceUrl)) {
-      throw new Error(`Draft cites unsupported source: ${claim.sourceUrl}`);
+      throw draftRuleError(
+        "claim_source_unsupported",
+        `Draft cites unsupported source: ${claim.sourceUrl}`,
+      );
     }
   }
   for (const sourceUrl of parsed.sourceUrls) {
     if (!allowedUrls.has(sourceUrl)) {
-      throw new Error(`Draft lists unsupported source: ${sourceUrl}`);
+      throw draftRuleError(
+        "listed_source_unsupported",
+        `Draft lists unsupported source: ${sourceUrl}`,
+      );
     }
   }
 
   const headline = parsed.headline.normalize("NFKC").trim();
   if (!parsed.claims.some((claim) => claim.text.normalize("NFKC").trim() === headline)) {
-    throw new Error("Draft headline must be an exact source-linked claim");
+    throw draftRuleError(
+      "headline_not_a_claim",
+      "Draft headline must be an exact source-linked claim",
+    );
   }
 
   const sourceUrls = [
@@ -99,13 +109,25 @@ export function validateGroundedDraft(
 
   const metrics = proseMetrics(normalized.telegramText);
   if (metrics.words < minWords) {
-    throw new Error(`Draft is below the ${minWords}-word editorial minimum`);
+    throw draftRuleError(
+      "too_few_words",
+      `Draft is below the ${minWords}-word editorial minimum`,
+      metrics.words,
+    );
   }
   if (metrics.sentences > maxSentences) {
-    throw new Error(`Draft exceeds the ${maxSentences}-sentence limit`);
+    throw draftRuleError(
+      "too_many_sentences",
+      `Draft exceeds the ${maxSentences}-sentence limit`,
+      metrics.sentences,
+    );
   }
   if (metrics.words > maxWords) {
-    throw new Error(`Draft exceeds the ${maxWords}-word safety limit`);
+    throw draftRuleError(
+      "too_many_words",
+      `Draft exceeds the ${maxWords}-word safety limit`,
+      metrics.words,
+    );
   }
   validateMessage(normalized.telegramText);
   return normalized;

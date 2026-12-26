@@ -173,7 +173,7 @@ scheduled runs use the persisted per-channel setting described below.
 
 A post that ships as the short legacy baseline -- one paragraph, a
 "Caveat: this account relies on one … article" line -- means the editorial pass
-did not run for it. Every draft run writes two JSON lines to the bot's log,
+did not run for it. Every draft run writes these JSON lines to the bot's log,
 which `inspect-production` shows in its log tail:
 
 - `evidence_corroboration`, written before drafting, so it is present even for
@@ -187,6 +187,15 @@ which `inspect-production` shows in its log tail:
   `exa_daily_fact_search_cap`.
   `strong_publishers` lists the publishers that counted towards the two
   required.
+- `draft_refused`, only when an answer of the model broke a rule, once per
+  refused answer. `attempt` 1 and 2 mean that the run failed with
+  `draft_validation_failed`. `attempt` 1 alone means that the second answer was
+  accepted, when an `editorial_pass` line follows; without one, the second call
+  got no answer. `provider` names who answered. `reason` is the broken rule:
+  `too_many_sentences` or `too_many_words` (`measured` is the count),
+  `headline_missing`, `headline_not_a_claim`, `claim_source_unsupported`,
+  `listed_source_unsupported`, `message_too_long`, `schema:` with up to three
+  comma-separated `<field>:<code>` pairs, or `other`.
 - `editorial_pass`: `selected_version` is `enriched` or `baseline`, and
   `diagnostic` names why the baseline shipped -- `unverified_story` when
   corroboration did not reach two strong publishers, or the failure kind
@@ -194,7 +203,7 @@ which `inspect-production` shows in its log tail:
 
 When corroboration is configured and the draft's `reviewer_notes` are a JSON
 object, the same summary is stored there under `evidence_corroboration`, next
-to `editorial_enrichment`. The two log lines and `evidence_corroboration` carry
+to `editorial_enrichment`. The log lines and `evidence_corroboration` carry
 codes and counts only. `editorial_enrichment.diagnostic` in the notes is the
 exception, as it was before these lines existed: it keeps the full diagnostic,
 which for `provider_failed` includes the provider's message.
