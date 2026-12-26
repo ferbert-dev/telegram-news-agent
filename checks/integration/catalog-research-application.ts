@@ -79,6 +79,10 @@ test(
         >,
       ) {}
 
+      async setAsideArticle(): Promise<void> {
+        assert.fail("this check refuses no draft");
+      }
+
       async execute(
         request: ResearchExecutionRequest,
       ): Promise<RunResearchResult> {

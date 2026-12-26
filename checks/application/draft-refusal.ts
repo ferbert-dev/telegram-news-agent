@@ -24,10 +24,12 @@ function answer(changes: Record<string, unknown> = {}) {
 
 async function draft(answers: unknown[], log?: Pick<Console, "info">) {
   const raw: string[] = [];
+  const asked: string[] = [];
   const queue = [...answers];
   const gateway = new LegacyEditorialDraftGateway({
     aiProvider: {
-      async generateStructured() {
+      async generateStructured({ systemInstruction }: { systemInstruction: string }) {
+        asked.push(systemInstruction);
         return { value: queue.shift(), provider: "openai", model: "m1", usageEvents: [] };
       },
     },
@@ -46,7 +48,7 @@ async function draft(answers: unknown[], log?: Pick<Console, "info">) {
   const refused = raw
     .map((line) => JSON.parse(line) as Record<string, unknown>)
     .filter(({ event }) => event === "draft_refused");
-  return { outcome, refused, raw: raw.join("\n") };
+  return { outcome, refused, asked, raw: raw.join("\n") };
 }
 
 test("every rule that refuses a draft is named in the log, without the draft's text", async () => {
@@ -72,6 +74,26 @@ test("every rule that refuses a draft is named in the log, without the draft's t
       })),
     );
     assert.doesNotMatch(raw, /secret/);
+  }
+});
+
+test("the second question names the broken rule and the count, and quotes nothing of the answer", async () => {
+  for (const [bad, told] of [
+    [answer({ telegramText: "Bridge opens\n\nA b. C d. E f. G h. I j. K l." }), /refused: it had 6 sentences and the limit is 5\./],
+    [answer({ telegramText: `Bridge opens\n\n${"word ".repeat(130)}` }), /refused: it had 132 words and the limit is 120\./],
+    [answer({ claims: [{ text: "Something else", sourceUrl: A }] }), /refused: no claims item had exactly the text of the headline/],
+    [answer({ headline: "   ", claims: [{ text: " ", sourceUrl: A }] }), /refused: the headline was empty/],
+    [answer({ claims: [{ text: "Bridge opens", sourceUrl: SECRET }] }), /refused: a claim cited a URL/],
+    [answer({ sourceUrls: [A, SECRET] }), /refused: sourceUrls listed a URL/],
+    [answer({ headline: "secret ".repeat(40) }), /refused: it did not fit the response schema \(headline:too_big\)/],
+  ] as const) {
+    const { outcome, asked } = await draft([bad, answer()]);
+    assert.equal(outcome, "drafted");
+    assert.equal(asked.length, 2);
+    assert.doesNotMatch(asked[0]!, /previous answer/);
+    assert.ok(asked[1]!.startsWith(asked[0]!), "every rule of the first question still stands");
+    assert.match(asked[1]!, told);
+    assert.doesNotMatch(asked[1]!, /secret|Something else/);
   }
 });
 

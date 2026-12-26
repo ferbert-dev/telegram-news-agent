@@ -96,6 +96,10 @@ function harness(
     settings?: Record<string, unknown>;
     /** The first checkpoint status whose save finds the claim gone. */
     claimLostAt?: string;
+    /** Articles whose drafts the rules refuse. */
+    refusedIds?: string[];
+    /** Runs while an article is drafted. */
+    whileDrafting?: () => Promise<void>;
   } = {},
 ) {
   const calls: string[] = [];
@@ -117,11 +121,20 @@ function harness(
         if (next instanceof Error) throw next;
         return { selected: next as never };
       },
+      async setAsideArticle(article) {
+        calls.push(`setAside:${article.id}`);
+      },
     },
     editorial: {
       async generateReviewDraft(input: Record<string, unknown>) {
         calls.push("generate");
         generateInputs.push(input);
+        await options.whileDrafting?.();
+        if (options.refusedIds?.includes((input.article as { id: string }).id)) {
+          throw Object.assign(new Error("refused"), {
+            code: "draft_validation_failed", cause: { code: "too_many_sentences", measured: 7 },
+          });
+        }
         return {
           draft: { id: "draft-1" },
           generation: { draft: { body: "Preview body" } },
@@ -801,4 +814,63 @@ test("review_ready still completes without an operator message", async () => {
   await adapter.deliver(job({ outcome_status: "review_ready", draft_id: "draft-1" }), {});
   assert.equal(reviews.length, 1);
   assert.deepEqual(sent, []);
+});
+
+test("a refused draft costs the article, not the job: the next one is drafted under the same lease", async () => {
+  const { adapter, calls } = harness({
+    researchResults: [selection("a"), selection("b")],
+    refusedIds: ["a"],
+  });
+  assert.equal((await adapter.run(job(), {})).status, "review_ready");
+  assert.deepEqual(calls, [
+    "getCheckpoint", "acquire", "research:48", "generate", "setAside:a",
+    "research:48", "generate", "release", "saveCheckpoint:review_ready",
+  ]);
+});
+
+test("a job whose every article was refused fails, and is not checkpointed as a day without news", async () => {
+  const { adapter, saved, calls } = harness({ researchResults: [selection("a")], refusedIds: ["a"] });
+  await assert.rejects(adapter.run(job(), {}), (error) => {
+    // A retry would find the article gone and report no news.
+    assert.deepEqual(classifyNewsJobExecutionError(error), { errorCode: "draft_validation_failed", terminal: true });
+    return true;
+  });
+  assert.deepEqual(saved, []);
+  assert.equal(calls.at(-1), "release");
+});
+
+test("an outage after a refused article is reported as the outage, which a retry can settle", async () => {
+  const outage = Object.assign(new NoResearchCandidatesError("unchecked"), { code: "story_deduplication_unavailable" });
+  const { adapter } = harness({ researchResults: [selection("a"), outage], refusedIds: ["a"] });
+  await assert.rejects(adapter.run(job(), {}), (error) => {
+    assert.deepEqual(classifyNewsJobExecutionError(error), {
+      errorCode: "story_deduplication_unavailable", terminal: false,
+    });
+    return true;
+  });
+});
+
+test("a job that lost its lease or was cancelled while drafting sets no article aside", async () => {
+  const lost = harness({
+    refusedIds: ["article-1"],
+    renew: false,
+    whileDrafting: async () => {
+      lost.fireHeartbeat();
+      await new Promise((resolve) => setImmediate(resolve));
+    },
+  });
+  await assert.rejects(lost.adapter.run(job(), {}));
+  assert.deepEqual(lost.calls.filter((call) => /setAside|research/.test(call)), ["research:48"]);
+
+  const controller = new AbortController();
+  const stopped = harness({ refusedIds: ["article-1"], whileDrafting: async () => controller.abort() });
+  await assert.rejects(stopped.adapter.run(job(), { signal: controller.signal }), { name: "AbortError" });
+  assert.deepEqual(stopped.calls.filter((call) => /setAside|research/.test(call)), ["research:48"]);
+});
+
+test("a refusal is reported when an outage came before it, in a window that a wider one made good", async () => {
+  const outage = Object.assign(new NoResearchCandidatesError("unchecked"), { code: "story_deduplication_unavailable" });
+  const { adapter, calls } = harness({ researchResults: [outage, selection("a"), "empty"], refusedIds: ["a"] });
+  await assert.rejects(adapter.run(job(), {}), { code: "draft_validation_failed" });
+  assert.deepEqual(calls.filter((call) => call.startsWith("research")), ["research:48", "research:168", "research:168"]);
 });

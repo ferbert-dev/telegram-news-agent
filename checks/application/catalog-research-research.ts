@@ -195,6 +195,7 @@ test("RunResearchUseCase delegates exactly once and preserves result identity", 
   const calls: unknown[][] = [];
   const gateway: ResearchExecutionGateway = {
     async execute(...args) { calls.push(args); return RESULT; },
+    async setAsideArticle() { throw new Error("unused"); },
   };
 
   const result = await new RunResearchUseCase(gateway).execute(input, signal);
@@ -211,6 +212,7 @@ test("RunResearchUseCase preserves gateway error identity", async () => {
   const failure = new Error("provider unavailable");
   const useCase = new RunResearchUseCase({
     async execute() { throw failure; },
+    async setAsideArticle() { throw new Error("unused"); },
   });
   await assert.rejects(
     useCase.execute({ query: "science" }),
@@ -228,6 +230,7 @@ test("ResearchService preserves persistence DTOs and delegates execution through
   };
   const runUseCase = new RunResearchUseCase({
     async execute() { return RESULT; },
+    async setAsideArticle() { throw new Error("unused"); },
   });
   const service = new ResearchService(ports.research, ports.usage, runUseCase);
 
@@ -264,6 +267,7 @@ test("ResearchApplicationModule keeps transport-neutral gateways replaceable", (
   };
   const execution: ResearchExecutionGateway = {
     async execute() { return RESULT; },
+    async setAsideArticle() { throw new Error("unused"); },
   };
   const module = ResearchApplicationModule.register({
     ai,

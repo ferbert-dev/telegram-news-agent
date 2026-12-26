@@ -13,7 +13,8 @@ import type { StoryDeduplicationPersistence } from "../story-deduplication/story
 import { STORY_DEDUPLICATION_PERSISTENCE } from "../story-deduplication/story-deduplication.tokens.js";
 import type { UsageReportingPersistence } from "../usage/usage-persistence.contracts.js";
 import { USAGE_REPORTING_PERSISTENCE } from "../usage/usage-persistence.tokens.js";
-import type { ResearchIngestionPersistence } from "./research-persistence.contracts.js";
+import type { DraftRefusal } from "../editorial/draft-refusal.js";
+import type { ArticleRow, ResearchIngestionPersistence } from "./research-persistence.contracts.js";
 import { RESEARCH_INGESTION_PERSISTENCE } from "./research-persistence.tokens.js";
 import {
   EvidenceCurationService,
@@ -1385,5 +1386,11 @@ export class TypedResearchExecutionGateway implements ResearchExecutionGateway {
       }
       throw error;
     }
+  }
+
+  async setAsideArticle(article: ArticleRow, refusal: DraftRefusal): Promise<void> {
+    await this.research.transitionArticle(article.id, "discovered", "rejected", {
+      metadata: { ...(article.metadata ?? {}), draft_refusal: refusal },
+    });
   }
 }

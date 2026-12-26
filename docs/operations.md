@@ -188,8 +188,15 @@ which `inspect-production` shows in its log tail:
   `strong_publishers` lists the publishers that counted towards the two
   required.
 - `draft_refused`, only when an answer of the model broke a rule, once per
-  refused answer. `attempt` 1 and 2 mean that the run failed with
-  `draft_validation_failed`. `attempt` 1 alone means that the second answer was
+  refused answer. The second question tells the model which rule was broken.
+  `attempt` 1 and 2 mean that the article is set aside: its status becomes
+  `rejected`, `metadata.draft_refusal` keeps the reason, and no later run picks
+  it. The run then searches again for the next ranked article, up to three
+  articles in all, and fails with `draft_validation_failed` when none is left.
+  A `/news` job that fails so is not retried. The reason `other` ends the run
+  at once and sets nothing aside.
+  `pipeline:run` drafts one article only and sets none aside.
+  `attempt` 1 alone means that the second answer was
   accepted, when an `editorial_pass` line follows; without one, the second call
   got no answer. `provider` names who answered. `reason` is the broken rule:
   `too_many_sentences` or `too_many_words` (`measured` is the count),

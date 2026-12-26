@@ -1,5 +1,6 @@
 import { buildSearchPlan } from "../settings/domain/news-settings.js";
 
+import { RefusedArticles, type SetAsideArticlePort } from "./refused-articles.js";
 import type {
   SchedulerNewsWorkflowApplicationPort,
   SchedulerNewsWorkflowInput,
@@ -30,7 +31,7 @@ export type NewsWorkflowResearchPort = {
     },
     signal?: AbortSignal,
   ): Promise<{ selected: ResearchSelection }>;
-};
+} & SetAsideArticlePort<ResearchSelection["article"]>;
 
 export type ResearchSelection = {
   article: { id: string; [key: string]: unknown };
@@ -174,6 +175,8 @@ export function buildDraftEvidence(selected: ResearchSelection): EditorialEviden
  *    a no-candidates outcome and rethrowing anything else immediately.
  * 2. On a selection, build evidence with the ported `buildDraftEvidence` and
  *    generate a review draft.
+ *    When the draft rules refuse it, the article is set aside and the same tier
+ *    gives the next one (see RefusedArticles).
  * 3. If every tier is exhausted, report `no_candidates` rather than throwing —
  *    the scheduler port models that as a normal terminal outcome, whereas
  *    legacy signalled it by letting NoResearchCandidatesError escape into
@@ -200,8 +203,12 @@ export class TypedSchedulerNewsWorkflowAdapter
       windowHours: number;
     }>;
 
+    const refused = new RefusedArticles(this.research, async () => {
+      signal?.throwIfAborted();
+      await assertOwned?.();
+    });
     let reason: string | undefined;
-    for (const tier of tiers) {
+    for (const tier of refused.over(tiers)) {
       signal?.throwIfAborted();
       // Legacy re-acquired the lease per tier (each tier was a whole
       // runPipeline), so ownership is checked at the top of every tier too.
@@ -220,6 +227,8 @@ export class TypedSchedulerNewsWorkflowAdapter
           signal,
         );
         selected = research.selected;
+        // This window was judged: an outage in an earlier one no longer explains anything.
+        reason = undefined;
       } catch (error) {
         // Only an empty tier escalates. Anything else (provider exhaustion,
         // persistence failure, cancellation) must surface immediately rather
@@ -234,18 +243,21 @@ export class TypedSchedulerNewsWorkflowAdapter
       // here, between research and generation, so a lease lost during a long
       // research pass fails before any generation tokens are spent.
       await assertOwned?.();
-      const generated = await this.editorial.generateReviewDraft(
-        {
-          article: selected.article,
-          evidence: buildDraftEvidence(selected),
-          allowUnverified: !selected.source.is_primary,
-          lease: { name: lease.name, ownerId: lease.ownerId },
-          languageCode: settingsSnapshot.languageCode,
-          channelId: settingsSnapshot.channelId,
-          settingsSnapshot: settingsSnapshot as unknown as Record<string, unknown>,
-        },
-        signal,
+      const generated = await refused.draft(selected.article, () =>
+        this.editorial.generateReviewDraft(
+          {
+            article: selected.article,
+            evidence: buildDraftEvidence(selected),
+            allowUnverified: !selected.source.is_primary,
+            lease: { name: lease.name, ownerId: lease.ownerId },
+            languageCode: settingsSnapshot.languageCode,
+            channelId: settingsSnapshot.channelId,
+            settingsSnapshot: settingsSnapshot as unknown as Record<string, unknown>,
+          },
+          signal,
+        ),
       );
+      if (!generated) continue;
 
       return {
         status: "review_ready",
@@ -256,6 +268,7 @@ export class TypedSchedulerNewsWorkflowAdapter
     }
 
     assertTiersWereJudged(reason);
+    refused.assertNone();
     return { status: "no_candidates", ...(reason ? { reason } : {}) };
   }
 }

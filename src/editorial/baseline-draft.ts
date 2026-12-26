@@ -9,7 +9,12 @@ import { validateMessage } from "../telegram/transport/telegram-bot-api.client.j
 import { draftRefusal, type DraftRefusal } from "./draft-refusal.js";
 import type { EditorialEvidence, GenerateReviewDraftInput } from "./editorial-application.contracts.js";
 import type { CreateReviewDraftInput } from "./editorial-persistence.contracts.js";
-import { SOURCE_HEADINGS, validateGroundedDraft } from "./enrichment/grounded-draft.js";
+import {
+  MAX_DRAFT_SENTENCES,
+  MAX_DRAFT_WORDS,
+  SOURCE_HEADINGS,
+  validateGroundedDraft,
+} from "./enrichment/grounded-draft.js";
 import { appendEditorCredit, DEFAULT_NEWS_EDITOR, type NewsEditor } from "./news-editor.js";
 import {
   BASE_TELEGRAM_DRAFT_JSON_SCHEMA,
@@ -157,6 +162,27 @@ function draftValidationError(traceId: string, cause: unknown): Error {
   );
 }
 
+const COUNTED = "Everything before the list of sources counts, the headline and the caveat too.";
+
+/** Tells the model why its first answer was refused, in our own words and counts only. */
+function refusalNote({ reason, measured }: DraftRefusal): string {
+  const rules: Record<string, string> = {
+    claim_source_unsupported: "a claim cited a URL that is not in the evidence. Cite only supplied URLs, unchanged.",
+    listed_source_unsupported: "sourceUrls listed a URL that is not in the evidence. List only supplied URLs, unchanged.",
+    headline_missing: "the headline was empty.",
+    headline_not_a_claim: "no claims item had exactly the text of the headline. Add one, with its source URL.",
+    too_many_sentences: `it had ${measured} sentences and the limit is ${MAX_DRAFT_SENTENCES}. ${COUNTED} Merge or drop points to stay within the limit.`,
+    too_many_words: `it had ${measured} words and the limit is ${MAX_DRAFT_WORDS}. ${COUNTED} Drop the less important points.`,
+    message_too_long: "the article was too long for one message. Write a shorter one.",
+  };
+  const rule = Object.hasOwn(rules, reason)
+    ? rules[reason]
+    : reason.startsWith("schema:")
+      ? `it did not fit the response schema (${reason.slice("schema:".length)}).`
+      : "it broke a rule above.";
+  return `\nYour previous answer to this task was refused: ${rule} Write the article again and follow every rule above.`;
+}
+
 /** Cuts to a length without leaving half of an emoji at the end. */
 function truncateUtf16(text: string, maxLength: number): string {
   if (text.length <= maxLength) return text;
@@ -253,6 +279,7 @@ async function askGemini(
  * function's own editorial pass: the draft gateway always switched it off,
  * because `enrichment/editorial-enrichment.service.ts` does that work. The
  * reviewer notes still record the pass as disabled, as they did before.
+ * Only the second question differs: it says why the first answer was refused.
  * `checks/application/baseline-draft-differential.ts` compares the two.
  */
 export async function generateDraft({
@@ -325,18 +352,20 @@ export async function generateDraft({
         schemaName: "telegram_news_draft",
       };
 
+  let refusal: DraftRefusal | null = null;
   const generateBaseline = async (attempt: number) => {
+    const instruction = refusal ? systemInstruction + refusalNote(refusal) : systemInstruction;
     const traceId = randomUUID();
     const generated = aiProvider
       ? await aiProvider.generateStructured({
-          systemInstruction,
+          systemInstruction: instruction,
           input,
           usageOperation: "editorial_draft",
           traceId,
           ...responseContract,
         })
       : await askGemini(client as DraftClient, model, {
-          systemInstruction,
+          systemInstruction: instruction,
           input,
           jsonSchema: responseContract.jsonSchema,
         });
@@ -372,7 +401,8 @@ export async function generateDraft({
       });
       return { generated, topicTags, topicTaggingDiagnostic, draft };
     } catch (error) {
-      onRefused?.({ attempt, provider: generated.provider, ...draftRefusal(error) });
+      refusal = draftRefusal(error);
+      onRefused?.({ attempt, provider: generated.provider, ...refusal });
       throw draftValidationError(traceId, error);
     }
   };
