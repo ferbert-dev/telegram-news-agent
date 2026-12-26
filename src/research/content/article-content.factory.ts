@@ -1,7 +1,7 @@
 import { Exa } from "exa-js";
 import { createHash } from "node:crypto";
 
-import { getExaProviderConfig } from "../../exa-provider.js";
+import { getExaConfig } from "../../ai/providers/exa.config.js";
 import type { ArticleContentPort } from "./article-content.contracts.js";
 import { exaArticleContentPort } from "./exa-article-content.adapter.js";
 
@@ -22,9 +22,7 @@ import { exaArticleContentPort } from "./exa-article-content.adapter.js";
 export function buildArticleContentPort(
   env: NodeJS.ProcessEnv = process.env,
 ): ArticleContentPort | null {
-  const config = getExaProviderConfig(env) as
-    | { apiKey: string; dailySearchCap: number }
-    | null;
+  const config = getExaConfig(env);
   if (!config) return null;
   return exaArticleContentPort(new Exa(config.apiKey) as never, {
     dailyCap: config.dailySearchCap,

@@ -191,6 +191,16 @@ modules, counted by the same rule. `openai-provider.js` got a typed twin,
 `ai-provider-attempts.js` with it, because `openai-provider.js` was its last
 importer on that path.
 
+**Re-measured 2026-12-26, after porting the Exa provider:** ten legacy modules,
+counted by the same rule. `exa-provider.js` got a typed twin,
+`src/ai/providers/exa.adapter.ts` with its settings in `exa.config.ts`, and
+dropped out, and `ai-news-discovery.js` and `ai-feed-discovery.js` with it,
+because it was their last importer on that path. `ai-fact-search.js` is still
+reached through `editorial-enrichment.js`. The only typed file that still
+imports legacy modules is `src/editorial/legacy-editorial-draft.gateway.ts`,
+which uses `draft.js` and `editorial-enrichment.js`; the other eight modules are
+reached through those two.
+
 ## Acceptance criteria
 
 - v2.0.0 (or a later 2.x) has run in production for at least 72 hours with no

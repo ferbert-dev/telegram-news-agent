@@ -6,7 +6,7 @@
  * model as material to write from.
  *
  * The two tiers exist because one list was doing two incompatible jobs.
- * `normalizeFactResult` in the frozen `src/exa-provider.js` discards every
+ * `normalizeFactResult` in `src/ai/providers/exa.adapter.ts` discards every
  * result whose host is not one of about forty domains, which is a defensible
  * rule for "may this lift a caveat" and a ruinous one for "may the article
  * mention this". Measured on the stage: three paid searches returned fifteen
@@ -19,9 +19,9 @@ export type SourceTier = "strong" | "other";
 /**
  * Publishers whose agreement is treated as verification.
  *
- * Inherited from the legacy list rather than reinvented, because the question
- * it answers has not changed. It is separate from the legacy copy on purpose:
- * that one lives in the frozen runtime and stays as it is.
+ * Inherited from the provider's own list rather than reinvented, because the
+ * question it answers has not changed. It is separate from that copy on purpose:
+ * the provider search keeps the narrower rule of the frozen runtime.
  */
 const STRONG_HOSTS: readonly string[] = [
   // Wire services and international broadcasters
