@@ -1,17 +1,17 @@
 # Current Status
 
-Last verified: **2026-12-26**, from a read-only
-[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52016416019) at 22:13 UTC, right after the v2.2.30 deploy.
+Last verified: **2026-12-27**, from a read-only
+[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52030323540) at 00:17 UTC, right after the v2.2.31 deploy.
 
 ## Production
 
 | Item | Verified state |
 | --- | --- |
-| Release | **v2.2.30** at [`7c6bdda`](https://github.com/ferbert-dev/telegram-news-agent/commit/7c6bdda), deployed 2026-12-26 |
-| Image | `ghcr.io/ferbert-dev/telegram-news-agent:v2.2.30` |
+| Release | **v2.2.31** at [`2860123`](https://github.com/ferbert-dev/telegram-news-agent/commit/2860123), deployed 2026-12-27 |
+| Image | `ghcr.io/ferbert-dev/telegram-news-agent:v2.2.31` |
 | Runtime | NestJS — `dist/composition/runtime-entry.js`, workers `telegram-polling`, `news-scheduler`, `telegram-news-jobs`, `runtime-health` |
 | Rollback | An earlier release through the `rollback-production` operation, see [releases](releases.md#rolling-back). Legacy `src/telegram-bot.js` also ships in the same image, unstarted — see the [runbook](nestjs-cutover-runbook.md) |
-| Container | Running, 0 restarts, not OOM-killed, started 2026-12-26 22:11 UTC |
+| Container | Running, 0 restarts, not OOM-killed, started 2026-12-27 00:15 UTC |
 | Release gate | Healthy |
 | Watchdog | Runs on the server every 15 minutes since v2.2.2. A [workflow check](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51558246831) at 09:43 UTC found the bot healthy and the timer's own run 2 minutes old. GitHub's schedule starts only a few runs a day, see [watchdog](watchdog.md) |
 | Telegram | Bot answers, polling mode, no webhook, 0 pending updates, channel reachable |
@@ -19,19 +19,17 @@ Last verified: **2026-12-26**, from a read-only
 | Database | PostgreSQL 17, 42 ordered migrations; v2.2.11 added one, a column right that lets `service_role` save the same AI usage event twice |
 | AI | OpenAI, Gemini and Exa keys present. OpenAI drafts and enrichment succeed; choosing among feed candidates succeeded in the first run on v2.1.1 (#197) |
 
-No scheduled run has happened on v2.2.30 yet; the next one is due 2026-12-27
+No scheduled run has happened on v2.2.31 yet; the next one is due 2026-12-27
 08:42 UTC. `/panel`, new in v2.2.0, was not tried by hand in the production chat when this was checked, and neither was `/settings` after its move to
 TypeScript in v2.2.6, `/stats` after its move in v2.2.8, `/status` after its
 move in v2.2.14, or `/labs` after its move in v2.2.17.
 
-The typed draft writer of v2.2.30 (#313) was tried on the integration stage
-before the release. On 3fb952b it published one full, enriched article to the
-test channel. Then #315 added the log line that names the reason of a refusal;
-on that code, the one released, two runs were refused and no post was published.
-The model wrote 7 or 8 sentences where the limit is 5. An earlier refusal, whose
-reason was not logged, was for the same article. In the comparison (24 kinds of
-input, answers of 4 to 8 sentences) the old function sends the same question and
-refuses the same answers (#314). That such a story costs a run its post is #316.
+v2.2.31 (#318) no longer loses a run to a refused draft (#316). It was tried on
+the integration stage before the release, on the article that had cost three
+earlier runs their post. The model wrote 7 sentences where the limit is 5, was
+told so, and wrote 7 again. The article was set aside, and the same run
+published the next one, full and enriched, to the test channel. An answer that
+got better after being told the broken rule has not been seen live yet.
 Refusing a draft with an invented source is covered by tests only. The editorial pass checks the
 word count itself, not through this validator. Also covered by tests only: sending an article back for being too close to its baseline, from
 v2.2.28; the searches for news, feeds and facts of the Exa
@@ -46,8 +44,8 @@ The ban on war as a main subject was tried on the integration stage on
 2026-12-25 and can be switched on in `/settings`
 ([result](https://github.com/ferbert-dev/telegram-news-agent/issues/235)). It is off in production.
 
-Release evidence: [CI on the release commit](https://github.com/ferbert-dev/telegram-news-agent/commit/7c6bddac062d9f3f9b969250626b34a7646dfb25/checks),
-[release and deploy](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52016029073).
+Release evidence: [CI on the release commit](https://github.com/ferbert-dev/telegram-news-agent/commit/28601239c375c7ed31d23cbda599eaca4b36334c/checks),
+[release and deploy](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52029997428).
 
 ## Known issues
 
