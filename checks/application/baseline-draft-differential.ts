@@ -17,8 +17,8 @@ import * as contract from "../../src/editorial/telegram-draft.schema.js";
  * result, and the same refusals.
  *
  * One difference is on purpose: the typed one tells the model why its first
- * answer was refused. `run` takes that note out of the second question, and
- * fails when it is missing.
+ * answer was refused, and hands back an answer that was only too long. `run`
+ * takes both out of the second question, and fails when one is missing.
  *
  * The frozen function is told that its own editorial pass is off, as the draft
  * gateway always told it. The typed one has no such pass, so equal results here
@@ -66,6 +66,11 @@ async function run(generate: Generate, input: Json, replies: Reply[], { direct =
     assert.equal(REFUSAL_NOTE.test(String(instruction)), explains && questions > 1);
     return String(instruction).replace(REFUSAL_NOTE, "");
   };
+  // The refused answer goes with the note that speaks of it, and only then.
+  const withoutAnswer = (instruction: unknown, { previousAnswer, ...question }: Json) => {
+    assert.equal(previousAnswer !== undefined, String(instruction).includes("supplied as previousAnswer"));
+    return question;
+  };
   const events: unknown[] = [];
   const traceIds: unknown[] = [];
   const queue = [...replies];
@@ -78,6 +83,7 @@ async function run(generate: Generate, input: Json, replies: Reply[], { direct =
   const provider = {
     async generateStructured({ zodSchema, traceId, ...request }: Json) {
       traceIds.push(traceId);
+      request.input = withoutAnswer(request.systemInstruction, request.input as Json);
       request.systemInstruction = withoutNote(request.systemInstruction);
       events.push({ asked: structuredClone(request), accepts: z.toJSONSchema(zodSchema as z.ZodType) });
       const reply = next();
@@ -87,7 +93,8 @@ async function run(generate: Generate, input: Json, replies: Reply[], { direct =
   const client = {
     models: {
       async generateContent(request: Json) {
-        const asked = structuredClone(request) as { config: Json };
+        const asked = structuredClone(request) as { config: Json; contents: string };
+        asked.contents = JSON.stringify(withoutAnswer(asked.config.systemInstruction, JSON.parse(asked.contents)));
         asked.config.systemInstruction = withoutNote(asked.config.systemInstruction);
         events.push({ askedDirectly: asked });
         return { text: (next() as { text?: string }).text };

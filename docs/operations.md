@@ -188,7 +188,8 @@ which `inspect-production` shows in its log tail:
   `strong_publishers` lists the publishers that counted towards the two
   required.
 - `draft_refused`, only when an answer of the model broke a rule, once per
-  refused answer. The second question tells the model which rule was broken.
+  refused answer. The second question tells the model which rule was broken,
+  and hands back an answer that was only too long, to be shortened.
   `attempt` 1 and 2 mean that the article is set aside: its status becomes
   `rejected`, `metadata.draft_refusal` keeps the reason, and no later run picks
   it. The run then searches again for the next ranked article, up to three
