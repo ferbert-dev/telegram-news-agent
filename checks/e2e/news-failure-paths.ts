@@ -1061,7 +1061,7 @@ test(
         assert.equal(job?.outcome_status, "review_ready", rig.diagnosis());
         assert.equal(asked.length, 3, "two answers refused, then the next article");
         assert.equal(asked[1]?.title, asked[0]?.title);
-        assert.match(String(asked[1]?.instruction), /it had 7 sentences and the limit is 5/);
+        assert.match(String(asked[1]?.instruction), /It has 7 sentences and the limit is 5/);
         assert.doesNotMatch(String(asked[2]?.instruction), /previous answer/);
 
         const { rows } = await rig.pool.query(
