@@ -24,10 +24,11 @@ No scheduled run has happened on v2.2.31 yet; the next one is due 2026-12-27
 TypeScript in v2.2.6, `/stats` after its move in v2.2.8, `/status` after its
 move in v2.2.14, or `/labs` after its move in v2.2.17.
 
-v2.2.31 (#318) no longer loses a run to a refused draft (#316). It was tried on
+Since v2.2.31 (#318) a refused draft no longer ends the run: the article is set
+aside and the next one is tried, at most three in all (#316). It was tried on
 the integration stage before the release, on the article that had cost three
 earlier runs their post. The model wrote 7 sentences where the limit is 5, was
-told so, and wrote 7 again. The article was set aside, and the same run
+told so, and wrote 7 again (#319). The article was set aside, and the same run
 published the next one, full and enriched, to the test channel. An answer that
 got better after being told the broken rule has not been seen live yet.
 Refusing a draft with an invented source is covered by tests only. The editorial pass checks the
