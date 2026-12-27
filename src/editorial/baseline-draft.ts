@@ -164,16 +164,42 @@ function draftValidationError(traceId: string, cause: unknown): Error {
 
 const COUNTED = "Everything before the list of sources counts, the headline and the caveat too.";
 
+/** The refusals of an answer that is sound but too long. They come after every check of its sources. */
+const TOO_LONG = ["too_many_sentences", "too_many_words", "message_too_long"];
+
+type RefusedAnswer = Omit<TelegramDraft, "topicTags">;
+
+/** The refused answer, when cutting it is all that it needs. */
+function answerToShorten({ reason }: DraftRefusal, value: unknown): RefusedAnswer | null {
+  return TOO_LONG.includes(reason) ? BaseTelegramDraft.parse(value) : null;
+}
+
+/**
+ * Asks for cuts in the refused answer, which is in the input as previousAnswer.
+ *
+ * Told only the limit, the model wrote as many sentences again: 60-100 words in
+ * the short sentences that the prompt wants are seven or eight, not five. So
+ * this says what may go, and aims one below the limit.
+ */
+function shorteningNote({ reason, measured }: DraftRefusal, taggingActive: boolean): string {
+  const cuts: Record<string, string> = {
+    too_many_sentences: `It has ${measured} sentences and the limit is ${MAX_DRAFT_SENTENCES}. ${COUNTED} Leave ${MAX_DRAFT_SENTENCES - 1} sentences: what happened, one detail, why it matters, and the caveat. Delete whole sentences to get there. The text may then have fewer than 60 words.`,
+    too_many_words: `It has ${measured} words and the limit is ${MAX_DRAFT_WORDS}. ${COUNTED} Delete the less important points until about 90 words are left.`,
+    message_too_long: "It is too long for one message. Delete the less important points until it has about 90 words.",
+  };
+  const topics = taggingActive ? " Choose topicTags again as described above: previousAnswer leaves them out." : "";
+  return `\nYour previous answer to this task was refused: it was too long. It is supplied as previousAnswer. ${cuts[reason]} Return it shortened, not written anew: keep its headline word for word, also as a claims item, keep the source of every claim that stays, and add no new facts. Count again before you answer. Every other rule above still stands.${topics}`;
+}
+
 /** Tells the model why its first answer was refused, in our own words and counts only. */
-function refusalNote({ reason, measured }: DraftRefusal): string {
+function refusalNote(refusal: DraftRefusal, taggingActive: boolean): string {
+  const { reason } = refusal;
+  if (TOO_LONG.includes(reason)) return shorteningNote(refusal, taggingActive);
   const rules: Record<string, string> = {
     claim_source_unsupported: "a claim cited a URL that is not in the evidence. Cite only supplied URLs, unchanged.",
     listed_source_unsupported: "sourceUrls listed a URL that is not in the evidence. List only supplied URLs, unchanged.",
     headline_missing: "the headline was empty.",
     headline_not_a_claim: "no claims item had exactly the text of the headline. Add one, with its source URL.",
-    too_many_sentences: `it had ${measured} sentences and the limit is ${MAX_DRAFT_SENTENCES}. ${COUNTED} Merge or drop points to stay within the limit.`,
-    too_many_words: `it had ${measured} words and the limit is ${MAX_DRAFT_WORDS}. ${COUNTED} Drop the less important points.`,
-    message_too_long: "the article was too long for one message. Write a shorter one.",
   };
   const rule = Object.hasOwn(rules, reason)
     ? rules[reason]
@@ -279,7 +305,8 @@ async function askGemini(
  * function's own editorial pass: the draft gateway always switched it off,
  * because `enrichment/editorial-enrichment.service.ts` does that work. The
  * reviewer notes still record the pass as disabled, as they did before.
- * Only the second question differs: it says why the first answer was refused.
+ * Only the second question differs: it says why the first answer was refused,
+ * and hands back an answer that was only too long, to be cut.
  * `checks/application/baseline-draft-differential.ts` compares the two.
  */
 export async function generateDraft({
@@ -353,20 +380,22 @@ export async function generateDraft({
       };
 
   let refusal: DraftRefusal | null = null;
+  let previousAnswer: RefusedAnswer | null = null;
   const generateBaseline = async (attempt: number) => {
-    const instruction = refusal ? systemInstruction + refusalNote(refusal) : systemInstruction;
+    const instruction = refusal ? systemInstruction + refusalNote(refusal, taggingActive) : systemInstruction;
+    const question = previousAnswer ? { ...input, previousAnswer } : input;
     const traceId = randomUUID();
     const generated = aiProvider
       ? await aiProvider.generateStructured({
           systemInstruction: instruction,
-          input,
+          input: question,
           usageOperation: "editorial_draft",
           traceId,
           ...responseContract,
         })
       : await askGemini(client as DraftClient, model, {
           systemInstruction: instruction,
-          input,
+          input: question,
           jsonSchema: responseContract.jsonSchema,
         });
 
@@ -402,6 +431,7 @@ export async function generateDraft({
       return { generated, topicTags, topicTaggingDiagnostic, draft };
     } catch (error) {
       refusal = draftRefusal(error);
+      previousAnswer = answerToShorten(refusal, generated.value);
       onRefused?.({ attempt, provider: generated.provider, ...refusal });
       throw draftValidationError(traceId, error);
     }
