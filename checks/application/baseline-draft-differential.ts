@@ -58,6 +58,9 @@ const REFUSAL_NOTE = /\nYour previous answer to this task was refused: .+$/su;
 
 type Reply = { value: unknown } | { fails: Error } | { text: string | undefined };
 
+/** Whether an answer was handed back with tagging on (true) and with it off (false). */
+const handedBack = new Set<boolean>();
+
 /** One run with everything it asked, wrote and answered, in order. */
 async function run(generate: Generate, input: Json, replies: Reply[], { direct = false, usageFails = false, explains = false } = {}) {
   let questions = 0;
@@ -68,6 +71,12 @@ async function run(generate: Generate, input: Json, replies: Reply[], { direct =
   };
   // The refused answer goes with the note that speaks of it, and only then.
   const withoutAnswer = (instruction: unknown, { previousAnswer, ...question }: Json) => {
+    if (previousAnswer) {
+      // It comes without its topics, so with tagging on the model must be told to choose them again.
+      assert.equal("topicTags" in (previousAnswer as Json), false);
+      assert.equal(String(instruction).includes("Choose topicTags again"), "articleTagging" in question);
+      handedBack.add("articleTagging" in question);
+    }
     assert.equal(previousAnswer !== undefined, String(instruction).includes("supplied as previousAnswer"));
     return question;
   };
@@ -408,4 +417,12 @@ test("the gateway returns the same draft with either version behind it", async (
     assert.deepEqual(typed.asked, ["telegram_news_draft_with_tags"]);
     assert.match(typed.result.draft.body, /#Science #WorldNews$/);
   }
+});
+
+test("a too long answer is handed back with tagging on and with tagging off", async () => {
+  const value = answer({ telegramText: "One. Two. Three. Four. Five. Six. Seven.", topicTags: [] });
+  handedBack.clear();
+  await same(base, [{ value }, { value: answer() }]);
+  await same({ ...base, articleTagging: { state: "enabled", catalog: CATALOG } }, [{ value }, { value: answer() }]);
+  assert.deepEqual([...handedBack].sort(), [false, true]);
 });

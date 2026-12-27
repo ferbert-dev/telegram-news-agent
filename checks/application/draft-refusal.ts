@@ -89,7 +89,10 @@ test("the second question names the broken rule and the count, and quotes nothin
     [answer({ sourceUrls: [A, SECRET] }), /refused: sourceUrls listed a URL/],
     [answer({ headline: "secret ".repeat(40) }), /refused: it did not fit the response schema \(headline:too_big\)/],
   ] as const) {
-    const { outcome, asked } = await draft([bad, answer()]);
+    const { outcome, asked, inputs } = await draft([bad, answer()]);
+    // Handed back when it was only too long, and never otherwise.
+    const handedBack = String(told).includes("too long");
+    assert.deepEqual(inputs[1], handedBack ? { ...inputs[0], previousAnswer: bad } : inputs[0]);
     assert.equal(outcome, "drafted");
     assert.equal(asked.length, 2);
     assert.doesNotMatch(asked[0]!, /previous answer/);
@@ -124,18 +127,6 @@ test("an answer that keeps to every length the prompt names still has too many s
   assert.equal("previousAnswer" in inputs[0]!, false);
   assert.deepEqual(inputs[1], { ...inputs[0], previousAnswer: first });
   assert.match(asked[1]!, /Leave 4 sentences/);
-});
-
-test("an answer refused for anything but its length is not handed back", async () => {
-  for (const bad of [
-    answer({ claims: [{ text: "Bridge opens", sourceUrl: SECRET }] }),
-    answer({ claims: [{ text: "Something else", sourceUrl: A }] }),
-    answer({ headline: "secret ".repeat(40) }),
-  ]) {
-    const { inputs } = await draft([bad, answer()]);
-    assert.equal(inputs.length, 2);
-    assert.deepEqual(inputs[1], inputs[0]);
-  }
 });
 
 test("a message that its hashtags make too long is named, an unknown error is not quoted", () => {
