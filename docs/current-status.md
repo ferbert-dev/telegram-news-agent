@@ -1,26 +1,26 @@
 # Current Status
 
-Last verified: **2026-12-27**, from a read-only
-[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52030323540) at 00:17 UTC, right after the v2.2.31 deploy.
+Last verified: **2026-12-28**, from a read-only
+[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52332125366) at 16:02 UTC, right after the v2.2.32 deploy.
 
 ## Production
 
 | Item | Verified state |
 | --- | --- |
-| Release | **v2.2.31** at [`2860123`](https://github.com/ferbert-dev/telegram-news-agent/commit/2860123), deployed 2026-12-27 |
-| Image | `ghcr.io/ferbert-dev/telegram-news-agent:v2.2.31` |
+| Release | **v2.2.32** at [`d877f8f`](https://github.com/ferbert-dev/telegram-news-agent/commit/d877f8f), deployed 2026-12-28 |
+| Image | `ghcr.io/ferbert-dev/telegram-news-agent:v2.2.32` |
 | Runtime | NestJS — `dist/composition/runtime-entry.js`, workers `telegram-polling`, `news-scheduler`, `telegram-news-jobs`, `runtime-health` |
 | Rollback | An earlier release through the `rollback-production` operation, see [releases](releases.md#rolling-back). Legacy `src/telegram-bot.js` also ships in the same image, unstarted — see the [runbook](nestjs-cutover-runbook.md) |
-| Container | Running, 0 restarts, not OOM-killed, started 2026-12-27 00:15 UTC |
+| Container | Running, 0 restarts, not OOM-killed, started 2026-12-28 16:00 UTC |
 | Release gate | Healthy |
 | Watchdog | Runs on the server every 15 minutes since v2.2.2. A [workflow check](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51558246831) at 09:43 UTC found the bot healthy and the timer's own run 2 minutes old. GitHub's schedule starts only a few runs a day, see [watchdog](watchdog.md) |
 | Telegram | Bot answers, polling mode, no webhook, 0 pending updates, channel reachable |
-| Channel | Automatic approval, a run every 12 hours, night pause 22:00–08:00 Europe/Madrid. Last scheduled run, on v2.2.29, 2026-12-26 20:42 UTC: published the full, enriched article (`selected_version: enriched` in the [inspection before v2.2.30](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52013490584)) |
+| Channel | Automatic approval, a run every 12 hours, night pause 22:00–08:00 Europe/Madrid. Last scheduled run, on v2.2.31, 2026-12-28 08:53 UTC: [published](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52332125366). The last one whose version was checked, on v2.2.29, 2026-12-26 20:42 UTC, was the full, enriched article (`selected_version: enriched` in the [inspection before v2.2.30](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52013490584)) |
 | Database | PostgreSQL 17, 42 ordered migrations; v2.2.11 added one, a column right that lets `service_role` save the same AI usage event twice |
 | AI | OpenAI, Gemini and Exa keys present. OpenAI drafts and enrichment succeed; choosing among feed candidates succeeded in the first run on v2.1.1 (#197) |
 
-No scheduled run has happened on v2.2.31 yet; the next one is due 2026-12-27
-08:42 UTC. `/panel`, new in v2.2.0, was not tried by hand in the production chat when this was checked, and neither was `/settings` after its move to
+No scheduled run has happened on v2.2.32 yet; the next one is due 2026-12-28
+20:53 UTC. The last one on v2.2.31, 2026-12-28 08:53 UTC, published. `/panel`, new in v2.2.0, was not tried by hand in the production chat when this was checked, and neither was `/settings` after its move to
 TypeScript in v2.2.6, `/stats` after its move in v2.2.8, `/status` after its
 move in v2.2.14, or `/labs` after its move in v2.2.17.
 
@@ -29,8 +29,11 @@ aside and the next one is tried, at most three in all (#316). It was tried on
 the integration stage before the release, on the article that had cost three
 earlier runs their post. The model wrote 7 sentences where the limit is 5, was
 told so, and wrote 7 again (#319). The article was set aside, and the same run
-published the next one, full and enriched, to the test channel. An answer that
-got better after being told the broken rule has not been seen live yet.
+published the next one, full and enriched, to the test channel. Since v2.2.32
+(#321) an answer refused only for its length is handed back to the model to be
+cut. Two runs on the integration stage published with it, but both first answers
+were accepted, so an answer that got better on the second question has not been
+seen live yet.
 Refusing a draft with an invented source is covered by tests only. The editorial pass checks the
 word count itself, not through this validator. Also covered by tests only: sending an article back for being too close to its baseline, from
 v2.2.28; the searches for news, feeds and facts of the Exa
@@ -45,8 +48,8 @@ The ban on war as a main subject was tried on the integration stage on
 2026-12-25 and can be switched on in `/settings`
 ([result](https://github.com/ferbert-dev/telegram-news-agent/issues/235)). It is off in production.
 
-Release evidence: [CI on the release commit](https://github.com/ferbert-dev/telegram-news-agent/commit/28601239c375c7ed31d23cbda599eaca4b36334c/checks),
-[release and deploy](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52029997428).
+Release evidence: [CI on the release commit](https://github.com/ferbert-dev/telegram-news-agent/commit/d877f8f231100bbb9d898354d38db9627b2185f3/checks),
+[release and deploy](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52331561527).
 
 ## Known issues
 
