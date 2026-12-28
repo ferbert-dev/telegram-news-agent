@@ -1,6 +1,6 @@
 # Tickets that start Claude
 
-A labelled GitHub issue starts a Claude session in the cloud, through the scheduled task under [Setup](#setup). It runs every 3 hours during the day, and every hour, day and night, until 2027-01-03. A GitHub event is configured too, but do not count on it: it had not started a run in the first tests. No key is stored anywhere, no Mac is needed, and runs count against
+A labelled GitHub issue starts a Claude session in the cloud, through the scheduled task under [Setup](#setup). It runs every 3 hours during the day. A GitHub event is configured too, but do not count on it: it had not started a run in the first tests. No key is stored anywhere, no Mac is needed, and runs count against
 the owner's Claude subscription.
 
 ```mermaid
@@ -35,11 +35,11 @@ The scheduled task lives in the owner's Claude account, not in this repository. 
 | Page | <https://claude.ai/code/routines>, task "Задачи с GitHub: взять и сделать" |
 | Prompt | follow `.claude/skills/ticket-worker/SKILL.md` on `origin/main` |
 | GitHub event | `ferbert-dev/telegram-news-agent`, Issue, `labeled` only; on, but it had not started a run in the first tests on 2026-12-23 (labels set by Claude) |
-| Schedule | every 3 hours from 07:17 to 22:17 Europe/Madrid; from 2026-12-25 to 2027-01-03 every hour at :17, day and night, because the owner has limit to spare. This is what starts runs today |
+| Schedule | every 3 hours from 07:17 to 22:17 Europe/Madrid. This is what starts runs today |
 | GitHub identity | posts as `ferbert-dev` through the Claude GitHub App; may push `codex/issue-*` and `release/*`, merge and dispatch workflows |
 
 The Claude GitHub App must be installed on the repository. While only the schedule
-starts runs, a ticket waits up to 3 hours, or until 07:17 if it comes after 22:17 (up to an hour in the hourly period, when no other ticket is in work). The event can be added only by the owner on that page. Every run checks its identity
+starts runs, a ticket waits up to 3 hours, or until 07:17 if it comes after 22:17. The event can be added only by the owner on that page. Every run checks its identity
 and push permission before it takes a turn, and ends if they are missing. Before relying on the schedule after a change of account or permissions, prove merge and
 deploy with one small real ticket.
 The issues for errors and outages come from `ops/error-journal-watchdog.sh` and the [watchdog](watchdog.md). Every run also starts the watchdog if its last check is older than 45 minutes.
