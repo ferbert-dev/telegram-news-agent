@@ -22,8 +22,10 @@ type Call = { usageOperation: string; askLast?: string };
 async function enrich(
   sources: string[],
   claimSources: string[],
-  { firstText, secondText, thirdText, baselineText = HEADLINE, inputs = [], calls = [] }: {
-    firstText?: string; secondText?: string | Error; thirdText?: string | Error; calls?: Call[]; baselineText?: string; inputs?: unknown[];
+  { firstText, secondText, thirdText, baselineText = HEADLINE, inputs = [], calls = [], similar = [], writers = [] }: {
+    firstText?: string; secondText?: string | Error; thirdText?: string | Error; calls?: Call[];
+    /** Per request: whether it is too close to the baseline, and who wrote it. */
+    similar?: boolean[]; writers?: string[]; baselineText?: string; inputs?: unknown[];
   } = {},
 ) {
   const claims = claimSources.map((sourceUrl, index) => ({
@@ -34,7 +36,9 @@ async function enrich(
   }));
   const service = new EditorialEnrichmentService({
     validateDraft: validateGroundedDraft,
-    measureSimilarity: () => ({ metric: "m", score: 0, threshold: 1, tooSimilar: false }),
+    measureSimilarity: () => ({
+      metric: "m", score: 0, threshold: 1, tooSimilar: similar[calls.length - 1] ?? false,
+    }),
   });
   return service.enrich({
     article: { title: HEADLINE, canonical_url: PRIMARY },
@@ -49,7 +53,7 @@ async function enrich(
         calls.push({ usageOperation, askLast });
         const text = [firstText, secondText, thirdText][inputs.push(input) - 1] ?? articleText();
         if (text instanceof Error) throw text;
-        return { provider: "openai", value: {
+        return { provider: writers[calls.length - 1] ?? "openai", value: {
           readerAngle: "angle",
           draft: {
             headline: HEADLINE,
@@ -218,4 +222,27 @@ test("a third request that fails leaves the closest attempt", async () => {
   if (outcome.status !== "completed") return;
   assert.equal(outcome.lengthDiagnostic, "too_long: 235 words, maximum 220");
   assert.equal(outcome.retryDiagnostic, "provider_failed: quota");
+});
+
+test("the third request avoids whoever wrote the latest attempt", async () => {
+  const calls: Call[] = [];
+  await enrich([PRIMARY], [PRIMARY], {
+    firstText: sentences(22), secondText: sentences(19), writers: ["openai", "gemini"], calls,
+  });
+  assert.equal(calls[2]?.askLast, "gemini");
+});
+
+test("an article too close to the baseline is not asked for a third time", async () => {
+  const twice: Call[] = [];
+  const failed = await enrich([PRIMARY], [PRIMARY], { similar: [true, true], calls: twice });
+  assert.equal(twice.length, 2);
+  assert.equal(failed.status, "failed");
+
+  const once: Call[] = [];
+  const kept = await enrich([PRIMARY], [PRIMARY], {
+    firstText: sentences(19), similar: [false, true], calls: once,
+  });
+  assert.equal(once.length, 2);
+  assert.equal(kept.status, "completed", JSON.stringify(kept));
+  if (kept.status === "completed") assert.match(kept.retryDiagnostic ?? "", /^too_similar/u);
 });

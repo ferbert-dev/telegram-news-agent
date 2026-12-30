@@ -66,7 +66,7 @@ searches paid for — over a word count. Only one failure is worth rewriting fro
 scratch: a draft too close to the baseline, where rewriting is the point.
 
 When the second attempt misses the range too, **another model** is asked to edit
-it once more. When that misses too, or a retry fails for another reason,
+it once more (the same one when no other answers). When that misses too, or a retry fails for another reason,
 **the closest attempt ships**, as long as it is longer than the baseline and at most
 half a limit out of range (330 words). Refusing it would make posts shorter,
 not longer: the baseline runs to about a hundred words. That happened on
