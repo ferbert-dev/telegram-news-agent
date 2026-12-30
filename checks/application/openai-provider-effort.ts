@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import test from "node:test";
 
 import { z } from "zod";
 
-import { OPENAI_MAIN_MODEL, OPENAI_REFINE_MODEL, openaiProviderDescriptor } from "../../src/ai/providers/openai.provider.js";
+import { DEFAULT_PROVIDER_OPERATION_DEADLINES_MS } from "../../src/ai/ai-provider-composition.js";
+import { createOpenAiClient, OPENAI_MAIN_MODEL, OPENAI_SILENCE_LIMIT_MS, OPENAI_REFINE_MODEL, openaiProviderDescriptor } from "../../src/ai/providers/openai.provider.js";
 import { getOpenAiStandardPricing } from "../../src/telemetry/ai-usage.adapters.js";
 
 async function effortFor(usageOperation: string | undefined, reasoningEffort: string, model = "gpt-5.4") {
@@ -103,5 +106,31 @@ test("only counted work turns off the SDK's own retries", async () => {
       });
     }
     assert.deepEqual(used, ["no-retry", "standard"]);
+  }
+});
+
+test("the silence limit of the connection is ours, not the 300 seconds of Node's fetch", async () => {
+  const server = createServer((_request, response) => {
+    setTimeout(() => {
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({ id: "r", output: [] }));
+    }, 2_500);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  const ask = (limitMs: number) =>
+    createOpenAiClient("test", limitMs, `http://127.0.0.1:${port}`)
+      .withOptions({ maxRetries: 0 })
+      .responses.create({ model: "gpt-5.4", input: "x" });
+  try {
+    const [cut, answered] = await Promise.allSettled([ask(500), ask(10_000)]);
+    assert.equal(cut.status, "rejected");
+    assert.equal(answered.status, "fulfilled");
+    for (const operations of Object.values(DEFAULT_PROVIDER_OPERATION_DEADLINES_MS)) {
+      for (const ms of Object.values(operations)) assert.ok(ms < OPENAI_SILENCE_LIMIT_MS);
+    }
+  } finally {
+    server.closeAllConnections();
+    server.close();
   }
 });

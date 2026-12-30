@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { Agent } from "undici";
 
 import type { AiProviderPort, OpenAiSdkPort } from "../ai-provider.contracts.js";
 import { createOpenAiProvider, type OpenAiClient, type OpenAiConfig } from "./openai.adapter.js";
@@ -90,6 +91,19 @@ function createOpenAiAdapter(config: OpenAiConfig, client: OpenAiSdkPort): AiPro
   };
 }
 
+/**
+ * Node's own fetch gives up when an answer has not begun after 300 seconds, and
+ * an article written at `xhigh` took 277 on the integration stage. The deadline
+ * of each operation decides instead; this only has to be longer than all of
+ * them, like the SDK's own 10 minutes.
+ */
+export const OPENAI_SILENCE_LIMIT_MS = 600_000;
+
+export function createOpenAiClient(apiKey: string, silenceLimitMs = OPENAI_SILENCE_LIMIT_MS, baseURL?: string): OpenAI {
+  const dispatcher = new Agent({ headersTimeout: silenceLimitMs, bodyTimeout: silenceLimitMs });
+  return new OpenAI({ apiKey, ...(baseURL ? { baseURL } : {}), fetchOptions: { dispatcher } });
+}
+
 export const openaiProviderDescriptor: AiProviderDescriptor<OpenAiConfig, OpenAiSdkPort> = {
   id: "openai",
   displayName: "OpenAI",
@@ -97,6 +111,6 @@ export const openaiProviderDescriptor: AiProviderDescriptor<OpenAiConfig, OpenAi
   defaultOrderRank: 10,
   traits: {},
   configure: getTypedOpenAiProviderConfig,
-  createClient: (config) => new OpenAI({ apiKey: config.apiKey }) as OpenAiSdkPort,
+  createClient: (config) => createOpenAiClient(config.apiKey) as OpenAiSdkPort,
   createAdapter: createOpenAiAdapter,
 };

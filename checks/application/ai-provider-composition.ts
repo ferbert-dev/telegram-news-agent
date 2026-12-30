@@ -434,8 +434,8 @@ test("a long operation gets its own deadline, not the default one", async () => 
   await composed.generateStructured({ usageOperation: "editorial_enrichment_refine" });
   await composed.generateStructured({ usageOperation: "source_discovery" });
 
-  assert.equal(deadlines[0], 290_000, "OpenAI writes the article at xhigh effort");
-  assert.equal(deadlines[1], 290_000, "and its retry too");
+  assert.equal(deadlines[0], 480_000, "OpenAI writes the article at xhigh effort");
+  assert.equal(deadlines[1], 480_000, "and its retry too");
   assert.equal(deadlines[2], 120_000, "editorial drafting gets the doubled draft deadline");
   assert.equal(deadlines[3], 180_000, "the third request gets the long deadline too");
   assert.equal(deadlines[4], 60_000, "everything else gets the doubled default");
@@ -444,8 +444,8 @@ test("a long operation gets its own deadline, not the default one", async () => 
 for (const [usageOperation, openaiMs, geminiMs] of [
   ["feed_candidate_curation", 120_000, 60_000],
   ["fact_plan", 120_000, 60_000],
-  ["editorial_enrichment", 290_000, 180_000],
-  ["editorial_enrichment_retry", 290_000, 180_000],
+  ["editorial_enrichment", 480_000, 180_000],
+  ["editorial_enrichment_retry", 480_000, 180_000],
 ] as const)
 test(`${usageOperation} gets one ${openaiMs} ms window on OpenAI while Gemini gets ${geminiMs}`, async () => {
   const deadlines: number[] = [];

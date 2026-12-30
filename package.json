@@ -61,6 +61,7 @@
     "pg": "^8.22.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "undici": "^7.30.5",
     "zod": "4.6.7"
   },
   "devDependencies": {
