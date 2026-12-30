@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
 
+import { Agent } from "undici";
 import { z } from "zod";
 
 import { DEFAULT_PROVIDER_OPERATION_DEADLINES_MS } from "../../src/ai/ai-provider-composition.js";
@@ -133,4 +134,19 @@ test("the silence limit of the connection is ours, not the 300 seconds of Node's
     server.closeAllConnections();
     server.close();
   }
+});
+
+test("the client the bot gets carries the longer silence limit", () => {
+  const client = openaiProviderDescriptor.createClient!(
+    { apiKey: "test", model: "gpt-5.4", reasoningEffort: "high" },
+  ) as unknown as { fetchOptions?: { dispatcher?: object } };
+  const dispatcher = client.fetchOptions?.dispatcher;
+  assert.ok(dispatcher instanceof Agent);
+  // undici keeps the options it was given under a symbol.
+  const options = Object.getOwnPropertySymbols(dispatcher)
+    .map((key) => (dispatcher as unknown as Record<symbol, unknown>)[key])
+    .find((value) => (value as { headersTimeout?: number } | null)?.headersTimeout !== undefined) as
+      { headersTimeout: number; bodyTimeout: number };
+  assert.equal(options.headersTimeout, OPENAI_SILENCE_LIMIT_MS);
+  assert.equal(options.bodyTimeout, OPENAI_SILENCE_LIMIT_MS);
 });
