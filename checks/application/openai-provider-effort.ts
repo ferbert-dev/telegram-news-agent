@@ -31,8 +31,9 @@ async function effortFor(usageOperation: string | undefined, reasoningEffort: st
   return efforts;
 }
 
-test("ranking candidates runs at low effort, writing keeps the configured one", async () => {
+test("ranking and planning run at low effort, writing keeps the configured one", async () => {
   assert.deepEqual(await effortFor("feed_candidate_curation", "high"), ["low"]);
+  assert.deepEqual(await effortFor("fact_plan", "high"), ["low"]);
   assert.deepEqual(await effortFor("excluded_topic_classification", "high"), ["high"]);
   assert.deepEqual(await effortFor("editorial_draft", "high"), ["high"]);
   assert.deepEqual(await effortFor(undefined, "high"), ["high"]);

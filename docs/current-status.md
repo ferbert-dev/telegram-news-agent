@@ -41,12 +41,13 @@ and then the closest attempt ships, up to 330 words (#324). The trial on the
 integration stage published an enriched article that fitted at once, so the third
 request and an article out of range are covered by tests only.
 On `main` since #327, for v2.2.34: the typed runtime uses `gpt-6.1-sol`, and that
-third request goes to `gpt-6-astra` instead of Gemini. The
-[trial](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52723906980)
-on the integration stage published an enriched article written by `gpt-6.1-sol`.
-One plan of the fact searches took over 60 seconds there and Gemini answered, so
-OpenAI now gets 120. That and the request to `gpt-6-astra` are covered by tests
-only.
+third request goes to `gpt-6-astra` instead of Gemini. Trials on the integration
+stage ([first](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52723906980),
+[second](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52728800158))
+each published an enriched article written by `gpt-6.1-sol`. The plan of the fact
+searches ran at high effort there, took over 60 and then over 120 seconds, and
+Gemini answered instead, so it now runs at low effort. That and the request to
+`gpt-6-astra` are covered by tests only.
 Refusing a draft with an invented source is covered by tests only. The editorial pass checks the
 word count itself, not through this validator. Also covered by tests only: sending an article back for being too close to its baseline, from
 v2.2.28; the searches for news, feeds and facts of the Exa

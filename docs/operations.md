@@ -298,8 +298,8 @@ redacted operational metadata only. Normal fallback operations make up to
 three attempts per configured provider for transient failures, using two
 exponential jittered delays within a separate 60-second deadline for each
 provider. Editorial drafting gets 120 seconds, while editorial enrichment and
-its retries get 180 seconds. On OpenAI, ranking feed candidates and planning
-the fact searches get 120 seconds too. A provider timeout therefore preserves the next
+its retries get 180 seconds. On OpenAI, ranking feed candidates
+gets 120 seconds too. A provider timeout therefore preserves the next
 provider's bounded fallback window instead of exhausting the entire chain
 before trying the next configured provider. One-shot structured generation
 retains its existing one-call budget. The NestJS runtime's provider composition

@@ -101,9 +101,6 @@ export const DEFAULT_PROVIDER_OPERATION_DEADLINES_MS: Readonly<
 > = {
   openai: {
     feed_candidate_curation: 120_000,
-    // Took 36 seconds on gpt-5.4 and more than 60 on gpt-6.1-sol, both at high
-    // effort on the integration stage; the second plan then came from Gemini.
-    fact_plan: 120_000,
   },
 };
 /**

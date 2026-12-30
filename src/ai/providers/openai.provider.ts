@@ -41,11 +41,15 @@ export function getTypedOpenAiProviderConfig(
 }
 
 /**
- * Work that picks from a list instead of writing. With the configured effort
+ * Work that prepares the article instead of writing it. With the configured effort
  * (`high` in production) ranking 40 headlines never finished inside its
- * deadline; OpenAI recommends `low` for classification and routing.
+ * deadline; OpenAI recommends `low` for classification and routing. Naming up
+ * to five facts to look up took gpt-6.1-sol more than 120 seconds, twice.
  */
-const LOW_EFFORT_OPERATIONS: ReadonlySet<unknown> = new Set(["feed_candidate_curation"]);
+const LOW_EFFORT_OPERATIONS: ReadonlySet<unknown> = new Set([
+  "feed_candidate_curation",
+  "fact_plan",
+]);
 
 const REFINE_OPERATION = "editorial_enrichment_refine";
 
