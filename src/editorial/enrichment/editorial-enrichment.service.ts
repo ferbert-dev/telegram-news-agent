@@ -379,29 +379,27 @@ export class EditorialEnrichmentService {
     return { status: "failed", diagnostic: lastDiagnostic, attempts };
   }
 
-  /**
-   * Which length bound a finished article misses, and by what share of it. An
-   * article over both ceilings is named by its words and measured by the worse.
-   */
+  /** The length bound a finished article misses most, and by what share of it. */
   private lengthFault(words: number, sentences: number) {
     const { minWords, maxWords, maxSentences } = this.limits;
-    const miss = Math.max(
-      (minWords - words) / minWords,
-      (words - maxWords) / maxWords,
-      (sentences - maxSentences) / maxSentences,
-    );
-    if (miss <= 0) return null;
-    if (words < minWords) {
-      return { kind: "too_short", miss, diagnostic: `too_short: ${words} words, minimum ${minWords}` } as const;
-    }
-    if (words > maxWords) {
-      return { kind: "too_long", miss, diagnostic: `too_long: ${words} words, maximum ${maxWords}` } as const;
-    }
-    return {
-      kind: "too_many_sentences",
-      miss,
-      diagnostic: `too_many_sentences: ${sentences}, maximum ${maxSentences}`,
-    } as const;
+    const [worst] = [
+      {
+        kind: "too_long" as const,
+        miss: (words - maxWords) / maxWords,
+        diagnostic: `too_long: ${words} words, maximum ${maxWords}`,
+      },
+      {
+        kind: "too_short" as const,
+        miss: (minWords - words) / minWords,
+        diagnostic: `too_short: ${words} words, minimum ${minWords}`,
+      },
+      {
+        kind: "too_many_sentences" as const,
+        miss: (sentences - maxSentences) / maxSentences,
+        diagnostic: `too_many_sentences: ${sentences}, maximum ${maxSentences}`,
+      },
+    ].sort((left, right) => right.miss - left.miss);
+    return worst && worst.miss > 0 ? worst : null;
   }
 }
 

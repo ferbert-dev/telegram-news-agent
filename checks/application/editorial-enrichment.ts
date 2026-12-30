@@ -174,3 +174,13 @@ test("an article more than half a limit too long does not ship", async () => {
   assert.equal((await at(26)).status, "completed"); // 319 words
   assert.equal((await at(27)).status, "failed"); // 331 words
 });
+
+test("a refusal names the bound that was missed most", async () => {
+  const choppy = `${HEADLINE}\n\n${Array(34).fill("It rained there all day again.").join(" ")}`;
+  const long = `${choppy.slice(0, -1)} and then it rained there all night too, friends.`; // 221 words
+  const outcome = await enrich([PRIMARY], [PRIMARY], { firstText: long, secondText: long });
+  assert.equal(outcome.status, "failed");
+  if (outcome.status === "failed") {
+    assert.equal(outcome.diagnostic, "too_many_sentences: 34, maximum 22");
+  }
+});
