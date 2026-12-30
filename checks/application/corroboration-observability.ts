@@ -78,6 +78,8 @@ function gateway(options: {
   corroboration?: unknown;
   lines: Array<Record<string, unknown>>;
   enrichCalls?: { count: number };
+  lengthDiagnostic?: string;
+  retryDiagnostic?: string;
   reviewerNotes?: string | null;
   draftError?: Error;
   log?: Pick<Console, "info">;
@@ -119,6 +121,8 @@ function gateway(options: {
             provider: "fake",
             model: "fake",
             attempts: 1,
+            lengthDiagnostic: options.lengthDiagnostic ?? null,
+            retryDiagnostic: options.retryDiagnostic ?? null,
           };
         },
       } as never,
@@ -345,6 +349,25 @@ test("a story Exa corroborated reaches the editorial pass", async () => {
   assert.equal(line.publishers, 2);
   assert.deepEqual(line.strong_publishers, ["reuters.com", "apnews.com"]);
   assert.equal(line.evidence_added, true);
+});
+
+test("an article that shipped out of range says so in the log and the notes", async () => {
+  const lines: Array<Record<string, unknown>> = [];
+  const result = await gateway({
+    lines,
+    lengthDiagnostic: "too_long: 235 words, maximum 220",
+    retryDiagnostic: "provider_failed: Bearer sk-live-SECRET",
+  }).generate({
+    ...unverifiedInput(),
+    evidence: [{ url: ARTICLE.canonical_url, text: "t", primary: true, verificationStatus: "primary_source" }],
+  } as never);
+  const pass = event(lines, "editorial_pass");
+  assert.equal(pass.selected_version, "enriched");
+  assert.equal(pass.diagnostic, "too_long");
+  assert.doesNotMatch(JSON.stringify(lines), /SECRET/u);
+  const notes = JSON.parse(String(result.draft.reviewer_notes)).editorial_enrichment;
+  assert.equal(notes.diagnostic, "too_long: 235 words, maximum 220");
+  assert.equal(notes.retry_diagnostic, "provider_failed: Bearer sk-live-SECRET");
 });
 
 test("a story Exa could not corroborate still falls back, and says why", async () => {

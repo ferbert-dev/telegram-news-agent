@@ -14,6 +14,14 @@ import { countSentences } from "./sentence-count.js";
 import { linklessProse, withSourceBlock } from "../single-source.js";
 import { EDITORIAL_ENRICHMENT_LIMITS } from "./editorial-enrichment.tokens.js";
 
+/**
+ * How far out of range, as a share of the bound, an article may still ship:
+ * up to 330 words or 33 sentences with the default limits.
+ */
+const MAX_LENGTH_MISS = 0.5;
+
+type CompletedOutcome = Extract<EditorialEnrichmentOutcome, { status: "completed" }>;
+
 /** What the saved draft may hold (`TelegramDraft` in `telegram-draft.schema.ts`). */
 const MAX_DRAFT_CLAIMS = 12;
 const MAX_DRAFT_SOURCES = 6;
@@ -108,7 +116,7 @@ LANGUAGE. Write for a reader who knows nothing about the subject, at about B1 le
 - Vary how paragraphs begin. Do not open one with "For readers", "For residents" or a similar formula, and do not use "The next question is" or "The next test is".
 Simple wording must not change a fact, a number or how certain a claim is.
 
-LENGTH. Between ${limits.minWords} and ${limits.maxWords} words, aiming for about ${Math.round((limits.minWords + limits.maxWords) / 2)}. Never fewer than ${limits.minWords}. Both bounds are enforced, along with a ceiling of ${limits.maxSentences} sentences. A short article is the common failure: if you are running short, the paragraphs to expand are the detail and why it matters, never the caveat.
+LENGTH. Between ${limits.minWords} and ${limits.maxWords} words, aiming for about ${Math.round((limits.minWords + limits.maxWords) / 2)}. Never fewer than ${limits.minWords}. Both bounds are checked, along with a ceiling of ${limits.maxSentences} sentences. A short article is the common failure: if you are running short, the paragraphs to expand are the detail and why it matters, never the caveat.
 
 HEADLINE. Concise and factual, no exaggeration or clickbait, no publication name. Return it in draft.headline, begin draft.telegramText with that exact headline on its own first line, and include it as one draft.claims item.
 
@@ -177,6 +185,18 @@ export class EditorialEnrichmentService {
     // count. Editing what exists is both cheaper and likelier to land: the
     // model is told what to cut rather than asked to try again and hope.
     let previousAttempt: EnrichedArticle | null = null;
+    // The best attempt whose only fault is its length. It ships when no attempt
+    // lands in range: on 2026-12-30 both were too long, and the channel got the
+    // baseline, a summary of about a hundred words, instead of the finished article.
+    let missed: { miss: number; outcome: CompletedOutcome } | null = null;
+    const targetWords = Math.round((this.limits.minWords + this.limits.maxWords) / 2);
+    const baselineWords = proseWordCount(
+      withSourceBlock(
+        linklessProse(baselineDraft.telegramText),
+        request.primarySourceUrl,
+        languageCode,
+      ),
+    );
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       if (attempt === 2 && !retryFeedback) break;
       attempts = attempt;
@@ -309,26 +329,8 @@ export class EditorialEnrichmentService {
       const revisable = { ...published, claims: parsed.data.draft.claims };
       const publishedWords = proseWordCount(published.telegramText);
       const publishedSentences = proseSentenceCount(published.telegramText);
-      if (publishedWords < this.limits.minWords) {
-        lastDiagnostic = `too_short: ${publishedWords} words, minimum ${this.limits.minWords}`;
-        previousAttempt = revisable;
-        retryFeedback = `Your previous attempt is supplied as previousAttempt. It is ${publishedWords} words, below the ${this.limits.minWords}-word minimum. Return it edited, not rewritten: keep its angle, its headline and its paragraphs, and expand the detail paragraph and the why-it-matters paragraph with material already in the evidence. Do not pad the caveat and do not repeat sentences.`;
-        continue;
-      }
-      if (publishedWords > this.limits.maxWords) {
-        lastDiagnostic = `too_long: ${publishedWords} words, maximum ${this.limits.maxWords}`;
-        previousAttempt = revisable;
-        retryFeedback = `Your previous attempt is supplied as previousAttempt. It is ${publishedWords} words, ${publishedWords - this.limits.maxWords} over the ${this.limits.maxWords}-word maximum. Return it edited, not rewritten: keep its angle, its headline and its four paragraphs, and cut roughly ${publishedWords - this.limits.maxWords} words by tightening sentences and dropping the least load-bearing detail — the last sentence of the final paragraph first. Keep every claim's source.`;
-        continue;
-      }
-      if (publishedSentences > this.limits.maxSentences) {
-        lastDiagnostic = `too_many_sentences: ${publishedSentences}, maximum ${this.limits.maxSentences}`;
-        previousAttempt = revisable;
-        retryFeedback = `Your previous attempt is supplied as previousAttempt. It uses ${publishedSentences} sentences, above the ${this.limits.maxSentences} allowed. Return it edited, not rewritten: cut the least important sentences, do not join them into longer ones, keep all four paragraphs.`;
-        continue;
-      }
-
-      return {
+      const lengthFault = this.lengthFault(publishedWords, publishedSentences);
+      const outcome: CompletedOutcome = {
         status: "completed",
         draft: published,
         readerAngle: parsed.data.readerAngle,
@@ -341,10 +343,63 @@ export class EditorialEnrichmentService {
         provider: generated.provider ?? null,
         model: generated.model ?? null,
         attempts,
+        lengthDiagnostic: lengthFault?.diagnostic ?? null,
+        retryDiagnostic: null,
       };
+      if (!lengthFault) return outcome;
+
+      lastDiagnostic = lengthFault.diagnostic;
+      // An attempt no longer than the baseline is no better than the baseline,
+      // and one far out of range is not the post that was asked for.
+      if (
+        publishedWords > baselineWords &&
+        lengthFault.miss <= MAX_LENGTH_MISS &&
+        (!missed || lengthFault.miss < missed.miss)
+      ) {
+        missed = { miss: lengthFault.miss, outcome };
+      }
+      previousAttempt = revisable;
+      const supplied = "Your previous attempt is supplied as previousAttempt.";
+      // The cut aims at the middle of the range: told only to reach the ceiling,
+      // the model stops just above it.
+      retryFeedback = {
+        too_short: `${supplied} It is ${publishedWords} words, below the ${this.limits.minWords}-word minimum. Return it edited, not rewritten: keep its angle, its headline and its paragraphs, and expand the detail paragraph and the why-it-matters paragraph with material already in the evidence. Do not pad the caveat and do not repeat sentences.`,
+        too_long: `${supplied} It is ${publishedWords} words, above the ${this.limits.maxWords}-word maximum. Return it edited, not rewritten: keep its angle, its headline and its four paragraphs, and cut about ${publishedWords - targetWords} words, down to about ${targetWords}. Delete whole sentences with the least load-bearing detail, the last sentence of the final paragraph first. Keep every remaining claim's source.`,
+        too_many_sentences: `${supplied} It uses ${publishedSentences} sentences, above the ${this.limits.maxSentences} allowed. Return it edited, not rewritten: cut the least important sentences, do not join them into longer ones, keep all four paragraphs.`,
+      }[lengthFault.kind];
     }
 
+    if (missed) {
+      return {
+        ...missed.outcome,
+        attempts,
+        retryDiagnostic: missed.outcome.attempts === attempts ? null : lastDiagnostic,
+      };
+    }
     return { status: "failed", diagnostic: lastDiagnostic, attempts };
+  }
+
+  /** The length bound a finished article misses most, and by what share of it. */
+  private lengthFault(words: number, sentences: number) {
+    const { minWords, maxWords, maxSentences } = this.limits;
+    const [worst] = [
+      {
+        kind: "too_long" as const,
+        miss: (words - maxWords) / maxWords,
+        diagnostic: `too_long: ${words} words, maximum ${maxWords}`,
+      },
+      {
+        kind: "too_short" as const,
+        miss: (minWords - words) / minWords,
+        diagnostic: `too_short: ${words} words, minimum ${minWords}`,
+      },
+      {
+        kind: "too_many_sentences" as const,
+        miss: (sentences - maxSentences) / maxSentences,
+        diagnostic: `too_many_sentences: ${sentences}, maximum ${maxSentences}`,
+      },
+    ].sort((left, right) => right.miss - left.miss);
+    return worst && worst.miss > 0 ? worst : null;
   }
 }
 
