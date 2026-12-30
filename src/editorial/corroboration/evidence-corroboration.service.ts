@@ -17,6 +17,11 @@ export type EvidenceCorroborationOptions = {
   /** Hard ceiling on paid searches per article. */
   maxSearches: number;
   /**
+   * How many sources may be added to an article. A strong publisher that the
+   * threshold still needs is added over this number.
+   */
+  maxSources: number;
+  /**
    * How old a corroborating source may be before it is discarded.
    *
    * A published article about a typhoon carried a forecast lifted from a
@@ -35,13 +40,16 @@ export type EvidenceCorroborationOptions = {
 export const RUMOUR_TAG = "#rumor";
 
 export const DEFAULT_CORROBORATION_OPTIONS: EvidenceCorroborationOptions = {
-  // Two, not three. Three independent publishers inside a three-search budget
-  // would refuse almost every article -- a threshold nothing can meet is a
-  // switch that turns the feature off while looking like a policy.
+  // Two, not three. Three independent publishers would refuse almost every
+  // article -- a threshold nothing can meet is a switch that turns the feature
+  // off while looking like a policy.
   requiredPublishers: 2,
   // Exa is metered against a $10/month budget, so the ceiling is held here and
-  // not by the model. A search is only ever spent on an article that needs one.
-  maxSearches: 3,
+  // not by the model. Five is all the plan may ask for: at two posts a day and
+  // at most 1.7 cents a search (five pages, text and highlights) that is about
+  // five dollars a month.
+  maxSearches: 5,
+  maxSources: 8,
   maxSourceAgeHours: 72,
 };
 
@@ -74,8 +82,9 @@ export class EvidenceCorroborationService {
     evidence: readonly CorroborationEvidence[];
     /**
      * What the model asked to look up, in its own words. Executed in order and
-     * only until the budget or the threshold runs out -- the model chooses the
-     * questions, this chooses how many get asked.
+     * only until the budget runs out -- the model chooses the questions, this
+     * chooses how many get asked. Reaching the threshold does not end the
+     * round: the other questions still bring detail to write from.
      */
     requests: readonly FactRequest[];
     languageCode: string;
@@ -115,7 +124,6 @@ export class EvidenceCorroborationService {
 
     for (const request of requests) {
       if (searches >= this.options.maxSearches) break;
-      if (strong.size >= this.options.requiredPublishers) break;
       searches += 1;
       let result: CorroborationSearchResult;
       try {
@@ -133,14 +141,16 @@ export class EvidenceCorroborationService {
       }
 
       for (const source of result.sources) {
-        if (strong.size >= this.options.requiredPublishers) break;
         const publisher = publisherOf(source.url);
         // Independent means a DIFFERENT publisher. A second page from the
         // newsroom that published the rumour corroborates nothing.
         if (!publisher || known.has(publisher) || found.has(publisher)) continue;
         // Old enough that its "what happens next" is already in the past.
         if (isStale(source.publishedAt, now(), this.options.maxSourceAgeHours)) continue;
-        if ((source.tier ?? "other") === "strong") strong.add(publisher);
+        const isStrong = (source.tier ?? "other") === "strong";
+        const needed = isStrong && strong.size < this.options.requiredPublishers;
+        if (found.size >= this.options.maxSources && !needed) continue;
+        if (isStrong) strong.add(publisher);
 
         found.set(publisher, {
           url: source.url,

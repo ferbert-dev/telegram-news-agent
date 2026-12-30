@@ -14,6 +14,9 @@ export class ExaDailyFactSearchCapError extends Error {
   }
 }
 
+/** Per source: enough for the passages around a fact, small enough for eight sources in one prompt. */
+const MAX_EXCERPT_CHARACTERS = 2_000;
+
 type DailyCallStore = {
   get(key: string): { date: string; calls: number } | undefined;
   set(key: string, value: { date: string; calls: number }): void;
@@ -106,8 +109,8 @@ export function exaFactSearchPort(
         type: searchType,
         numResults: maxResults,
         contents: {
-          text: { maxCharacters: 2_000 },
-          highlights: { query },
+          text: { maxCharacters: MAX_EXCERPT_CHARACTERS },
+          highlights: { query, maxCharacters: MAX_EXCERPT_CHARACTERS },
         },
       });
 
@@ -117,13 +120,12 @@ export function exaFactSearchPort(
         const url = typeof result?.url === "string" ? result.url : "";
         const tier = url ? tierOf(url) : null;
         if (!url || !tier || seen.has(url)) continue;
-        // The highlight is the passage Exa judged relevant to the query; the
+        // The highlights are the passages Exa judged relevant to the query; the
         // body is the fallback. Either is material the model can write from,
         // and neither has to survive a substring comparison any more.
-        const excerpt =
-          result.highlights?.find((highlight) => Boolean(highlight?.trim()))
-          ?? result.text?.slice(0, 800)
-          ?? "";
+        const highlights = (result.highlights ?? []).filter((highlight) => highlight?.trim());
+        const excerpt = (highlights.length ? highlights.join("\n") : result.text ?? "")
+          .slice(0, MAX_EXCERPT_CHARACTERS);
         if (!excerpt.trim()) continue;
         seen.add(url);
         sources.push({

@@ -215,7 +215,7 @@ test("a fact plan that failed is told apart from one that found nothing", async 
 // --- EvidenceCorroborationService -------------------------------------------
 
 test("failed searches are counted, with their codes, instead of vanishing", async () => {
-  const service = new EvidenceCorroborationService({ requiredPublishers: 2, maxSearches: 3, maxSourceAgeHours: 72 });
+  const service = new EvidenceCorroborationService({ requiredPublishers: 2, maxSearches: 3, maxSources: 8, maxSourceAgeHours: 72 });
   const outcome = await service.corroborate({
     evidence: [{ url: ARTICLE.canonical_url, text: "t", primary: false, verificationStatus: "unverified_community" }],
     requests: [REQUEST, REQUEST, REQUEST],
@@ -233,7 +233,7 @@ test("failed searches are counted, with their codes, instead of vanishing", asyn
 });
 
 test("a round with nothing to ask reports zero failures", async () => {
-  const service = new EvidenceCorroborationService({ requiredPublishers: 2, maxSearches: 3, maxSourceAgeHours: 72 });
+  const service = new EvidenceCorroborationService({ requiredPublishers: 2, maxSearches: 3, maxSources: 8, maxSourceAgeHours: 72 });
   const outcome = await service.corroborate({
     evidence: [],
     requests: [],

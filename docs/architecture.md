@@ -29,10 +29,10 @@ PostgreSQL topic/source registry
   -> tool-free AI editorial curation
   -> direct article extraction
   -> recheck selected full evidence against excluded topics
-  -> grounded draft
+  -> plan of up to five facts to look up, one Exa search each
+  -> grounded draft from the article and the sources found
   -> optional editorial enrichment
-  -> up to three sequential Exa detail searches when facts are missing
-  -> validate direct URL + exact excerpt against the evidence map
+  -> validate every claim's source against the evidence supplied
   -> enriched grounded draft or unchanged baseline fallback
 
 No fresh candidates

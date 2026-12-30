@@ -5,14 +5,12 @@ import { createOpenAiProvider, type OpenAiClient, type OpenAiConfig } from "./op
 import type { AiProviderDescriptor } from "./provider-descriptor.contracts.js";
 
 /**
- * Picked for the free daily tokens OpenAI gives organisations that share data
- * (`docs/operations.md`); the newest models are not in that offer. Chosen here and not
- * in `OPENAI_MODEL`, which only the frozen legacy runtime still reads: a
- * failed release then rolls the models back together with the code.
+ * Both are in the group of models that get 250 thousand free tokens a day in
+ * the owner's account (2026-12-30); no GPT-6 model is.
  */
-export const OPENAI_MAIN_MODEL = "gpt-6.1-sol";
-/** Stronger and five times the price, so only for the rare last edit of an article. */
-export const OPENAI_REFINE_MODEL = "gpt-6-astra";
+export const OPENAI_MAIN_MODEL = "gpt-5.4-2026-03-05";
+/** For the last edit of an article that missed its length twice. */
+export const OPENAI_REFINE_MODEL = "gpt-5.2-2025-12-11";
 
 const OPENAI_REASONING_EFFORTS: ReadonlySet<string> = new Set([
   "none",
@@ -35,7 +33,7 @@ export function getTypedOpenAiProviderConfig(
   }
   return {
     apiKey,
-    model: OPENAI_MAIN_MODEL,
+    model: env.OPENAI_MODEL?.trim() || OPENAI_MAIN_MODEL,
     reasoningEffort,
   };
 }
@@ -46,8 +44,6 @@ export function getTypedOpenAiProviderConfig(
  * deadline; OpenAI recommends `low` for classification and routing.
  */
 const LOW_EFFORT_OPERATIONS: ReadonlySet<unknown> = new Set(["feed_candidate_curation"]);
-
-const REFINE_OPERATION = "editorial_enrichment_refine";
 
 /**
  * For calls that carry a `requestBudget`. The SDK repeats a failed request
@@ -63,16 +59,14 @@ function withoutSdkRetries(client: OpenAiSdkPort): OpenAiSdkPort {
 function createOpenAiAdapter(config: OpenAiConfig, client: OpenAiSdkPort): AiProviderPort {
   const build = (withConfig: OpenAiConfig, withClient: OpenAiSdkPort) =>
     createOpenAiProvider(withConfig, { client: withClient as OpenAiClient });
-  const lowConfig = { ...config, reasoningEffort: "low" };
-  // Models since GPT-6 refuse `none`.
-  const configured = build(config.reasoningEffort === "none" ? lowConfig : config, client);
+  const configured = build(config, client);
+  const lowConfig = config.reasoningEffort === "none" ? config : { ...config, reasoningEffort: "low" };
   const low = build(lowConfig, client);
   const counted = build(lowConfig, withoutSdkRetries(client));
-  // Trimming a finished text is a small job, and this model is a costly one.
-  const refine = build({ ...config, model: OPENAI_REFINE_MODEL, reasoningEffort: "medium" }, client);
+  const refine = build({ ...config, model: OPENAI_REFINE_MODEL }, client);
   const chosenFor = (input: Record<string, unknown>) => {
     if (input.requestBudget) return counted;
-    if (input.usageOperation === REFINE_OPERATION) return refine;
+    if (input.usageOperation === "editorial_enrichment_refine") return refine;
     return LOW_EFFORT_OPERATIONS.has(input.usageOperation) ? low : configured;
   };
   return {

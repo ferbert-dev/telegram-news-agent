@@ -101,15 +101,13 @@ export const DEFAULT_PROVIDER_OPERATION_DEADLINES_MS: Readonly<
 > = {
   openai: {
     feed_candidate_curation: 120_000,
-    // Took 36 seconds on gpt-5.4 and more than 60 on gpt-6.1-sol, both at high
-    // effort on the integration stage; the second plan then came from Gemini.
+    // Took 36 seconds on gpt-5.4 at high effort, too close to the default 60.
     fact_plan: 120_000,
   },
 };
 /**
  * Work that only one provider may do. The last edit of an article goes to
- * OpenAI's strongest model or to nobody: the article in hand is better than
- * what a weaker model would make of it.
+ * OpenAI's second model or to nobody: the owner does not want Gemini here.
  */
 const OPERATION_PROVIDER: Readonly<Record<string, string>> = {
   editorial_enrichment_refine: "openai",

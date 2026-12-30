@@ -44,7 +44,6 @@ EXA_MODEL=
 EXA_DAILY_SEARCH_CAP=20
 EXA_MAX_RESULTS=8
 OPENAI_API_KEY=
-# Read by the legacy runtime only; the typed one names its models in openai.provider.ts.
 OPENAI_MODEL=gpt-5.4-2026-03-05
 OPENAI_REASONING_EFFORT=high
 GEMINI_API_KEY=
@@ -66,14 +65,13 @@ then Gemini. Exa is disabled by default; set `EXA_ENABLED=true`, provide
 news, feed, and article-detail research. Exa performs retrieval only; structured
 generation continues with OpenAI or Gemini because the fallback skips provider
 operations that Exa does not implement.
-The typed runtime writes and searches with `gpt-6.1-sol`. An article that misses
-its length twice goes to `gpt-6-astra` for one last edit, and to no other
-provider. Both names are in `src/ai/providers/openai.provider.ts`. They were
-picked for the free daily tokens OpenAI gives an organisation that shares data
-(250 thousand a day on the lowest tier, tools such as web search excluded);
-third-party lists of December 2026 name both and not the newest models, and the
-account's own data-sharing settings page is what counts. `inspect-production`
-prints whether the key reaches both models and the tokens of each day's answers.
+`OPENAI_MODEL` writes, ranks and plans. An article that misses its length twice
+goes to `gpt-5.2` for one last edit, and to no other provider. Both `gpt-5.4`
+and `gpt-5.2` are among the models with 250 thousand free tokens a day in the
+owner's OpenAI account; its data-sharing settings page is the list that counts,
+and no GPT-6 model is on it. Tools such as web search are never free there.
+`inspect-production` prints whether the key reaches both models and the tokens
+of each day's answers.
 `EXA_DAILY_SEARCH_CAP` is a per-process UTC-day guard, so account-wide quota
 monitoring is still required when more than one process or restart can run.
 When Exa is configured, a failed or capped Exa detail search does not fall
@@ -94,15 +92,16 @@ pipeline can use that publisher's persisted feed summary. GDELT and
 automatically discovered feeds remain reduced-trust web sources until their
 direct article text is fetched.
 
-When the `editorial_enrichment` Labs feature is enabled, the editorial pass may
-request up to three narrowly scoped missing details for one article. Each Exa
-request searches up to five candidate pages in one API call. A second or third
-request is possible only after the previous result has been added to a valid
-regenerated article. Only an exact Exa highlight from a recognized government,
-academic, official, or reputable-news domain is accepted. Every accepted URL
-must appear in both the final draft sources and evidence map; otherwise the bot
-keeps the last fully grounded version. The same daily Exa cap covers feed, news,
-and detail searches.
+Before an article is written, the model names up to five facts to look up. Each
+is one Exa search over up to five pages, and up to 2,000 characters of the relevant
+passages of each page reach the writer. All of them run even when the first
+already confirm the story, because the rest bring detail; at most eight
+publishers are added. At two posts a day and at most 1.7 cents a search that is
+about five dollars a month of the ten in the Exa plan. A source counts as
+confirmation only from a recognized government, academic, official, or
+reputable-news domain. A failed search never stops the article. The daily cap
+is counted for these searches, for article content and for feed and news
+searches separately.
 
 Paid search is reserved for recovery. If feeds and GDELT provide no recent
 candidate, the provider performs one low-context search for official RSS/Atom

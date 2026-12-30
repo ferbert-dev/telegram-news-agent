@@ -179,7 +179,7 @@ export class EditorialEnrichmentService {
 
     // A second attempt only for what a model can correct from feedback: too
     // close to the baseline, or out of range. A third, by the owner's decision,
-    // only when the second is out of range too, and it goes to a stronger model:
+    // only when the second is out of range too, and it goes to a second model:
     // the first one has just shown that it does not count. Every other failure -- a bad schema, an ungrounded citation -- repeats, and
     // paying for it twice buys nothing.
     let retryFeedback = "";

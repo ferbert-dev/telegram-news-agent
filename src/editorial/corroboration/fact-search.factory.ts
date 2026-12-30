@@ -30,7 +30,7 @@ export function buildCorroborationSearchPort(
     dailyCap: config.dailySearchCap,
     quotaKey: createHash("sha256").update(config.apiKey).digest("hex"),
     searchType: config.searchType,
-    maxResults: Math.min(8, config.maxResults),
+    maxResults: Math.min(5, config.maxResults),
     model: config.model,
     usageEvent: exaUsageEvent as never,
   });
