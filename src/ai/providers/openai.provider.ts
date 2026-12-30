@@ -46,6 +46,15 @@ export function getTypedOpenAiProviderConfig(
 const LOW_EFFORT_OPERATIONS: ReadonlySet<unknown> = new Set(["feed_candidate_curation"]);
 
 /**
+ * Writing the article, which gets one step more than a configured `high`: the
+ * owner wants the best text, and the free daily tokens are far from used up.
+ */
+const WRITING_OPERATIONS: ReadonlySet<unknown> = new Set([
+  "editorial_enrichment",
+  "editorial_enrichment_retry",
+]);
+
+/**
  * For calls that carry a `requestBudget`. The SDK repeats a failed request
  * twice on its own, which the budget would not see. Such calls are short
  * classifications too, so they run at `low` effort.
@@ -63,10 +72,14 @@ function createOpenAiAdapter(config: OpenAiConfig, client: OpenAiSdkPort): AiPro
   const lowConfig = config.reasoningEffort === "none" ? config : { ...config, reasoningEffort: "low" };
   const low = build(lowConfig, client);
   const counted = build(lowConfig, withoutSdkRetries(client));
+  const writing = config.reasoningEffort === "high"
+    ? build({ ...config, reasoningEffort: "xhigh" }, client)
+    : configured;
   const refine = build({ ...config, model: OPENAI_REFINE_MODEL }, client);
   const chosenFor = (input: Record<string, unknown>) => {
     if (input.requestBudget) return counted;
     if (input.usageOperation === "editorial_enrichment_refine") return refine;
+    if (WRITING_OPERATIONS.has(input.usageOperation)) return writing;
     return LOW_EFFORT_OPERATIONS.has(input.usageOperation) ? low : configured;
   };
   return {

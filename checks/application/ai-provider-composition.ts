@@ -434,8 +434,8 @@ test("a long operation gets its own deadline, not the default one", async () => 
   await composed.generateStructured({ usageOperation: "editorial_enrichment_refine" });
   await composed.generateStructured({ usageOperation: "source_discovery" });
 
-  assert.equal(deadlines[0], 180_000, "enrichment gets the doubled long deadline");
-  assert.equal(deadlines[1], 180_000, "enrichment retry gets the doubled long deadline");
+  assert.equal(deadlines[0], 290_000, "OpenAI writes the article at xhigh effort");
+  assert.equal(deadlines[1], 290_000, "and its retry too");
   assert.equal(deadlines[2], 120_000, "editorial drafting gets the doubled draft deadline");
   assert.equal(deadlines[3], 180_000, "the third request gets the long deadline too");
   assert.equal(deadlines[4], 60_000, "everything else gets the doubled default");

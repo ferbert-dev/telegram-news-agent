@@ -57,7 +57,7 @@ test("the last edit of an article goes to the second model at the configured eff
     assert.equal(result.model, adapter.modelFor!(input));
   }
   assert.deepEqual(requests.map(({ model, reasoning }) => [model, reasoning.effort]), [
-    ["gpt-5.4-2026-03-05", "high"], ["gpt-5.2-2025-12-11", "high"],
+    ["gpt-5.4-2026-03-05", "xhigh"], ["gpt-5.2-2025-12-11", "high"],
   ]);
 });
 
@@ -69,6 +69,11 @@ test("both models have their price, and production is asked whether it reaches t
     return [price?.inputUsdPerMillion, price?.cachedInputUsdPerMillion, price?.outputUsdPerMillion];
   });
   assert.deepEqual(prices, [[2.5, 0.25, 15], [1.75, 0.175, 14]]);
+});
+
+test("the article is written one step above high, and no other setting is raised", async () => {
+  assert.deepEqual(await effortFor("editorial_enrichment", "high"), ["xhigh"]);
+  assert.deepEqual(await effortFor("editorial_enrichment", "medium"), ["medium"]);
 });
 
 test("a configured effort of none is never raised", async () => {
