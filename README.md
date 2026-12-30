@@ -27,7 +27,7 @@ OpenAI / Gemini / Exa · Oracle Cloud ·
 3. **Reads the whole article**, not the feed snippet, and corroborates its key
    claims with a fact search limited to vetted, recent sources.
 4. **Writes the post** to a fixed editorial shape — a headline and four
-   paragraphs, 185–220 words, exactly one source link.
+   paragraphs, aiming for 185–220 words, exactly one source link.
 5. **Publishes it** — automatically, or after an editor taps *Publish* in a
    private Telegram chat — exactly once, even across crashes and restarts.
 

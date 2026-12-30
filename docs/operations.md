@@ -209,8 +209,10 @@ which `inspect-production` shows in its log tail:
   corroboration did not reach two strong publishers, or the failure kind
   (`provider_failed`, `not_grounded`, `too_short`, …). With `enriched`,
   `too_long`, `too_short` or `too_many_sentences` means that no attempt was
-  within the length limits and the closest one shipped; `reviewer_notes` hold
-  the count. An attempt no longer than the baseline does not ship.
+  within the length limits and the closest one shipped. `reviewer_notes` hold
+  the count, and when the first attempt shipped, `retry_diagnostic` says why the
+  retry did not: its own length, or a failure such as `provider_failed`. An attempt no longer than
+  the baseline, or more than half a limit out of range, does not ship.
 
 When corroboration is configured and the draft's `reviewer_notes` are a JSON
 object, the same summary is stored there under `evidence_corroboration`, next

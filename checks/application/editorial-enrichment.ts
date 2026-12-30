@@ -21,7 +21,7 @@ async function enrich(
   sources: string[],
   claimSources: string[],
   { firstText, secondText, baselineText = HEADLINE, inputs = [] }: {
-    firstText?: string; secondText?: string; baselineText?: string; inputs?: unknown[];
+    firstText?: string; secondText?: string | Error; baselineText?: string; inputs?: unknown[];
   } = {},
 ) {
   const claims = claimSources.map((sourceUrl, index) => ({
@@ -43,18 +43,20 @@ async function enrich(
     evidence: sources.map((url) => ({ url, text: "t" })) as never,
     languageCode: "en",
     generator: {
-      generateStructured: async ({ input }) => ({
-        value: {
+      generateStructured: async ({ input }) => {
+        const text = (inputs.push(input) === 1 ? firstText : secondText) ?? articleText();
+        if (text instanceof Error) throw text;
+        return { value: {
           readerAngle: "angle",
           draft: {
             headline: HEADLINE,
-            telegramText: (inputs.push(input) === 1 ? firstText : secondText) ?? articleText(),
+            telegramText: text,
             claims,
             sourceUrls: [...new Set(claimSources)],
             caveat: "c",
           },
-        },
-      }),
+        } };
+      },
     },
   });
 }
@@ -117,6 +119,7 @@ test("when both attempts are too long, the closer one ships instead of the basel
     assert.equal(inputs.length, 2);
     assert.equal(outcome.attempts, 2);
     assert.equal(outcome.lengthDiagnostic, "too_long: 235 words, maximum 220");
+    assert.equal(outcome.retryDiagnostic, firstText === sentences(19) ? "too_long: 271 words, maximum 220" : null);
     assert.ok(outcome.draft.telegramText.startsWith(sentences(19)));
     assert.deepEqual(outcome.draft.sourceUrls, [PRIMARY]);
   }
@@ -141,4 +144,33 @@ test("a short article ships only when it is longer than the baseline", async () 
   const shorter = await enrich([PRIMARY], [PRIMARY], { ...short, baselineText: sentences(11) });
   assert.equal(shorter.status, "failed");
   if (shorter.status === "failed") assert.match(shorter.diagnostic, /^too_short: 127/u);
+});
+
+test("a failed retry does not cost the article, and its reason is kept", async () => {
+  const outcome = await enrich([PRIMARY], [PRIMARY], {
+    firstText: sentences(19), secondText: new Error("quota"),
+  });
+  assert.equal(outcome.status, "completed", JSON.stringify(outcome));
+  if (outcome.status !== "completed") return;
+  assert.equal(outcome.lengthDiagnostic, "too_long: 235 words, maximum 220");
+  assert.equal(outcome.retryDiagnostic, "provider_failed: quota");
+});
+
+test("an article over both ceilings is judged by the worse miss", async () => {
+  /** Word count close to the limit, but far too many sentences. */
+  const choppy = `${HEADLINE}\n\n${Array(31).fill("It rained there all day again now.").join(" ")}`;
+  const closer = `${HEADLINE}\n\n${Array(23).fill("It rained there all day long again now.").join(" ")}`;
+  const outcome = await enrich([PRIMARY], [PRIMARY], { firstText: choppy, secondText: closer });
+  assert.equal(outcome.status, "completed", JSON.stringify(outcome));
+  if (outcome.status !== "completed") return;
+  assert.equal(outcome.lengthDiagnostic, "too_many_sentences: 23, maximum 22");
+  assert.equal(outcome.retryDiagnostic, null);
+});
+
+test("an article more than half a limit too long does not ship", async () => {
+  const at = (count: number) => enrich([PRIMARY], [PRIMARY], {
+    firstText: sentences(count), secondText: sentences(count),
+  });
+  assert.equal((await at(26)).status, "completed"); // 319 words
+  assert.equal((await at(27)).status, "failed"); // 331 words
 });

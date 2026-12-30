@@ -32,12 +32,12 @@ export type EnrichmentLimits = {
 };
 
 export const DEFAULT_ENRICHMENT_LIMITS: EnrichmentLimits = {
-  // 185 is a floor the published article must clear, by the owner's decision.
+  // 185 to 220 is the owner's range: a target with one corrective retry.
   //
   // Refusing an article over a bound would make posts SHORTER, not longer: the
   // baseline that ships instead runs to about a hundred words. So a draft out of
   // range is told its own word count and asked again, and when the second one
-  // misses too, the closer of the two ships.
+  // misses too, the closer of the two ships if it is not far out.
   minWords: 185,
   maxWords: 220,
   // High enough for short sentences: 200 words in 16 sentences is about 12
@@ -90,10 +90,12 @@ export type EditorialEnrichmentOutcome =
       attempts: number;
       /**
        * Null when the article is within the limits. Otherwise the bound it
-       * misses: no attempt landed in range, and a finished article slightly out
-       * of range is better for the reader than the baseline.
+       * misses: no attempt landed in range, and a finished article up to half
+       * a bound out of range is better for the reader than the baseline.
        */
       lengthDiagnostic: string | null;
+      /** Why the retry did not ship, when the first attempt did although out of range. */
+      retryDiagnostic: string | null;
     }
   | {
       /**

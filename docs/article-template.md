@@ -49,7 +49,8 @@ Paragraphs do not open with a formula such as "For readers…" or "The next test
 is…"; twenty posts in a row did. Simpler wording never changes a fact, a number
 or how certain a claim is.
 
-**185 to 220 words**, aiming for about 200. Never fewer than 185.
+**185 to 220 words**, aiming for about 200. That is the target; the
+exception is below.
 
 Both bounds are corrective, not fatal. A draft outside the range is **handed
 back to the model with its own word count** and asked to edit — keep the angle,
@@ -64,8 +65,9 @@ already grounded, already the right shape, and already carries the detail the
 searches paid for — over a word count. Only one failure is worth rewriting from
 scratch: a draft too close to the baseline, where rewriting is the point.
 
-When the second attempt misses the range too, **the closer of the two ships**,
-as long as it is longer than the baseline. Refusing it would make posts shorter,
+When the second attempt misses the range too, or fails for another reason,
+**the closest one ships**, as long as it is longer than the baseline and at most
+half a limit out of range (330 words). Refusing it would make posts shorter,
 not longer: the baseline runs to about a hundred words. That happened on
 2026-12-30, when both attempts were too long and the channel got a bare summary
 instead of the finished article.

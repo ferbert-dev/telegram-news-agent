@@ -14,6 +14,12 @@ import { countSentences } from "./sentence-count.js";
 import { linklessProse, withSourceBlock } from "../single-source.js";
 import { EDITORIAL_ENRICHMENT_LIMITS } from "./editorial-enrichment.tokens.js";
 
+/**
+ * How far out of range, as a share of the bound, an article may still ship:
+ * up to 330 words or 33 sentences with the default limits.
+ */
+const MAX_LENGTH_MISS = 0.5;
+
 type CompletedOutcome = Extract<EditorialEnrichmentOutcome, { status: "completed" }>;
 
 /** What the saved draft may hold (`TelegramDraft` in `telegram-draft.schema.ts`). */
@@ -338,12 +344,18 @@ export class EditorialEnrichmentService {
         model: generated.model ?? null,
         attempts,
         lengthDiagnostic: lengthFault?.diagnostic ?? null,
+        retryDiagnostic: null,
       };
       if (!lengthFault) return outcome;
 
       lastDiagnostic = lengthFault.diagnostic;
-      // An attempt no longer than the baseline is no better than the baseline.
-      if (publishedWords > baselineWords && (!missed || lengthFault.miss < missed.miss)) {
+      // An attempt no longer than the baseline is no better than the baseline,
+      // and one far out of range is not the post that was asked for.
+      if (
+        publishedWords > baselineWords &&
+        lengthFault.miss <= MAX_LENGTH_MISS &&
+        (!missed || lengthFault.miss < missed.miss)
+      ) {
         missed = { miss: lengthFault.miss, outcome };
       }
       previousAttempt = revisable;
@@ -357,35 +369,39 @@ export class EditorialEnrichmentService {
       }[lengthFault.kind];
     }
 
-    if (missed) return { ...missed.outcome, attempts };
+    if (missed) {
+      return {
+        ...missed.outcome,
+        attempts,
+        retryDiagnostic: missed.outcome.attempts === attempts ? null : lastDiagnostic,
+      };
+    }
     return { status: "failed", diagnostic: lastDiagnostic, attempts };
   }
 
-  /** Which length bound a finished article misses, and by what share of it. */
+  /**
+   * Which length bound a finished article misses, and by what share of it. An
+   * article over both ceilings is named by its words and measured by the worse.
+   */
   private lengthFault(words: number, sentences: number) {
     const { minWords, maxWords, maxSentences } = this.limits;
+    const miss = Math.max(
+      (minWords - words) / minWords,
+      (words - maxWords) / maxWords,
+      (sentences - maxSentences) / maxSentences,
+    );
+    if (miss <= 0) return null;
     if (words < minWords) {
-      return {
-        kind: "too_short" as const,
-        miss: (minWords - words) / minWords,
-        diagnostic: `too_short: ${words} words, minimum ${minWords}`,
-      };
+      return { kind: "too_short", miss, diagnostic: `too_short: ${words} words, minimum ${minWords}` } as const;
     }
     if (words > maxWords) {
-      return {
-        kind: "too_long" as const,
-        miss: (words - maxWords) / maxWords,
-        diagnostic: `too_long: ${words} words, maximum ${maxWords}`,
-      };
+      return { kind: "too_long", miss, diagnostic: `too_long: ${words} words, maximum ${maxWords}` } as const;
     }
-    if (sentences > maxSentences) {
-      return {
-        kind: "too_many_sentences" as const,
-        miss: (sentences - maxSentences) / maxSentences,
-        diagnostic: `too_many_sentences: ${sentences}, maximum ${maxSentences}`,
-      };
-    }
-    return null;
+    return {
+      kind: "too_many_sentences",
+      miss,
+      diagnostic: `too_many_sentences: ${sentences}, maximum ${maxSentences}`,
+    } as const;
   }
 }
 
