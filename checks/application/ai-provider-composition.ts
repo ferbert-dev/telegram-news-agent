@@ -441,8 +441,13 @@ test("a long operation gets its own deadline, not the default one", async () => 
   assert.equal(deadlines[4], 60_000, "everything else gets the doubled default");
 });
 
-for (const usageOperation of ["feed_candidate_curation", "fact_plan"])
-test(`${usageOperation} gets one 120s window on OpenAI while Gemini keeps 60s`, async () => {
+for (const [usageOperation, openaiMs, geminiMs] of [
+  ["feed_candidate_curation", 120_000, 60_000],
+  ["fact_plan", 120_000, 60_000],
+  ["editorial_enrichment", 290_000, 180_000],
+  ["editorial_enrichment_retry", 290_000, 180_000],
+] as const)
+test(`${usageOperation} gets one ${openaiMs} ms window on OpenAI while Gemini gets ${geminiMs}`, async () => {
   const deadlines: number[] = [];
   let clock = 1_700_000_000_000;
   const composed = createFallbackAiProvider([
@@ -476,8 +481,8 @@ test(`${usageOperation} gets one 120s window on OpenAI while Gemini keeps 60s`, 
   );
   assert.deepEqual(
     deadlines,
-    [120_000, 110_000, 100_000, 60_000],
-    "all OpenAI retries share the 120s provider deadline; Gemini starts a fresh 60s window",
+    [openaiMs, openaiMs - 10_000, openaiMs - 20_000, geminiMs],
+    "all OpenAI retries share one provider deadline; Gemini starts a fresh window",
   );
 });
 

@@ -72,7 +72,8 @@ function createOpenAiAdapter(config: OpenAiConfig, client: OpenAiSdkPort): AiPro
   const lowConfig = config.reasoningEffort === "none" ? config : { ...config, reasoningEffort: "low" };
   const low = build(lowConfig, client);
   const counted = build(lowConfig, withoutSdkRetries(client));
-  const writing = config.reasoningEffort === "high"
+  // Not every model accepts `xhigh`, and a refusal would hand the article to Gemini.
+  const writing = config.reasoningEffort === "high" && config.model.startsWith("gpt-5.4")
     ? build({ ...config, reasoningEffort: "xhigh" }, client)
     : configured;
   const refine = build({ ...config, model: OPENAI_REFINE_MODEL }, client);

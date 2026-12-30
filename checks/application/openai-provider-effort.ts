@@ -7,7 +7,7 @@ import { z } from "zod";
 import { OPENAI_MAIN_MODEL, OPENAI_REFINE_MODEL, openaiProviderDescriptor } from "../../src/ai/providers/openai.provider.js";
 import { getOpenAiStandardPricing } from "../../src/telemetry/ai-usage.adapters.js";
 
-async function effortFor(usageOperation: string | undefined, reasoningEffort: string) {
+async function effortFor(usageOperation: string | undefined, reasoningEffort: string, model = "gpt-5.4") {
   const efforts: unknown[] = [];
   const client = {
     responses: {
@@ -18,11 +18,11 @@ async function effortFor(usageOperation: string | undefined, reasoningEffort: st
     },
   };
   const adapter = openaiProviderDescriptor.createAdapter(
-    { apiKey: "test", model: "gpt-5.4", reasoningEffort },
+    { apiKey: "test", model, reasoningEffort },
     client,
   );
   assert.equal(adapter?.name, "openai");
-  assert.equal(adapter?.model, "gpt-5.4");
+  assert.equal(adapter?.model, model);
   await adapter!.generateStructured!({
     systemInstruction: "s", input: {}, schemaName: "x",
     zodSchema: z.object({ ok: z.boolean() }),
@@ -74,6 +74,7 @@ test("both models have their price, and production is asked whether it reaches t
 test("the article is written one step above high, and no other setting is raised", async () => {
   assert.deepEqual(await effortFor("editorial_enrichment", "high"), ["xhigh"]);
   assert.deepEqual(await effortFor("editorial_enrichment", "medium"), ["medium"]);
+  assert.deepEqual(await effortFor("editorial_enrichment", "high", "gpt-5"), ["high"]);
 });
 
 test("a configured effort of none is never raised", async () => {
