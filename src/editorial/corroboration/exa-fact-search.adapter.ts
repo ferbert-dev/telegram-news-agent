@@ -14,7 +14,7 @@ export class ExaDailyFactSearchCapError extends Error {
   }
 }
 
-/** Per source: enough for the passages around a fact, small enough for eight sources in one prompt. */
+/** Per source: enough for the passages around a fact, small enough for a dozen sources in one prompt. */
 const MAX_EXCERPT_CHARACTERS = 2_000;
 
 type DailyCallStore = {

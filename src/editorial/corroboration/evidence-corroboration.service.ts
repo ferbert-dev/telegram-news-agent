@@ -48,7 +48,7 @@ export const DEFAULT_CORROBORATION_OPTIONS: EvidenceCorroborationOptions = {
   // Exa is metered against a $10/month budget, so the ceiling is held here and
   // not by the model. Five is all the plan may ask for. A search costs at most
   // 1.7 cents (five pages, text and highlights); the daily cap is what bounds
-  // the month (`fact-search.factory.ts`).
+  // a day (`fact-search.factory.ts`).
   maxSearches: 5,
   // Two per question.
   maxSources: 10,
@@ -179,10 +179,10 @@ export class EvidenceCorroborationService {
           continue;
         }
         const publisher = publisherOf(source.url) as string;
-        const confirms = source.tier === "strong"
+        const needed = source.tier === "strong"
           && !strong.has(publisher)
           && strong.size < this.options.requiredPublishers;
-        if (found.size >= this.options.maxSources && !confirms) continue;
+        if (found.size >= this.options.maxSources && !needed) continue;
         if (source.tier === "strong") strong.add(publisher);
 
         found.set(source.url, {
@@ -202,6 +202,13 @@ export class EvidenceCorroborationService {
 
     const publishers = [...new Set([...found.keys()].map((url) => publisherOf(url) as string))];
     const strongPublishers = [...strong];
+    // Those that confirm the story come first, because the short draft is
+    // shown only the first few (`legacy-editorial-draft.gateway.ts`).
+    // One page of each: five pages of one newsroom must not push out the second.
+    const sources = [...found.values()];
+    const leading = strongPublishers.map((publisher) =>
+      sources.find(({ url }) => publisherOf(url) === publisher) as CorroborationEvidence);
+    const added = [...new Set([...leading, ...sources])];
 
     // The draft module takes the WEAKEST status in the set, so an original left as
     // `unverified_community` keeps the UNVERIFIED TREND headline and the "could
@@ -232,7 +239,7 @@ export class EvidenceCorroborationService {
         // searching every article -- but the caveat stays, because nothing
         // reached the threshold. Detail is not verification, and until the
         // #rumor tag renders, clearing here would publish a rumour unmarked.
-        evidence: [...evidence, ...found.values()],
+        evidence: [...evidence, ...added],
         searches,
         publishers,
         strongPublishers,
@@ -246,7 +253,7 @@ export class EvidenceCorroborationService {
 
     return {
       status: "corroborated",
-      evidence: [...cleared, ...found.values()],
+      evidence: [...cleared, ...added],
       searches,
       publishers,
       strongPublishers,

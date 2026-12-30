@@ -98,7 +98,8 @@ passages of each page reach the writer. All of them run even when the first
 already confirm the story, because the rest bring detail; the ten places for
 added sources are shared between the questions. A search costs at most 1.7
 cents. Two posts a day make about five dollars a month of the ten in the Exa
-plan; fact searches stop at 15 a day, so no month passes eight. A source counts as
+plan. Each process stops at 15 fact searches a day, about eight dollars a month;
+article content and feed or news searches come on top. A source counts as
 confirmation only from a recognized government, academic, official, or
 reputable-news domain. A failed search never stops the article. The daily cap
 is counted for these searches, for article content and for feed and news

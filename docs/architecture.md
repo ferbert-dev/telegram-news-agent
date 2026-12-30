@@ -63,9 +63,9 @@ Before drafting, the model names up to five facts worth looking up, and each
 becomes one Exa search over up to five pages. The sources found join the
 evidence, shared fairly between the questions. Two independent publishers from
 the government, academic, official or reputable-news lists lift the unverified
-label; any other publisher only adds detail. The draft and the optional
-editorial pass then write from the whole set, and every claim must cite a source
-that was supplied.
+label; any other publisher only adds detail. The short draft is written from the
+first six sources, those that confirm the story among them, and the optional
+editorial pass from all. Every claim must cite a source that was supplied.
 
 A search that fails or hits the daily cap never stops the article: it is written
 from what is there. When Exa is configured, fact searches never fall through to

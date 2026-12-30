@@ -10,6 +10,7 @@ import type {
   CorroborationEvidence,
   FactRequest,
 } from "../../src/editorial/corroboration/evidence-corroboration.contracts.js";
+import { dailyFactSearchCap } from "../../src/editorial/corroboration/fact-search.factory.js";
 import { exaFactSearchPort } from "../../src/editorial/corroboration/exa-fact-search.adapter.js";
 import { tierOf } from "../../src/editorial/corroboration/source-policy.js";
 
@@ -362,6 +363,11 @@ test("sources are capped, but a strong one the threshold still needs gets in", a
 
   assert.equal(outcome.status, "corroborated", "the second newsroom came after the places were gone");
   assert.equal(outcome.evidence.length, rumour.length + DEFAULT_CORROBORATION_OPTIONS.maxSources + 1);
+  // The short draft sees only the first few, so what confirms the story leads.
+  assert.deepEqual(
+    outcome.evidence.slice(rumour.length, rumour.length + 2).map(({ url }) => new URL(url).hostname),
+    ["www.reuters.com", "apnews.com"],
+  );
 });
 
 test("every question's sources reach the article, strong ones first", async () => {
@@ -490,4 +496,9 @@ test("every relevant passage of a page reaches the writer, up to the limit", asy
   );
   const contents = asked[0]?.contents as { highlights: { maxCharacters: number } };
   assert.equal(contents.highlights.maxCharacters, 2_000);
+});
+
+test("fact searches stop at 15 a day, or earlier when so configured", () => {
+  assert.equal(dailyFactSearchCap(24), 15);
+  assert.equal(dailyFactSearchCap(5), 5);
 });
