@@ -73,7 +73,7 @@ picked for the free daily tokens OpenAI gives an organisation that shares data
 (250 thousand a day on the lowest tier, tools such as web search excluded);
 third-party lists of December 2026 name both and not the newest models, and the
 account's own data-sharing settings page is what counts. `inspect-production`
-prints whether the key reaches both models and the tokens used each day.
+prints whether the key reaches both models and the tokens of each day's answers.
 `EXA_DAILY_SEARCH_CAP` is a per-process UTC-day guard, so account-wide quota
 monitoring is still required when more than one process or restart can run.
 When Exa is configured, a failed or capped Exa detail search does not fall

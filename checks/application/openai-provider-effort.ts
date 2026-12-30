@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { z } from "zod";
 
-import { OPENAI_MAIN_MODEL, openaiProviderDescriptor } from "../../src/ai/providers/openai.provider.js";
+import { OPENAI_MAIN_MODEL, OPENAI_REFINE_MODEL, openaiProviderDescriptor } from "../../src/ai/providers/openai.provider.js";
 import { getOpenAiStandardPricing } from "../../src/telemetry/ai-usage.adapters.js";
 
 async function effortFor(usageOperation: string | undefined, reasoningEffort: string) {
@@ -54,11 +55,20 @@ test("the last edit of an article goes to the stronger model at medium effort", 
     const input = { systemInstruction: "s", input: {}, schemaName: "x", zodSchema: z.object({ ok: z.boolean() }), usageOperation };
     const result = await adapter.generateStructured!(input);
     assert.equal(result.model, adapter.modelFor!(input));
-    assert.notEqual(getOpenAiStandardPricing(String(result.model)), null, "its cost is counted");
   }
   assert.deepEqual(requests.map(({ model, reasoning }) => [model, reasoning.effort]), [
     ["gpt-6.1-sol", "high"], ["gpt-6-astra", "medium"],
   ]);
+});
+
+test("both models have their price, and production is asked whether it reaches them", () => {
+  const workflow = readFileSync(new URL("../../.github/workflows/deploy.yml", import.meta.url), "utf8");
+  assert.ok(workflow.includes(`["${OPENAI_MAIN_MODEL}", "${OPENAI_REFINE_MODEL}"]`));
+  const prices = [OPENAI_MAIN_MODEL, OPENAI_REFINE_MODEL].map((model) => {
+    const price = getOpenAiStandardPricing(model);
+    return [price?.inputUsdPerMillion, price?.cachedInputUsdPerMillion, price?.outputUsdPerMillion];
+  });
+  assert.deepEqual(prices, [[2, 0.1, 10], [10, 1, 50]]);
 });
 
 test("an effort of none, which models since GPT-6 refuse, becomes low", async () => {

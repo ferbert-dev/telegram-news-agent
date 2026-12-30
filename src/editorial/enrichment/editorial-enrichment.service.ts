@@ -195,7 +195,6 @@ export class EditorialEnrichmentService {
     // lands in range: on 2026-12-30 the retry was too long, and the channel got the
     // baseline, a summary of about a hundred words, instead of the finished article.
     let missed: { miss: number; outcome: CompletedOutcome } | null = null;
-    /** Who wrote the latest attempt. */
     const targetWords = Math.round((this.limits.minWords + this.limits.maxWords) / 2);
     const baselineWords = proseWordCount(
       withSourceBlock(

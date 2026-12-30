@@ -458,9 +458,11 @@ jobs:
           const reasoning = process.env.OPENAI_REASONING_EFFORT || "medium";
           console.log(`AiConfiguration openai_reasoning=${["none", "low", "medium", "high", "xhigh"].includes(reasoning) ? reasoning : "invalid"}`);
           // Against OpenAI's free daily allowance, which is counted in UTC days.
-          const tokens = await client.query(`select to_char(created_at at time zone 'UTC', 'YYYY-MM-DD') as day, model, sum(input_tokens)::text as input, sum(output_tokens)::text as output from public.ai_usage_events where provider = 'openai' and created_at > now() - interval '7 days' group by 1, 2 order by 1 desc, 2`);
+          // From the attempts, because the usage ledger has no rows for the
+          // editorial pass. A timed-out attempt has no token count.
+          const tokens = await client.query(`select to_char(started_at at time zone 'UTC', 'YYYY-MM-DD') as day, model, count(*)::int as calls, count(*) filter (where input_tokens is null)::int as uncounted, coalesce(sum(input_tokens), 0)::text as input, coalesce(sum(output_tokens), 0)::text as output from public.ai_provider_attempts where provider = 'openai' and started_at >= (date_trunc('day', now() at time zone 'UTC') - interval '6 days') at time zone 'UTC' group by 1, 2 order by 1 desc, 2`);
           if (!tokens.rows.length) console.log("OpenAiTokens (none in 7 days)");
-          for (const r of tokens.rows) console.log(`OpenAiTokens day=${r.day} model=${r.model} input=${r.input} output=${r.output}`);
+          for (const r of tokens.rows) console.log(`OpenAiTokens day=${r.day} model=${r.model} calls=${r.calls} uncounted=${r.uncounted} input=${r.input} output=${r.output}`);
           // The models in src/ai/providers/openai.provider.ts, asked for before
           // a release: a key without access to one fails only at the next run.
           for (const model of ["gpt-6.1-sol", "gpt-6-astra"]) {
