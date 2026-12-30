@@ -3,7 +3,8 @@ import test from "node:test";
 
 import { z } from "zod";
 
-import { openaiProviderDescriptor } from "../../src/ai/providers/openai.provider.js";
+import { OPENAI_MAIN_MODEL, openaiProviderDescriptor } from "../../src/ai/providers/openai.provider.js";
+import { getOpenAiStandardPricing } from "../../src/telemetry/ai-usage.adapters.js";
 
 async function effortFor(usageOperation: string | undefined, reasoningEffort: string) {
   const efforts: unknown[] = [];
@@ -36,8 +37,33 @@ test("ranking candidates runs at low effort, writing keeps the configured one", 
   assert.deepEqual(await effortFor(undefined, "high"), ["high"]);
 });
 
-test("a configured effort of none is never raised", async () => {
-  assert.deepEqual(await effortFor("feed_candidate_curation", "none"), ["none"]);
+test("the last edit of an article goes to the stronger model at medium effort", async () => {
+  const requests: Array<{ model: string; reasoning: { effort: string } }> = [];
+  const client = {
+    responses: {
+      async parse(request: (typeof requests)[number]) {
+        requests.push(request);
+        return { id: "r", output_parsed: { ok: true }, output: [], usage: { input_tokens: 1, output_tokens: 1 } };
+      },
+    },
+  };
+  const adapter = openaiProviderDescriptor.createAdapter(
+    { apiKey: "test", model: OPENAI_MAIN_MODEL, reasoningEffort: "high" }, client,
+  )!;
+  for (const usageOperation of ["editorial_enrichment_retry", "editorial_enrichment_refine"]) {
+    const input = { systemInstruction: "s", input: {}, schemaName: "x", zodSchema: z.object({ ok: z.boolean() }), usageOperation };
+    const result = await adapter.generateStructured!(input);
+    assert.equal(result.model, adapter.modelFor!(input));
+    assert.notEqual(getOpenAiStandardPricing(String(result.model)), null, "its cost is counted");
+  }
+  assert.deepEqual(requests.map(({ model, reasoning }) => [model, reasoning.effort]), [
+    ["gpt-6.1-sol", "high"], ["gpt-6-astra", "medium"],
+  ]);
+});
+
+test("an effort of none, which models since GPT-6 refuse, becomes low", async () => {
+  assert.deepEqual(await effortFor("feed_candidate_curation", "none"), ["low"]);
+  assert.deepEqual(await effortFor("editorial_draft", "none"), ["low"]);
 });
 
 test("only counted work turns off the SDK's own retries", async () => {

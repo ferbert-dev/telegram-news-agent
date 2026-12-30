@@ -36,8 +36,8 @@ export const DEFAULT_ENRICHMENT_LIMITS: EnrichmentLimits = {
   //
   // Refusing an article over a bound would make posts SHORTER, not longer: the
   // baseline that ships instead runs to about a hundred words. So a draft out of
-  // range is told its own word count and asked again, then another model is
-  // asked, and when that misses too, the closest one ships if it is not far out.
+  // range is told its own word count and asked again, then a stronger model
+  // is asked, and when that misses too, the closest one ships if it is not far out.
   minWords: 185,
   maxWords: 220,
   // High enough for short sentences: 200 words in 16 sentences is about 12
@@ -116,8 +116,6 @@ export type EnrichmentGenerationPort = {
     jsonSchema: unknown;
     schemaName: string;
     usageOperation: string;
-    /** The provider to try only after all others. */
-    askLast?: string;
   }): Promise<{
     value?: unknown;
     provider?: string | null;

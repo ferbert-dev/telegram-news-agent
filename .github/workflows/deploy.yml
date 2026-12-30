@@ -457,6 +457,16 @@ jobs:
           for (const r of deliveries.rows) console.log(`CurationDeliveryOutcome trace_id=${r.trace_id ?? "none"} search_run_id=${r.id} outcome=${r.telegram_message_id ? "published" : r.status === "failed" ? "research_failed" : r.draft_status ?? r.status} article=${r.article_id ?? "none"} article_status=${r.article_status ?? "none"} message=${r.telegram_message_id ?? "none"}`);
           const reasoning = process.env.OPENAI_REASONING_EFFORT || "medium";
           console.log(`AiConfiguration openai_reasoning=${["none", "low", "medium", "high", "xhigh"].includes(reasoning) ? reasoning : "invalid"}`);
+          // Against OpenAI's free daily allowance, which is counted in UTC days.
+          const tokens = await client.query(`select to_char(created_at at time zone 'UTC', 'YYYY-MM-DD') as day, model, sum(input_tokens)::text as input, sum(output_tokens)::text as output from public.ai_usage_events where provider = 'openai' and created_at > now() - interval '7 days' group by 1, 2 order by 1 desc, 2`);
+          if (!tokens.rows.length) console.log("OpenAiTokens (none in 7 days)");
+          for (const r of tokens.rows) console.log(`OpenAiTokens day=${r.day} model=${r.model} input=${r.input} output=${r.output}`);
+          // The models in src/ai/providers/openai.provider.ts, asked for before
+          // a release: a key without access to one fails only at the next run.
+          for (const model of ["gpt-6.1-sol", "gpt-6-astra"]) {
+            const status = await fetch(`https://api.openai.com/v1/models/${model}`, { headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY ?? ""}` }, signal: AbortSignal.timeout(10_000) }).then((answer) => answer.status, (error) => error?.name ?? "Error");
+            console.log(`OpenAiModel model=${model} http=${status}`);
+          }
           const decisions = await client.query(`select d.article_id, a.title, d.relation, d.duplicate_of_article_id, d.decision_source, d.reason, d.decided_at from public.article_story_decisions d join public.articles a on a.id = d.article_id order by d.decided_at desc limit 10`);
           if (!decisions.rows.length) console.log("StoryDecision (none)");
           for (const r of decisions.rows) console.log(`StoryDecision article=${r.article_id} relation=${r.relation} duplicate_of=${r.duplicate_of_article_id ?? "none"} source=${r.decision_source} reason=${JSON.stringify(r.reason ?? "none")} title=${JSON.stringify(r.title)} decided=${r.decided_at?.toISOString?.() ?? r.decided_at}`);

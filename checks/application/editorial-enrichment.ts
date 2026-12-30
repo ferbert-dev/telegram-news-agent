@@ -17,15 +17,15 @@ function articleText(): string {
   return [HEADLINE, ...Array(4).fill(paragraph)].join("\n\n");
 }
 
-type Call = { usageOperation: string; askLast?: string };
+type Call = { usageOperation: string };
 
 async function enrich(
   sources: string[],
   claimSources: string[],
-  { firstText, secondText, thirdText, baselineText = HEADLINE, inputs = [], calls = [], similar = [], writers = [] }: {
+  { firstText, secondText, thirdText, baselineText = HEADLINE, inputs = [], calls = [], similar = [] }: {
     firstText?: string; secondText?: string | Error; thirdText?: string | Error; calls?: Call[];
-    /** Per request: whether it is too close to the baseline, and who wrote it. */
-    similar?: boolean[]; writers?: string[]; baselineText?: string; inputs?: unknown[];
+    /** Per request: whether it is too close to the baseline. */
+    similar?: boolean[]; baselineText?: string; inputs?: unknown[];
   } = {},
 ) {
   const claims = claimSources.map((sourceUrl, index) => ({
@@ -49,11 +49,11 @@ async function enrich(
     evidence: sources.map((url) => ({ url, text: "t" })) as never,
     languageCode: "en",
     generator: {
-      generateStructured: async ({ input, usageOperation, askLast }) => {
-        calls.push({ usageOperation, askLast });
+      generateStructured: async ({ input, usageOperation }) => {
+        calls.push({ usageOperation });
         const text = [firstText, secondText, thirdText][inputs.push(input) - 1] ?? articleText();
         if (text instanceof Error) throw text;
-        return { provider: writers[calls.length - 1] ?? "openai", value: {
+        return { provider: "openai", value: {
           readerAngle: "angle",
           draft: {
             headline: HEADLINE,
@@ -195,7 +195,7 @@ test("a refusal names the bound that was missed most", async () => {
   }
 });
 
-test("after two misses another model is asked to edit the latest attempt", async () => {
+test("after two misses the refine request is asked to edit the latest attempt", async () => {
   const calls: Call[] = [];
   const inputs: unknown[] = [];
   const outcome = await enrich([PRIMARY], [PRIMARY], {
@@ -206,9 +206,9 @@ test("after two misses another model is asked to edit the latest attempt", async
   assert.equal(outcome.lengthDiagnostic, null);
   assert.equal(outcome.attempts, 3);
   assert.deepEqual(calls, [
-    { usageOperation: "editorial_enrichment", askLast: undefined },
-    { usageOperation: "editorial_enrichment_retry", askLast: undefined },
-    { usageOperation: "editorial_enrichment_refine", askLast: "openai" },
+    { usageOperation: "editorial_enrichment" },
+    { usageOperation: "editorial_enrichment_retry" },
+    { usageOperation: "editorial_enrichment_refine" },
   ]);
   const { previousAttempt } = inputs[2] as { previousAttempt: { telegramText: string } };
   assert.ok(previousAttempt.telegramText.startsWith(sentences(19)));
@@ -222,14 +222,6 @@ test("a third request that fails leaves the closest attempt", async () => {
   if (outcome.status !== "completed") return;
   assert.equal(outcome.lengthDiagnostic, "too_long: 235 words, maximum 220");
   assert.equal(outcome.retryDiagnostic, "provider_failed: quota");
-});
-
-test("the third request avoids whoever wrote the latest attempt", async () => {
-  const calls: Call[] = [];
-  await enrich([PRIMARY], [PRIMARY], {
-    firstText: sentences(22), secondText: sentences(19), writers: ["openai", "gemini"], calls,
-  });
-  assert.equal(calls[2]?.askLast, "gemini");
 });
 
 test("an article too close to the baseline is not asked for a third time", async () => {

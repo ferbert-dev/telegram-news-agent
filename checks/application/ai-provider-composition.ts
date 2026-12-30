@@ -406,7 +406,7 @@ test("a long operation gets its own deadline, not the default one", async () => 
   // the prompt driving them was being rewritten.
   const deadlines: number[] = [];
   const provider = {
-    name: "slow",
+    name: "openai",
     model: "m",
     async generateStructured() {
       return { value: {}, usageEvents: [] };
@@ -432,7 +432,7 @@ test("a long operation gets its own deadline, not the default one", async () => 
   await composed.generateStructured({ usageOperation: "editorial_enrichment_retry" });
   await composed.generateStructured({ usageOperation: "editorial_draft" });
   await composed.generateStructured({ usageOperation: "editorial_enrichment_refine" });
-  await composed.generateStructured({ usageOperation: "feed_candidate_curation" });
+  await composed.generateStructured({ usageOperation: "source_discovery" });
 
   assert.equal(deadlines[0], 180_000, "enrichment gets the doubled long deadline");
   assert.equal(deadlines[1], 180_000, "enrichment retry gets the doubled long deadline");
@@ -480,26 +480,29 @@ test("OpenAI curation gets one 120s provider window while Gemini keeps 60s", asy
   );
 });
 
-test("a provider named in askLast is tried only after the others", async () => {
+test("the last edit of an article goes to OpenAI only, under the model it really uses", async () => {
   const asked: string[] = [];
-  let geminiFails = false;
+  const started: unknown[] = [];
   const provider = (name: string) => ({
     name,
-    model: "m",
-    async generateStructured(input: Record<string, unknown>) {
-      assert.equal("askLast" in input, false, "the adapters never see it");
+    model: "main",
+    modelFor: (input: Record<string, unknown>) =>
+      input.usageOperation === "editorial_enrichment_refine" ? "strong" : null,
+    async generateStructured() {
       asked.push(name);
-      if (name === "gemini" && geminiFails) throw new Error("invalid answer");
-      return { provider: name, value: {}, usageEvents: [] };
+      throw new Error("invalid answer");
     },
   });
-  const composed = createFallbackAiProvider(
-    [provider("openai"), provider("gemini")] as never,
-    { log: { warn() {} } },
-  );
-  await composed.generateStructured({});
-  await composed.generateStructured({ askLast: "openai" });
-  geminiFails = true;
-  await composed.generateStructured({ askLast: "openai" });
-  assert.deepEqual(asked, ["openai", "gemini", "gemini", "openai"]);
+  const composed = createFallbackAiProvider([provider("gemini"), provider("openai")] as never, {
+    log: { warn() {} },
+    attemptRepository: {
+      async startAiProviderAttempt(input: { model: unknown }) { started.push(input.model); },
+      async completeAiProviderAttempt() {},
+    } as never,
+  });
+  await assert.rejects(composed.generateStructured({ usageOperation: "editorial_enrichment_refine" }));
+  assert.deepEqual(asked, ["openai"]);
+  await assert.rejects(composed.generateStructured({ usageOperation: "editorial_enrichment_retry" }));
+  assert.deepEqual(asked, ["openai", "gemini", "openai"]);
+  assert.deepEqual(started, ["strong", "main", "main"]);
 });

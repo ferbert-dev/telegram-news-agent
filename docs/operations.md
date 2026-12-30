@@ -44,6 +44,7 @@ EXA_MODEL=
 EXA_DAILY_SEARCH_CAP=20
 EXA_MAX_RESULTS=8
 OPENAI_API_KEY=
+# Read by the legacy runtime only; the typed one names its models in openai.provider.ts.
 OPENAI_MODEL=gpt-5.4-2026-03-05
 OPENAI_REASONING_EFFORT=high
 GEMINI_API_KEY=
@@ -65,6 +66,14 @@ then Gemini. Exa is disabled by default; set `EXA_ENABLED=true`, provide
 news, feed, and article-detail research. Exa performs retrieval only; structured
 generation continues with OpenAI or Gemini because the fallback skips provider
 operations that Exa does not implement.
+The typed runtime writes and searches with `gpt-6.1-sol`. An article that misses
+its length twice goes to `gpt-6-astra` for one last edit, and to no other
+provider. Both names are in `src/ai/providers/openai.provider.ts`. They were
+picked for the free daily tokens OpenAI gives an organisation that shares data
+(250 thousand a day on the lowest tier, tools such as web search excluded);
+third-party lists of December 2026 name both and not the newest models, and the
+account's own data-sharing settings page is what counts. `inspect-production`
+prints whether the key reaches both models and the tokens used each day.
 `EXA_DAILY_SEARCH_CAP` is a per-process UTC-day guard, so account-wide quota
 monitoring is still required when more than one process or restart can run.
 When Exa is configured, a failed or capped Exa detail search does not fall

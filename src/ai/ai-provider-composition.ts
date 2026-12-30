@@ -103,6 +103,14 @@ export const DEFAULT_PROVIDER_OPERATION_DEADLINES_MS: Readonly<
     feed_candidate_curation: 120_000,
   },
 };
+/**
+ * Work that only one provider may do. The last edit of an article goes to
+ * OpenAI's strongest model or to nobody: the article in hand is better than
+ * what a weaker model would make of it.
+ */
+const OPERATION_PROVIDER: Readonly<Record<string, string>> = {
+  editorial_enrichment_refine: "openai",
+};
 const FALLBACK_PROVIDER_ATTEMPTS = 3;
 
 /**
@@ -344,6 +352,7 @@ export function createFallbackAiProvider(
     const started = now();
     const attemptController = controller ?? new AbortController();
     const semanticOperation = typeof input.usageOperation === "string" ? input.usageOperation : operation;
+    const model = provider.modelFor?.(input) ?? provider.model ?? null;
     const parentSignal = isAbortSignal(input.signal) ? input.signal : null;
     throwIfAborted(parentSignal);
     const onParentAbort = () => attemptController.abort(parentSignal?.reason);
@@ -351,7 +360,7 @@ export function createFallbackAiProvider(
     const attemptInput = { ...(input as Record<string, unknown>), signal: attemptController.signal };
     await persistStartAiProviderAttempt(attemptRepository, {
       id, correlationId, operation: semanticOperation, provider: provider.name,
-      model: provider.model ?? null, attemptNumber, startedAt: started.toISOString(),
+      model, attemptNumber, startedAt: started.toISOString(),
     }, log as Required<AiProviderLogger>);
     let timeoutId: unknown;
     let methodPromise: Promise<AiProviderResult> | undefined;
@@ -402,7 +411,7 @@ export function createFallbackAiProvider(
         correlationId,
         operation: semanticOperation,
         provider: provider.name,
-        model: provider.model ?? null,
+        model,
         attemptNumber,
         latencyMs,
         errorCode: classifyProviderError(error),
@@ -481,16 +490,11 @@ export function createFallbackAiProvider(
     event: "ai_provider_failed", operation, provider: provider.name, error_code: classifyProviderError(error),
   }));
 
-  // `askLast` names a provider to try only after all others, for a caller that
-  // wants another model's answer.
-  const execute = async (
-    operation: AiProviderOperation,
-    { askLast, ...input }: Record<string, unknown>,
-  ) => {
-    // `sort` is stable, so the others keep their configured order.
-    const ordered = [...available].sort(
-      (left, right) => Number(left.name === askLast) - Number(right.name === askLast),
-    );
+  const execute = async (operation: AiProviderOperation, input: Record<string, unknown>) => {
+    const only = typeof input.usageOperation === "string"
+      ? OPERATION_PROVIDER[input.usageOperation]
+      : undefined;
+    const ordered = only ? available.filter(({ name }) => name === only) : available;
     const errors: unknown[] = [];
     const correlationId = typeof input.traceId === "string" ? input.traceId : newAttemptId();
     const parentSignal = isAbortSignal(input.signal) ? input.signal : null;
