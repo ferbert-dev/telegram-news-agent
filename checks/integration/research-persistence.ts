@@ -7,6 +7,7 @@ import { Pool } from "pg";
 import { createDrizzleDatabase } from "../../src/database/drizzle-client.js";
 import { ResearchIngestionRepository } from "../../src/database/repositories/research-ingestion-repository.js";
 import { SourcesRepository } from "../../src/database/repositories/sources-repository.js";
+import { StoryDeduplicationRepository } from "../../src/database/repositories/story-deduplication-repository.js";
 
 const enabled = process.env.RUN_DATABASE_INTEGRATION === "1";
 const connectionString =
@@ -283,10 +284,13 @@ test(
   { skip: !enabled || !connectionString },
   async () => {
     const pool = new Pool({ connectionString, max: 2 });
-    const repository = new ResearchIngestionRepository(pool, createDrizzleDatabase(pool));
+    const database = createDrizzleDatabase(pool);
+    const repository = new ResearchIngestionRepository(pool, database);
     const ids: string[] = [];
-    // What V8 says about a page that is not JSON: it quotes the page.
-    const bad = "Unexpected token '<', \"<p>\u0000 \ud83d\" is not valid JSON";
+    let articleId: string | null = null;
+    const suffix = randomUUID();
+    const bad = "page \u0000 \ud83d";
+    const clean = "page  \ufffd";
     try {
       const run = await repository.startSearchRun({ query: `unstorable ${randomUUID()}`, metadata: { note: bad } });
       ids.push(run.id);
@@ -296,13 +300,35 @@ test(
       });
       assert.equal(finished.status, "completed");
       assert.deepEqual(finished.metadata, {
-        feed_errors: [{ source_id: "s", error: "Unexpected token '<', \"<p> \ufffd\" is not valid JSON" }],
+        feed_errors: [{ source_id: "s", error: clean }],
       });
+
+      const article = await repository.createOrResumeArticleCandidate({
+        source_id: null, search_run_id: run.id, canonical_url: `https://unstorable.test/${suffix}`,
+        title: bad, author: bad, published_at: null, content_hash: suffix, metadata: { summary: bad },
+      });
+      assert.ok(article);
+      articleId = article.id;
+      assert.deepEqual([article.title, article.author, article.metadata.summary], [clean, clean, clean]);
+      const raw = await repository.saveRawContent({
+        article_id: article.id, content: bad, content_hash: suffix, metadata: { note: bad },
+      });
+      assert.deepEqual([raw.content, raw.metadata], [clean, { note: clean }]);
+      const decision = await new StoryDeduplicationRepository(pool, database).recordStoryDedupDecision({
+        articleId: article.id, storyFingerprint: suffix, relation: "distinct", reason: bad,
+        decisionSource: "ai", metadata: { note: bad },
+      });
+      assert.equal(decision.reason, clean);
+      const rejected = await repository.transitionArticle(article.id, "discovered", "rejected", {
+        title: bad, author: bad, metadata: { note: bad },
+      });
+      assert.deepEqual([rejected.title, rejected.author, rejected.metadata], [clean, clean, { note: clean }]);
 
       const failing = await repository.startSearchRun({ query: `unstorable ${randomUUID()}` });
       ids.push(failing.id);
       assert.equal((await repository.failSearchRun(failing.id, new Error(bad))).status, "failed");
     } finally {
+      if (articleId) await pool.query("delete from public.articles where id = $1", [articleId]);
       await pool.query("delete from public.search_runs where id = any($1::uuid[])", [ids]);
       await pool.end();
     }

@@ -1,8 +1,8 @@
 /**
  * PostgreSQL refuses a NUL character in any text, and half of a surrogate pair
- * in JSON. Both can arrive from outside: a `JSON.parse` error quotes a piece of
- * the page it was given, and a text cut at a fixed length can end inside an
- * emoji. One such character in the notes of a search used to fail the whole run.
+ * in JSON. Both can arrive from outside: the XML parser quotes 50 characters
+ * around a broken tag of a feed, which can cut an emoji in two. One such
+ * character in the notes of a search failed the whole run.
  */
 export function storable<T>(value: T): T {
   if (typeof value === "string") {

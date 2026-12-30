@@ -2,6 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { QueryResultRow } from "pg";
 
 import type { DrizzleDatabase } from "../drizzle-client.js";
+import { storable } from "../storable-text.js";
 
 type DrizzleTransaction = Parameters<
   Parameters<DrizzleDatabase["transaction"]>[0]
@@ -152,7 +153,7 @@ export abstract class RepositorySupport {
     executor: DrizzleExecutor = this.database,
   ): Promise<T[]> {
     const result = await this.operation(operation, () =>
-      executor.execute(functionQuery(definition, parameters)),
+      executor.execute(functionQuery(definition, storable(parameters))),
     );
     return result.rows as T[];
   }

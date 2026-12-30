@@ -170,7 +170,7 @@ export class ResearchIngestionRepository
     const rows = await this.functionRows(
       "Create or resume article candidate",
       createOrResumeArticleCandidateFunction,
-      storable([
+      [
         source_id,
         search_run_id,
         canonical_url,
@@ -179,7 +179,7 @@ export class ResearchIngestionRepository
         published_at,
         content_hash,
         metadata ?? {},
-      ]),
+      ],
     );
     const row = this.optionalOne(rows, "Create or resume article candidate");
     return row === null ? null : mapArticleRow(row);
@@ -274,7 +274,7 @@ export class ResearchIngestionRepository
       updates.canonicalUrl = changes.canonical_url;
     }
     if (changes.title !== undefined) updates.title = storable(changes.title);
-    if (changes.author !== undefined) updates.author = changes.author;
+    if (changes.author !== undefined) updates.author = storable(changes.author);
     if (changes.published_at !== undefined) {
       updates.publishedAt =
         changes.published_at === null

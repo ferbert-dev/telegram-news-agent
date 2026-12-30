@@ -69,6 +69,12 @@ class RepositoryProbe extends RepositorySupport {
 
 const fakePool = { query() {} } as unknown as Pool;
 
+test("function arguments lose the characters PostgreSQL refuses", async () => {
+  const rendered: RenderedQuery[] = [];
+  await new RepositoryProbe({ query() {} } as unknown as Pool, fakeDatabase(rendered)).claim("a\u0000 \ud83d");
+  assert.deepEqual(rendered[0].params, ["a \ufffd"]);
+});
+
 test("function wrappers validate identifiers and keep values parameterized", async () => {
   assert.throws(
     () =>

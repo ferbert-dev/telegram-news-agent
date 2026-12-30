@@ -12,6 +12,7 @@ import type {
   StoryRelation,
 } from "../../story-deduplication/story-deduplication.contracts.js";
 import { DRIZZLE_DB, PG_POOL } from "../database.tokens.js";
+import { storable } from "../storable-text.js";
 import type { DrizzleDatabase } from "../drizzle-client.js";
 import { publishedPosts } from "../schema/editorial.js";
 import { articles } from "../schema/research.js";
@@ -166,10 +167,12 @@ export class StoryDeduplicationRepository
     relation: storyRelation,
     duplicateOfArticleId = null,
     confidence = null,
-    reason = null,
+    reason: givenReason = null,
     decisionSource: source,
-    metadata = {},
+    metadata: givenMetadata = {},
   }: RecordStoryDecisionInput): Promise<StoryDecisionRow> {
+    const reason = storable(givenReason);
+    const metadata = storable(givenMetadata);
     const values: typeof articleStoryDecisions.$inferInsert = {
       articleId,
       storyFingerprint,
