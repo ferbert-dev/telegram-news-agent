@@ -103,6 +103,10 @@ export const DEFAULT_PROVIDER_OPERATION_DEADLINES_MS: Readonly<
     feed_candidate_curation: 120_000,
     // Took 36 seconds on gpt-5.4 at high effort, too close to the default 60.
     fact_plan: 120_000,
+    // Written at `xhigh` effort. Node's fetch gives up on a silent answer after
+    // 300 seconds, so more than this would change nothing.
+    editorial_enrichment: 290_000,
+    editorial_enrichment_retry: 290_000,
   },
 };
 /**
