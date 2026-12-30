@@ -441,7 +441,8 @@ test("a long operation gets its own deadline, not the default one", async () => 
   assert.equal(deadlines[4], 60_000, "everything else gets the doubled default");
 });
 
-test("OpenAI curation gets one 120s provider window while Gemini keeps 60s", async () => {
+for (const usageOperation of ["feed_candidate_curation", "fact_plan"])
+test(`${usageOperation} gets one 120s window on OpenAI while Gemini keeps 60s`, async () => {
   const deadlines: number[] = [];
   let clock = 1_700_000_000_000;
   const composed = createFallbackAiProvider([
@@ -470,7 +471,7 @@ test("OpenAI curation gets one 120s provider window while Gemini keeps 60s", asy
   });
 
   assert.equal(
-    (await composed.generateStructured({ usageOperation: "feed_candidate_curation" })).provider,
+    (await composed.generateStructured({ usageOperation })).provider,
     "gemini",
   );
   assert.deepEqual(
