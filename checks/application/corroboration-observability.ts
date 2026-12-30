@@ -78,6 +78,8 @@ function gateway(options: {
   corroboration?: unknown;
   lines: Array<Record<string, unknown>>;
   enrichCalls?: { count: number };
+  /** How many evidence items each step was given. */
+  shown?: { draft?: number; enrichment?: number };
   lengthDiagnostic?: string;
   retryDiagnostic?: string;
   reviewerNotes?: string | null;
@@ -110,7 +112,8 @@ function gateway(options: {
           }
         : {}),
       enrichment: {
-        async enrich() {
+        async enrich(request: { evidence: readonly unknown[] }) {
+          if (options.shown) options.shown.enrichment = request.evidence.length;
           if (options.enrichCalls) options.enrichCalls.count += 1;
           return {
             status: "completed" as const,
@@ -128,7 +131,8 @@ function gateway(options: {
       } as never,
       log: options.log ?? { info: (line: unknown) => options.lines.push(JSON.parse(String(line))) },
     },
-    (async () => {
+    (async (request: { evidence: readonly unknown[] }) => {
+      if (options.shown) options.shown.draft = request.evidence.length;
       if (options.draftError) throw options.draftError;
       return {
       draft: { telegramText: "baseline" },
@@ -210,6 +214,27 @@ test("a fact plan that failed is told apart from one that found nothing", async 
 
   // plan() is unchanged for existing callers: still [] on failure, never a throw.
   assert.deepEqual(await service.plan(planInput(async () => { throw new TimeoutError("x"); })), []);
+});
+
+test("the short draft sees the six sources it can hold, the editorial pass sees all", async () => {
+  const shown: { draft?: number; enrichment?: number } = {};
+  await gateway({
+    lines: [],
+    shown,
+    factPlan: { async planWithOutcome() { return { requests: [REQUEST], outcome: "requests", errorCode: null }; } },
+    corroboration: {
+      async corroborate() {
+        return {
+          status: "corroborated",
+          evidence: Array.from({ length: 11 }, (_, i) => ({
+            url: `https://s${i}.example/a`, text: "t", primary: false, verificationStatus: "web_source",
+          })),
+          searches: 5, usageEvents: [],
+        };
+      },
+    },
+  }).generate(unverifiedInput());
+  assert.deepEqual(shown, { draft: 6, enrichment: 11 });
 });
 
 // --- EvidenceCorroborationService -------------------------------------------

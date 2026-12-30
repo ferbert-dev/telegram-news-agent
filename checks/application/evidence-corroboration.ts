@@ -348,23 +348,50 @@ test("one strong publisher is not two, and the story stays uncleared", async () 
 });
 
 test("sources are capped, but a strong one the threshold still needs gets in", async () => {
-  const weak = Array.from({ length: 10 }, (_, i) => `https://weak${i}.example/a`);
+  const weak = (question: number) =>
+    Array.from({ length: 5 }, (_, i) => `https://weak${question}${i}.example/a`);
   const outcome = await service().corroborate({
     evidence: rumour,
     requests,
     languageCode: "en",
     search: listSearch([
-      weak,
-      ["https://www.reuters.com/world/c", "https://apnews.com/article/d", "https://www.bbc.com/news/e"],
+      ["https://www.reuters.com/a", "https://www.reuters.com/b", "https://www.reuters.com/c", "https://apnews.com/d"],
+      weak(1), weak(2), weak(3), weak(4),
     ]),
   });
 
-  assert.equal(outcome.status, "corroborated");
-  assert.deepEqual(outcome.status === "corroborated" ? outcome.publishers : null, [
-    ...weak.slice(0, DEFAULT_CORROBORATION_OPTIONS.maxSources).map((url) => new URL(url).hostname),
-    "reuters.com",
-    "apnews.com",
+  assert.equal(outcome.status, "corroborated", "the second newsroom came after the places were gone");
+  assert.equal(outcome.evidence.length, rumour.length + DEFAULT_CORROBORATION_OPTIONS.maxSources + 1);
+});
+
+test("every question's sources reach the article, strong ones first", async () => {
+  const pages = [1, 2, 3, 4, 5].map((question) => [
+    ...[1, 2, 3, 4].map((page) => `https://q${question}p${page}.example/a`),
+    "https://www.reuters.com/world/same",
   ]);
+  let call = 0;
+  const outcome = await service().corroborate({
+    evidence: rumour,
+    requests,
+    languageCode: "en",
+    search: {
+      async find() {
+        call += 1;
+        return {
+          sources: pages[call - 1]!.map((url) => ({
+            url, title: "t", excerpt: `passage ${call}`, tier: tierOf(url) ?? ("other" as const),
+          })),
+        };
+      },
+    },
+  });
+
+  const added = outcome.evidence.slice(rumour.length);
+  assert.equal(added[0]?.url, "https://www.reuters.com/world/same");
+  assert.equal(added[0]?.text, [1, 2, 3, 4, 5].map((n) => `passage ${n}`).join("\n"));
+  for (const question of [1, 2, 3, 4, 5]) {
+    assert.ok(added.some(({ url }) => url.startsWith(`https://q${question}p`)), `question ${question}`);
+  }
 });
 
 test("a source older than the window is discarded, however relevant it is", async () => {

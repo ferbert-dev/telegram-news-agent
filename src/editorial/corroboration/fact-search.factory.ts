@@ -7,6 +7,12 @@ import type { CorroborationSearchPort } from "./evidence-corroboration.contracts
 import { exaFactSearchPort } from "./exa-fact-search.adapter.js";
 
 /**
+ * Three articles a day. A search costs at most 1.7 cents, so a month of full
+ * days stays under 8 of the 10 dollars in the Exa plan.
+ */
+const MAX_DAILY_FACT_SEARCHES = 15;
+
+/**
  * Builds the corroboration search port when Exa is configured, and nothing
  * otherwise, so the caller falls back to the provider cascade.
  *
@@ -27,7 +33,7 @@ export function buildCorroborationSearchPort(
   const config = getExaConfig(env);
   if (!config) return null;
   return exaFactSearchPort(new Exa(config.apiKey) as never, {
-    dailyCap: config.dailySearchCap,
+    dailyCap: Math.min(MAX_DAILY_FACT_SEARCHES, config.dailySearchCap),
     quotaKey: createHash("sha256").update(config.apiKey).digest("hex"),
     searchType: config.searchType,
     maxResults: Math.min(5, config.maxResults),

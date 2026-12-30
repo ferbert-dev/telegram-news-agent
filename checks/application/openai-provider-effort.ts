@@ -63,7 +63,7 @@ test("the last edit of an article goes to the second model at the configured eff
 
 test("both models have their price, and production is asked whether it reaches them", () => {
   const workflow = readFileSync(new URL("../../.github/workflows/deploy.yml", import.meta.url), "utf8");
-  assert.ok(workflow.includes(`["${OPENAI_MAIN_MODEL}", "${OPENAI_REFINE_MODEL}"]`));
+  assert.ok(workflow.includes(`[process.env.OPENAI_MODEL?.trim() || "${OPENAI_MAIN_MODEL}", "${OPENAI_REFINE_MODEL}"]`));
   const prices = [OPENAI_MAIN_MODEL, OPENAI_REFINE_MODEL].map((model) => {
     const price = getOpenAiStandardPricing(model);
     return [price?.inputUsdPerMillion, price?.cachedInputUsdPerMillion, price?.outputUsdPerMillion];

@@ -4,6 +4,7 @@ import type {
   CorroborationEvidence,
   CorroborationOutcome,
   CorroborationSearchResult,
+  CorroborationSource,
   FactRequest,
   CorroborationSearchPort,
 } from "./evidence-corroboration.contracts.js";
@@ -45,11 +46,12 @@ export const DEFAULT_CORROBORATION_OPTIONS: EvidenceCorroborationOptions = {
   // off while looking like a policy.
   requiredPublishers: 2,
   // Exa is metered against a $10/month budget, so the ceiling is held here and
-  // not by the model. Five is all the plan may ask for: at two posts a day and
-  // at most 1.7 cents a search (five pages, text and highlights) that is about
-  // five dollars a month.
+  // not by the model. Five is all the plan may ask for. A search costs at most
+  // 1.7 cents (five pages, text and highlights); the daily cap is what bounds
+  // the month (`fact-search.factory.ts`).
   maxSearches: 5,
-  maxSources: 8,
+  // Two per question.
+  maxSources: 10,
   maxSourceAgeHours: 72,
 };
 
@@ -112,7 +114,10 @@ export class EvidenceCorroborationService {
     const known = new Set(
       evidence.map((item) => publisherOf(item.url)).filter(Boolean),
     );
+    /** By address: two pages of one newsroom are two sources and one publisher. */
     const found = new Map<string, CorroborationEvidence>();
+    /** Per question, what its search found that may be used. */
+    const answers: CorroborationSource[][] = [];
     // Only strong publishers count towards the threshold. Everything else is
     // detail: the article may use it and attribute it, and it does not decide
     // whether the story is verified.
@@ -140,26 +145,50 @@ export class EvidenceCorroborationService {
         continue;
       }
 
-      for (const source of result.sources) {
-        const publisher = publisherOf(source.url);
-        // Independent means a DIFFERENT publisher. A second page from the
-        // newsroom that published the rumour corroborates nothing.
-        if (!publisher || known.has(publisher) || found.has(publisher)) continue;
-        // Old enough that its "what happens next" is already in the past.
-        if (isStale(source.publishedAt, now(), this.options.maxSourceAgeHours)) continue;
-        const isStrong = (source.tier ?? "other") === "strong";
-        const needed = isStrong && strong.size < this.options.requiredPublishers;
-        if (found.size >= this.options.maxSources && !needed) continue;
-        if (isStrong) strong.add(publisher);
+      answers.push(
+        result.sources
+          .filter((source) => {
+            const publisher = publisherOf(source.url);
+            // Independent means a DIFFERENT publisher. A second page from the
+            // newsroom that published the rumour corroborates nothing.
+            return publisher && !known.has(publisher)
+              // Old enough that its "what happens next" is already in the past.
+              && !isStale(source.publishedAt, now(), this.options.maxSourceAgeHours);
+          })
+          .sort((left, right) => Number(right.tier === "strong") - Number(left.tier === "strong")),
+      );
+    }
 
-        found.set(publisher, {
+    // One source per question in turn, strong publishers first. Taken in the
+    // order they arrived, the first two questions would fill every place and
+    // the other searches would be paid for and dropped.
+    const rounds = Math.max(0, ...answers.map((sources) => sources.length));
+    for (let round = 0; round < rounds; round += 1) {
+      for (const sources of answers) {
+        const source = sources[round];
+        if (!source) continue;
+        // `text`, the field name the rest of the pipeline uses. The excerpt
+        // is what the search actually read; the title is a poor substitute
+        // and is used only so an item is never added with nothing readable
+        // in it, which is the state that broke enrichment.
+        const text = source.excerpt?.trim() || source.title?.trim() || "";
+        const same = found.get(source.url);
+        if (same) {
+          // The same page answers another question with another passage.
+          if (!same.text?.includes(text)) same.text = `${same.text}\n${text}`;
+          continue;
+        }
+        const publisher = publisherOf(source.url) as string;
+        const confirms = source.tier === "strong"
+          && !strong.has(publisher)
+          && strong.size < this.options.requiredPublishers;
+        if (found.size >= this.options.maxSources && !confirms) continue;
+        if (source.tier === "strong") strong.add(publisher);
+
+        found.set(source.url, {
           url: source.url,
           title: source.title ?? null,
-          // `text`, the field name the rest of the pipeline uses. The excerpt
-          // is what the search actually read; the title is a poor substitute
-          // and is used only so an item is never added with nothing readable
-          // in it, which is the state that broke enrichment.
-          text: source.excerpt?.trim() || source.title?.trim() || "",
+          text,
           // Handed to the model as well as used here, so it can see how old a
           // detail is before repeating it as current.
           publishedAt: source.publishedAt ?? null,
@@ -171,7 +200,7 @@ export class EvidenceCorroborationService {
       }
     }
 
-    const publishers = [...found.keys()];
+    const publishers = [...new Set([...found.keys()].map((url) => publisherOf(url) as string))];
     const strongPublishers = [...strong];
 
     // The draft module takes the WEAKEST status in the set, so an original left as
@@ -211,7 +240,7 @@ export class EvidenceCorroborationService {
         searchErrors: [...searchErrors],
         usageEvents,
         tag: RUMOUR_TAG,
-        reason: `Found ${strong.size} strong and ${found.size - strong.size} other publisher(s); ${this.options.requiredPublishers} strong required`,
+        reason: `Found ${strong.size} strong and ${publishers.length - strong.size} other publisher(s); ${this.options.requiredPublishers} strong required`,
       };
     }
 
