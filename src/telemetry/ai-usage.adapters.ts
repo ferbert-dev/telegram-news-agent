@@ -36,18 +36,10 @@ const WEB_SEARCH_CALL_USD = 10 / 1_000;
 
 const OPENAI_STANDARD_PRICING = Object.freeze([
   {
-    match: /^gpt-6-astra(?:-|$)/,
-    input: 10,
-    cachedInput: 1,
-    output: 50,
-    source: "openai-models-2026-12",
-  },
-  {
-    match: /^gpt-6\.1-sol(?:-|$)/,
-    input: 2,
-    cachedInput: 0.1,
-    output: 10,
-    source: "openai-models-2026-12",
+    match: /^gpt-5\.2(?:-\d{4}|$)/,
+    input: 1.75,
+    cachedInput: 0.175,
+    output: 14,
   },
   {
     match: /^gpt-5\.6-sol(?:-|$)/,
@@ -104,7 +96,7 @@ export function getOpenAiStandardPricing(model: string | null | undefined) {
     webSearchUsdPerCall: WEB_SEARCH_CALL_USD,
     tier: "standard",
     context: "short",
-    source: pricing.source ?? "openai-pricing-2026-08-07",
+    source: "openai-pricing-2026-08-07",
   } as const);
 }
 

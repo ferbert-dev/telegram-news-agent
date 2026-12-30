@@ -750,7 +750,11 @@ export class LegacyEditorialDraftGateway implements EditorialDraftGateway {
         model: this.dependencies.model,
         repository: generationRepository,
         article: input.article,
-        evidence: corroboratedEvidence,
+        // A draft holds six sources and is refused for a seventh, so it is not
+        // shown more. The editorial pass gets them all and trims its answer.
+        evidence: corroborationAddedSources
+          ? corroboratedEvidence.slice(0, Math.max(6, input.evidence.length))
+          : corroboratedEvidence,
         // Opted in HERE, and only when this gateway actually added sources.
         //
         // baseline-draft.ts refuses a draft when `!allowUnverified && hasNonPrimary`,

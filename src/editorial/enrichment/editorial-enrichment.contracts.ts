@@ -36,7 +36,7 @@ export const DEFAULT_ENRICHMENT_LIMITS: EnrichmentLimits = {
   //
   // Refusing an article over a bound would make posts SHORTER, not longer: the
   // baseline that ships instead runs to about a hundred words. So a draft out of
-  // range is told its own word count and asked again, then a stronger model
+  // range is told its own word count and asked again, then a second model
   // is asked, and when that misses too, the closest one ships if it is not far out.
   minWords: 185,
   maxWords: 220,

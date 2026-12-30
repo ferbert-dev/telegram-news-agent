@@ -38,7 +38,7 @@ test("ranking candidates runs at low effort, writing keeps the configured one", 
   assert.deepEqual(await effortFor(undefined, "high"), ["high"]);
 });
 
-test("the last edit of an article goes to the stronger model at medium effort", async () => {
+test("the last edit of an article goes to the second model at the configured effort", async () => {
   const requests: Array<{ model: string; reasoning: { effort: string } }> = [];
   const client = {
     responses: {
@@ -57,23 +57,22 @@ test("the last edit of an article goes to the stronger model at medium effort", 
     assert.equal(result.model, adapter.modelFor!(input));
   }
   assert.deepEqual(requests.map(({ model, reasoning }) => [model, reasoning.effort]), [
-    ["gpt-6.1-sol", "high"], ["gpt-6-astra", "medium"],
+    ["gpt-5.4-2026-03-05", "high"], ["gpt-5.2-2025-12-11", "high"],
   ]);
 });
 
 test("both models have their price, and production is asked whether it reaches them", () => {
   const workflow = readFileSync(new URL("../../.github/workflows/deploy.yml", import.meta.url), "utf8");
-  assert.ok(workflow.includes(`["${OPENAI_MAIN_MODEL}", "${OPENAI_REFINE_MODEL}"]`));
+  assert.ok(workflow.includes(`[process.env.OPENAI_MODEL?.trim() || "${OPENAI_MAIN_MODEL}", "${OPENAI_REFINE_MODEL}"]`));
   const prices = [OPENAI_MAIN_MODEL, OPENAI_REFINE_MODEL].map((model) => {
     const price = getOpenAiStandardPricing(model);
     return [price?.inputUsdPerMillion, price?.cachedInputUsdPerMillion, price?.outputUsdPerMillion];
   });
-  assert.deepEqual(prices, [[2, 0.1, 10], [10, 1, 50]]);
+  assert.deepEqual(prices, [[2.5, 0.25, 15], [1.75, 0.175, 14]]);
 });
 
-test("an effort of none, which models since GPT-6 refuse, becomes low", async () => {
-  assert.deepEqual(await effortFor("feed_candidate_curation", "none"), ["low"]);
-  assert.deepEqual(await effortFor("editorial_draft", "none"), ["low"]);
+test("a configured effort of none is never raised", async () => {
+  assert.deepEqual(await effortFor("feed_candidate_curation", "none"), ["none"]);
 });
 
 test("only counted work turns off the SDK's own retries", async () => {

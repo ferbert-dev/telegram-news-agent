@@ -29,10 +29,10 @@ PostgreSQL topic/source registry
   -> tool-free AI editorial curation
   -> direct article extraction
   -> recheck selected full evidence against excluded topics
-  -> grounded draft
+  -> plan of up to five facts to look up, one Exa search each
+  -> grounded draft from the article and the sources found
   -> optional editorial enrichment
-  -> up to three sequential Exa detail searches when facts are missing
-  -> validate direct URL + exact excerpt against the evidence map
+  -> validate every claim's source against the evidence supplied
   -> enriched grounded draft or unchanged baseline fallback
 
 No fresh candidates
@@ -59,25 +59,17 @@ for a passing reason, such as an AI outage, is retried without that article.
 
 ### Editorial Research
 
-The optional editorial pass starts from the already grounded draft and source
-evidence. It may identify one material missing fact, but it cannot browse
-unboundedly. The provider-neutral `searchFact` contract permits at most three
-sequential search attempts per article. Exa retrieves up to five candidate
-pages per call and returns at most one accepted fact from each call. A later
-search is allowed only after the prior fact is present in a valid regenerated
-draft and evidence map.
+Before drafting, the model names up to five facts worth looking up, and each
+becomes one Exa search over up to five pages. The sources found join the
+evidence, shared fairly between the questions. Two independent publishers from
+the government, academic, official or reputable-news lists lift the unverified
+label; any other publisher only adds detail. The short draft is written from the
+first six sources, those that confirm the story among them, and the optional
+editorial pass from all. Every claim must cite a source that was supplied.
 
-Exa evidence is fail-closed. The adapter accepts only a direct HTTP source from
-a conservatively classified government, academic, official, or reputable-news
-domain, and it copies an exact Exa highlight rather than generating a factual
-paraphrase. The existing editorial evidence map validates the final claims. If
-search is capped, unavailable, weak, duplicated, or omitted by regeneration,
-the last fully grounded draft remains publishable and no further search is
-attempted. A similarity retry must retain every accepted supplemental source.
-OpenAI or Gemini still performs structured editorial generation; Exa only
-supplies retrieval evidence. When Exa is configured, its fact-search operation
-is fail-closed and never falls through to a paid OpenAI or Gemini web search
-after an Exa error or daily-cap rejection.
+A search that fails or hits the daily cap never stops the article: it is written
+from what is there. When Exa is configured, fact searches never fall through to
+a paid OpenAI or Gemini web search.
 
 ### Story Deduplication
 

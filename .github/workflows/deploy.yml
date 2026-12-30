@@ -465,7 +465,7 @@ jobs:
           for (const r of tokens.rows) console.log(`OpenAiTokens day=${r.day} model=${r.model} calls=${r.calls} uncounted=${r.uncounted} input=${r.input} output=${r.output}`);
           // The models in src/ai/providers/openai.provider.ts, asked for before
           // a release: a key without access to one fails only at the next run.
-          for (const model of ["gpt-6.1-sol", "gpt-6-astra"]) {
+          for (const model of [process.env.OPENAI_MODEL?.trim() || "gpt-5.4-2026-03-05", "gpt-5.2-2025-12-11"]) {
             const status = await fetch(`https://api.openai.com/v1/models/${model}`, { headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY ?? ""}` }, signal: AbortSignal.timeout(10_000) }).then((answer) => answer.status, (error) => error?.name ?? "Error");
             console.log(`OpenAiModel model=${model} http=${status}`);
           }

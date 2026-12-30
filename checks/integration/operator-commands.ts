@@ -7,8 +7,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { Pool } from "pg";
 
-import { OPENAI_MAIN_MODEL } from "../../src/ai/providers/openai.provider.js";
-
 const enabled = process.env.RUN_DATABASE_INTEGRATION === "1";
 const connectionString =
   process.env.DATABASE_TEST_URL ?? process.env.DATABASE_URL;
@@ -288,7 +286,7 @@ test(
 
         const answer = (relation: string) => ({
           env: {
-            OPENAI_API_KEY: "test", OPENAI_MODEL: OPENAI_MAIN_MODEL,
+            OPENAI_API_KEY: "test",
             FAKE_TOPIC_RELATION: relation,
             FAKE_TELEGRAM: "reject",
           },
@@ -340,7 +338,7 @@ test(
         const host = `news-${suffix}.example.com`;
         const news = {
           FAKE_NEWS_HOST: host,
-          OPENAI_API_KEY: "test", OPENAI_MODEL: OPENAI_MAIN_MODEL,
+          OPENAI_API_KEY: "test",
           AI_PROVIDER_ORDER: "openai",
         };
         const { rows: sources } = await pool.query<{ id: string }>(

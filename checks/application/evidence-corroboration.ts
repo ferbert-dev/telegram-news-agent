@@ -10,6 +10,8 @@ import type {
   CorroborationEvidence,
   FactRequest,
 } from "../../src/editorial/corroboration/evidence-corroboration.contracts.js";
+import { dailyFactSearchCap } from "../../src/editorial/corroboration/fact-search.factory.js";
+import { exaFactSearchPort } from "../../src/editorial/corroboration/exa-fact-search.adapter.js";
 import { tierOf } from "../../src/editorial/corroboration/source-policy.js";
 
 const service = () =>
@@ -29,6 +31,8 @@ const requests: FactRequest[] = [
   { query: "second", reason: "r", expectedClaim: "c" },
   { query: "third", reason: "r", expectedClaim: "c" },
   { query: "fourth", reason: "r", expectedClaim: "c" },
+  { query: "fifth", reason: "r", expectedClaim: "c" },
+  { query: "sixth", reason: "r", expectedClaim: "c" },
 ];
 
 // One call, zero or one source -- what our AI searchFact can return.
@@ -113,7 +117,7 @@ test("a primary-source article is searched too, and keeps its status", async () 
 });
 
 test("the model's own queries are used, in its order, and only up to the budget", async () => {
-  const search = factSearch([null, null, null, null]);
+  const search = factSearch([]);
   const outcome = await service().corroborate({
     evidence: rumour,
     requests,
@@ -122,12 +126,12 @@ test("the model's own queries are used, in its order, and only up to the budget"
   });
 
   // The model chooses the questions; the budget chooses how many get asked.
-  assert.deepEqual(search.seen, ["first", "second", "third"]);
+  assert.deepEqual(search.seen, ["first", "second", "third", "fourth", "fifth"]);
   assert.equal(outcome.searches, DEFAULT_CORROBORATION_OPTIONS.maxSearches);
   assert.equal(outcome.status, "uncorroborated");
 });
 
-test("two independent publishers clear the story, and searching stops there", async () => {
+test("two independent publishers clear the story, and the other questions are still asked", async () => {
   const search = factSearch([
     "https://www.reuters.com/world/a",
     "https://apnews.com/article/b",
@@ -141,9 +145,9 @@ test("two independent publishers clear the story, and searching stops there", as
   });
 
   assert.equal(outcome.status, "corroborated");
-  // Stopped at two: the threshold is a stopping condition, not a quota to burn.
-  assert.equal(outcome.searches, 2);
-  assert.deepEqual(outcome.publishers, ["reuters.com", "apnews.com"]);
+  // The threshold lifts the caveat. The rest of the budget buys detail.
+  assert.equal(outcome.searches, 5);
+  assert.deepEqual(outcome.publishers, ["reuters.com", "apnews.com", "third.example"]);
 
   if (outcome.status !== "corroborated") return;
   // Every original must leave unverified_community behind: the draft module takes the
@@ -151,7 +155,7 @@ test("two independent publishers clear the story, and searching stops there", as
   assert.ok(
     outcome.evidence.every((item) => item.verificationStatus !== "unverified_community"),
   );
-  assert.equal(outcome.evidence.length, 3);
+  assert.equal(outcome.evidence.length, 4);
 });
 
 test("more pages from the same publisher are one source, not two", async () => {
@@ -226,8 +230,8 @@ test("a search that throws spends its budget and does not retry the same questio
     },
   });
 
-  assert.deepEqual(seen, ["first", "second", "third"]);
-  assert.equal(outcome.searches, 3);
+  assert.deepEqual(seen, ["first", "second", "third", "fourth", "fifth"]);
+  assert.equal(outcome.searches, 5);
   assert.equal(outcome.status, "uncorroborated");
 });
 
@@ -237,15 +241,14 @@ test("a provider that returns a list can clear a story in one search", async () 
   ]);
   const outcome = await service().corroborate({
     evidence: rumour,
-    requests,
+    requests: requests.slice(0, 1),
     languageCode: "en",
     search,
   });
 
   assert.equal(outcome.status, "corroborated");
-  // One question, two independent publishers. On a metered budget this is the
-  // difference between three articles a day and six -- and it is why the port
-  // returns a list rather than the single fact our own searchFact gives.
+  // One question, two independent publishers: this is why the port returns a
+  // list rather than the single fact our own searchFact gives.
   assert.equal(outcome.searches, 1);
   assert.deepEqual(search.seen, ["first"]);
 });
@@ -345,30 +348,56 @@ test("one strong publisher is not two, and the story stays uncleared", async () 
   assert.equal(outcome.evidence.length, rumour.length + 2, "both still supply detail");
 });
 
-test("searching stops once two strong publishers agree, not once two are found", async () => {
-  // The budget guard follows the tier that matters. Stopping on any two would
-  // spend the story's whole budget on publishers that cannot clear it.
-  const seen: string[] = [];
+test("sources are capped, but a strong one the threshold still needs gets in", async () => {
+  const weak = (question: number) =>
+    Array.from({ length: 5 }, (_, i) => `https://weak${question}${i}.example/a`);
   const outcome = await service().corroborate({
     evidence: rumour,
     requests,
     languageCode: "en",
-    search: listSearch(
-      [
-        ["https://www.miamiherald.com/news/a"],
-        ["https://www.cnn.com/2026/09/b"],
-        ["https://www.reuters.com/world/c", "https://apnews.com/article/d"],
-      ],
-      seen,
-    ),
+    search: listSearch([
+      ["https://www.reuters.com/a", "https://www.reuters.com/b", "https://www.reuters.com/c", "https://apnews.com/d"],
+      weak(1), weak(2), weak(3), weak(4),
+    ]),
   });
 
-  assert.equal(outcome.status, "corroborated");
+  assert.equal(outcome.status, "corroborated", "the second newsroom came after the places were gone");
+  assert.equal(outcome.evidence.length, rumour.length + DEFAULT_CORROBORATION_OPTIONS.maxSources + 1);
+  // The short draft sees only the first few, so what confirms the story leads.
   assert.deepEqual(
-    outcome.status === "corroborated" ? outcome.strongPublishers : null,
-    ["reuters.com", "apnews.com"],
+    outcome.evidence.slice(rumour.length, rumour.length + 2).map(({ url }) => new URL(url).hostname),
+    ["www.reuters.com", "apnews.com"],
   );
-  assert.equal(seen.length, 3, "it kept searching while only weak sources had answered");
+});
+
+test("every question's sources reach the article, strong ones first", async () => {
+  const pages = [1, 2, 3, 4, 5].map((question) => [
+    ...[1, 2, 3, 4].map((page) => `https://q${question}p${page}.example/a`),
+    "https://www.reuters.com/world/same",
+  ]);
+  let call = 0;
+  const outcome = await service().corroborate({
+    evidence: rumour,
+    requests,
+    languageCode: "en",
+    search: {
+      async find() {
+        call += 1;
+        return {
+          sources: pages[call - 1]!.map((url) => ({
+            url, title: "t", excerpt: `passage ${call}`, tier: tierOf(url) ?? ("other" as const),
+          })),
+        };
+      },
+    },
+  });
+
+  const added = outcome.evidence.slice(rumour.length);
+  assert.equal(added[0]?.url, "https://www.reuters.com/world/same");
+  assert.equal(added[0]?.text, [1, 2, 3, 4, 5].map((n) => `passage ${n}`).join("\n"));
+  for (const question of [1, 2, 3, 4, 5]) {
+    assert.ok(added.some(({ url }) => url.startsWith(`https://q${question}p`)), `question ${question}`);
+  }
 });
 
 test("a source older than the window is discarded, however relevant it is", async () => {
@@ -443,4 +472,33 @@ test("a source with no date is kept, and the pipeline can see it has none", asyn
     null,
     "and it reaches the model marked as undated, so the date can be judged there too",
   );
+});
+
+test("every relevant passage of a page reaches the writer, up to the limit", async () => {
+  const asked: Array<Record<string, unknown>> = [];
+  const port = exaFactSearchPort({
+    async search(_query, options) {
+      asked.push(options ?? {});
+      return {
+        results: [
+          { url: "https://a.example/1", highlights: ["First.", " ", "Second."], text: "Body" },
+          { url: "https://b.example/1", highlights: [], text: "Body" },
+          { url: "https://c.example/1", highlights: ["h".repeat(3_000)] },
+          { url: "https://d.example/1" },
+        ],
+      };
+    },
+  }, { dailyCap: 1, quotaKey: "excerpts", capStore: new Map(), usageEvent: () => null });
+  const { sources } = await port.find(requests[0]!, { languageCode: "en" });
+  assert.deepEqual(
+    sources.map(({ excerpt }) => excerpt),
+    ["First.\nSecond.", "Body", "h".repeat(2_000)],
+  );
+  const contents = asked[0]?.contents as { highlights: { maxCharacters: number } };
+  assert.equal(contents.highlights.maxCharacters, 2_000);
+});
+
+test("fact searches stop at 15 a day, or earlier when so configured", () => {
+  assert.equal(dailyFactSearchCap(24), 15);
+  assert.equal(dailyFactSearchCap(5), 5);
 });

@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { createOpenAiProvider as createLegacy, getOpenAiConfig } from "../../src/openai-provider.js";
 import { createOpenAiProvider as createTyped, type OpenAiClient } from "../../src/ai/providers/openai.adapter.js";
-import { getTypedOpenAiProviderConfig, OPENAI_MAIN_MODEL, openaiProviderDescriptor } from "../../src/ai/providers/openai.provider.js";
+import { getTypedOpenAiProviderConfig, openaiProviderDescriptor } from "../../src/ai/providers/openai.provider.js";
 
 /**
  * Runs the frozen `src/openai-provider.js` beside its typed version: same requests
@@ -204,7 +204,7 @@ test("fact search: a fact counts only when the search really returned its page",
   }
 });
 
-test("the settings are read the same way, except the model", () => {
+test("the settings are read the same way", () => {
   const attempt = (read: (env: NodeJS.ProcessEnv) => unknown, env: NodeJS.ProcessEnv) => {
     try {
       return read(env);
@@ -221,10 +221,7 @@ test("the settings are read the same way, except the model", () => {
     { OPENAI_API_KEY: "key", OPENAI_MODEL: " ", OPENAI_REASONING_EFFORT: " " },
     { OPENAI_API_KEY: "key", OPENAI_REASONING_EFFORT: "minimal" },
   ] as NodeJS.ProcessEnv[]) {
-    // Only the legacy runtime takes the model from the environment.
-    const legacy = attempt(getOpenAiConfig, env) as Record<string, unknown> | null;
-    const expected = legacy && "model" in legacy ? { ...legacy, model: OPENAI_MAIN_MODEL } : legacy;
-    assert.deepEqual(attempt(getTypedOpenAiProviderConfig, env), expected, JSON.stringify(env));
+    assert.deepEqual(attempt(getTypedOpenAiProviderConfig, env), attempt(getOpenAiConfig, env), JSON.stringify(env));
   }
 });
 

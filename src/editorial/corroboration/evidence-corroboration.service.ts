@@ -4,6 +4,7 @@ import type {
   CorroborationEvidence,
   CorroborationOutcome,
   CorroborationSearchResult,
+  CorroborationSource,
   FactRequest,
   CorroborationSearchPort,
 } from "./evidence-corroboration.contracts.js";
@@ -16,6 +17,11 @@ export type EvidenceCorroborationOptions = {
   requiredPublishers: number;
   /** Hard ceiling on paid searches per article. */
   maxSearches: number;
+  /**
+   * How many sources may be added to an article. A strong publisher that the
+   * threshold still needs is added over this number.
+   */
+  maxSources: number;
   /**
    * How old a corroborating source may be before it is discarded.
    *
@@ -35,13 +41,17 @@ export type EvidenceCorroborationOptions = {
 export const RUMOUR_TAG = "#rumor";
 
 export const DEFAULT_CORROBORATION_OPTIONS: EvidenceCorroborationOptions = {
-  // Two, not three. Three independent publishers inside a three-search budget
-  // would refuse almost every article -- a threshold nothing can meet is a
-  // switch that turns the feature off while looking like a policy.
+  // Two, not three. Three independent publishers would refuse almost every
+  // article -- a threshold nothing can meet is a switch that turns the feature
+  // off while looking like a policy.
   requiredPublishers: 2,
   // Exa is metered against a $10/month budget, so the ceiling is held here and
-  // not by the model. A search is only ever spent on an article that needs one.
-  maxSearches: 3,
+  // not by the model. Five is all the plan may ask for. A search costs at most
+  // 1.7 cents (five pages, text and highlights); the daily cap is what bounds
+  // a day (`fact-search.factory.ts`).
+  maxSearches: 5,
+  // Two per question.
+  maxSources: 10,
   maxSourceAgeHours: 72,
 };
 
@@ -74,8 +84,9 @@ export class EvidenceCorroborationService {
     evidence: readonly CorroborationEvidence[];
     /**
      * What the model asked to look up, in its own words. Executed in order and
-     * only until the budget or the threshold runs out -- the model chooses the
-     * questions, this chooses how many get asked.
+     * only until the budget runs out -- the model chooses the questions, this
+     * chooses how many get asked. Reaching the threshold does not end the
+     * round: the other questions still bring detail to write from.
      */
     requests: readonly FactRequest[];
     languageCode: string;
@@ -103,7 +114,10 @@ export class EvidenceCorroborationService {
     const known = new Set(
       evidence.map((item) => publisherOf(item.url)).filter(Boolean),
     );
+    /** By address: two pages of one newsroom are two sources and one publisher. */
     const found = new Map<string, CorroborationEvidence>();
+    /** Per question, what its search found that may be used. */
+    const answers: CorroborationSource[][] = [];
     // Only strong publishers count towards the threshold. Everything else is
     // detail: the article may use it and attribute it, and it does not decide
     // whether the story is verified.
@@ -115,7 +129,6 @@ export class EvidenceCorroborationService {
 
     for (const request of requests) {
       if (searches >= this.options.maxSearches) break;
-      if (strong.size >= this.options.requiredPublishers) break;
       searches += 1;
       let result: CorroborationSearchResult;
       try {
@@ -132,24 +145,50 @@ export class EvidenceCorroborationService {
         continue;
       }
 
-      for (const source of result.sources) {
-        if (strong.size >= this.options.requiredPublishers) break;
-        const publisher = publisherOf(source.url);
-        // Independent means a DIFFERENT publisher. A second page from the
-        // newsroom that published the rumour corroborates nothing.
-        if (!publisher || known.has(publisher) || found.has(publisher)) continue;
-        // Old enough that its "what happens next" is already in the past.
-        if (isStale(source.publishedAt, now(), this.options.maxSourceAgeHours)) continue;
-        if ((source.tier ?? "other") === "strong") strong.add(publisher);
+      answers.push(
+        result.sources
+          .filter((source) => {
+            const publisher = publisherOf(source.url);
+            // Independent means a DIFFERENT publisher. A second page from the
+            // newsroom that published the rumour corroborates nothing.
+            return publisher && !known.has(publisher)
+              // Old enough that its "what happens next" is already in the past.
+              && !isStale(source.publishedAt, now(), this.options.maxSourceAgeHours);
+          })
+          .sort((left, right) => Number(right.tier === "strong") - Number(left.tier === "strong")),
+      );
+    }
 
-        found.set(publisher, {
+    // One source per question in turn, strong publishers first. Taken in the
+    // order they arrived, the first two questions would fill every place and
+    // the other searches would be paid for and dropped.
+    const rounds = Math.max(0, ...answers.map((sources) => sources.length));
+    for (let round = 0; round < rounds; round += 1) {
+      for (const sources of answers) {
+        const source = sources[round];
+        if (!source) continue;
+        // `text`, the field name the rest of the pipeline uses. The excerpt
+        // is what the search actually read; the title is a poor substitute
+        // and is used only so an item is never added with nothing readable
+        // in it, which is the state that broke enrichment.
+        const text = source.excerpt?.trim() || source.title?.trim() || "";
+        const same = found.get(source.url);
+        if (same) {
+          // The same page answers another question with another passage.
+          if (!same.text?.includes(text)) same.text = `${same.text}\n${text}`;
+          continue;
+        }
+        const publisher = publisherOf(source.url) as string;
+        const needed = source.tier === "strong"
+          && !strong.has(publisher)
+          && strong.size < this.options.requiredPublishers;
+        if (found.size >= this.options.maxSources && !needed) continue;
+        if (source.tier === "strong") strong.add(publisher);
+
+        found.set(source.url, {
           url: source.url,
           title: source.title ?? null,
-          // `text`, the field name the rest of the pipeline uses. The excerpt
-          // is what the search actually read; the title is a poor substitute
-          // and is used only so an item is never added with nothing readable
-          // in it, which is the state that broke enrichment.
-          text: source.excerpt?.trim() || source.title?.trim() || "",
+          text,
           // Handed to the model as well as used here, so it can see how old a
           // detail is before repeating it as current.
           publishedAt: source.publishedAt ?? null,
@@ -161,8 +200,15 @@ export class EvidenceCorroborationService {
       }
     }
 
-    const publishers = [...found.keys()];
+    const publishers = [...new Set([...found.keys()].map((url) => publisherOf(url) as string))];
     const strongPublishers = [...strong];
+    // Those that confirm the story come first, because the short draft is
+    // shown only the first few (`legacy-editorial-draft.gateway.ts`).
+    // One page of each: five pages of one newsroom must not push out the second.
+    const sources = [...found.values()];
+    const leading = strongPublishers.map((publisher) =>
+      sources.find(({ url }) => publisherOf(url) === publisher) as CorroborationEvidence);
+    const added = [...new Set([...leading, ...sources])];
 
     // The draft module takes the WEAKEST status in the set, so an original left as
     // `unverified_community` keeps the UNVERIFIED TREND headline and the "could
@@ -193,7 +239,7 @@ export class EvidenceCorroborationService {
         // searching every article -- but the caveat stays, because nothing
         // reached the threshold. Detail is not verification, and until the
         // #rumor tag renders, clearing here would publish a rumour unmarked.
-        evidence: [...evidence, ...found.values()],
+        evidence: [...evidence, ...added],
         searches,
         publishers,
         strongPublishers,
@@ -201,13 +247,13 @@ export class EvidenceCorroborationService {
         searchErrors: [...searchErrors],
         usageEvents,
         tag: RUMOUR_TAG,
-        reason: `Found ${strong.size} strong and ${found.size - strong.size} other publisher(s); ${this.options.requiredPublishers} strong required`,
+        reason: `Found ${strong.size} strong and ${publishers.length - strong.size} other publisher(s); ${this.options.requiredPublishers} strong required`,
       };
     }
 
     return {
       status: "corroborated",
-      evidence: [...cleared, ...found.values()],
+      evidence: [...cleared, ...added],
       searches,
       publishers,
       strongPublishers,
