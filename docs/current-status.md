@@ -31,13 +31,14 @@ earlier runs their post. The model wrote 7 sentences where the limit is 5, was
 told so, and wrote 7 again (#319). The article was set aside, and the same run
 published the next one, full and enriched, to the test channel. Since v2.2.32
 (#321) an answer refused only for its length is handed back to the model to be
-cut. Two runs on the integration stage published with it, but both first answers
-were accepted, so an answer that got better on the second question has not been
-seen live yet.
+cut. Seen live in the
+[trial of v2.2.33](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52714878010)
+on the integration stage: a first draft of 6 sentences was refused and handed
+back, and the second one was accepted and published.
 Since v2.2.33 a finished article that misses 185-220 words no longer gives way to
 the short baseline: after two misses another model is asked to edit it (#325),
 and then the closest attempt ships, up to 330 words (#324). The trial on the
-integration stage published a full article that fitted at once, so the third
+integration stage published an enriched article that fitted at once, so the third
 request and an article out of range are covered by tests only.
 Refusing a draft with an invented source is covered by tests only. The editorial pass checks the
 word count itself, not through this validator. Also covered by tests only: sending an article back for being too close to its baseline, from
