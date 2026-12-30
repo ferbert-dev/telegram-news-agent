@@ -138,6 +138,7 @@ EXA_SEARCH_TYPE=auto
 EXA_MODEL=
 EXA_DAILY_SEARCH_CAP=20
 EXA_MAX_RESULTS=8
+# Read by the legacy runtime only; the typed one names its models in openai.provider.ts.
 OPENAI_MODEL=gpt-5.4-2026-03-05
 OPENAI_REASONING_EFFORT=high
 GEMINI_API_KEY=<secret>

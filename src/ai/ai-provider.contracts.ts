@@ -15,6 +15,8 @@ export type AiProviderResult = {
 export type AiProviderPort = {
   name: string;
   model?: string | null;
+  /** The model this input goes to, for a provider that uses more than one. */
+  modelFor?: (input: Record<string, unknown>) => string | null;
   generateStructured?: (input: Record<string, unknown>) => Promise<AiProviderResult>;
   searchNews?: (input: Record<string, unknown>) => Promise<AiProviderResult>;
   searchFeeds?: (input: Record<string, unknown>) => Promise<AiProviderResult>;

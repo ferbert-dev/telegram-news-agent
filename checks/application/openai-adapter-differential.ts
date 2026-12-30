@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { createOpenAiProvider as createLegacy, getOpenAiConfig } from "../../src/openai-provider.js";
 import { createOpenAiProvider as createTyped, type OpenAiClient } from "../../src/ai/providers/openai.adapter.js";
-import { getTypedOpenAiProviderConfig, openaiProviderDescriptor } from "../../src/ai/providers/openai.provider.js";
+import { getTypedOpenAiProviderConfig, OPENAI_MAIN_MODEL, openaiProviderDescriptor } from "../../src/ai/providers/openai.provider.js";
 
 /**
  * Runs the frozen `src/openai-provider.js` beside its typed version: same requests
@@ -204,7 +204,7 @@ test("fact search: a fact counts only when the search really returned its page",
   }
 });
 
-test("the settings are read the same way", () => {
+test("the settings are read the same way, except the model", () => {
   const attempt = (read: (env: NodeJS.ProcessEnv) => unknown, env: NodeJS.ProcessEnv) => {
     try {
       return read(env);
@@ -221,7 +221,10 @@ test("the settings are read the same way", () => {
     { OPENAI_API_KEY: "key", OPENAI_MODEL: " ", OPENAI_REASONING_EFFORT: " " },
     { OPENAI_API_KEY: "key", OPENAI_REASONING_EFFORT: "minimal" },
   ] as NodeJS.ProcessEnv[]) {
-    assert.deepEqual(attempt(getTypedOpenAiProviderConfig, env), attempt(getOpenAiConfig, env), JSON.stringify(env));
+    // Only the legacy runtime takes the model from the environment.
+    const legacy = attempt(getOpenAiConfig, env) as Record<string, unknown> | null;
+    const expected = legacy && "model" in legacy ? { ...legacy, model: OPENAI_MAIN_MODEL } : legacy;
+    assert.deepEqual(attempt(getTypedOpenAiProviderConfig, env), expected, JSON.stringify(env));
   }
 });
 
@@ -229,7 +232,9 @@ test("the OpenAI descriptor builds the typed adapter with the same face as the o
   const client = { responses: {} };
   const adapter = openaiProviderDescriptor.createAdapter(CONFIG, client)!;
   const legacy = createLegacy(CONFIG, { client } as never)!;
-  assert.deepEqual(Object.keys(adapter), Object.keys(legacy));
+  const { modelFor, ...sameAsLegacy } = adapter;
+  assert.equal(typeof modelFor, "function");
+  assert.deepEqual(Object.keys(sameAsLegacy), Object.keys(legacy));
   assert.equal(adapter.name, "openai");
   assert.equal(adapter.model, CONFIG.model);
 });

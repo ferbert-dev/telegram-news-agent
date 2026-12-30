@@ -179,7 +179,7 @@ export class EditorialEnrichmentService {
 
     // A second attempt only for what a model can correct from feedback: too
     // close to the baseline, or out of range. A third, by the owner's decision,
-    // only when the second is out of range too, and it goes to another model:
+    // only when the second is out of range too, and it goes to a stronger model:
     // the first one has just shown that it does not count. Every other failure -- a bad schema, an ungrounded citation -- repeats, and
     // paying for it twice buys nothing.
     let retryFeedback = "";
@@ -195,8 +195,6 @@ export class EditorialEnrichmentService {
     // lands in range: on 2026-12-30 the retry was too long, and the channel got the
     // baseline, a summary of about a hundred words, instead of the finished article.
     let missed: { miss: number; outcome: CompletedOutcome } | null = null;
-    /** Who wrote the latest attempt. */
-    let writer: string | null = null;
     const targetWords = Math.round((this.limits.minWords + this.limits.maxWords) / 2);
     const baselineWords = proseWordCount(
       withSourceBlock(
@@ -241,7 +239,6 @@ export class EditorialEnrichmentService {
           jsonSchema: RESPONSE_JSON_SCHEMA,
           schemaName: "telegram_editorial_enrichment",
           usageOperation: USAGE_OPERATIONS[attempt - 1] as string,
-          ...(attempt === 3 && writer ? { askLast: writer } : {}),
         });
       } catch (error) {
         lastDiagnostic = `provider_failed: ${message(error)}`;
@@ -249,7 +246,6 @@ export class EditorialEnrichmentService {
         continue;
       }
 
-      writer = generated?.provider ?? null;
       const parsed = EnrichmentResponse.safeParse(generated?.value);
       if (!parsed.success) {
         lastDiagnostic = `schema_rejected: ${parsed.error.issues[0]?.message ?? "unknown"}`;
