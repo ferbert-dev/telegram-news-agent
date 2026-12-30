@@ -277,3 +277,34 @@ test(
     }
   },
 );
+
+test(
+  "one unstorable character in the notes of a search does not fail the run",
+  { skip: !enabled || !connectionString },
+  async () => {
+    const pool = new Pool({ connectionString, max: 2 });
+    const repository = new ResearchIngestionRepository(pool, createDrizzleDatabase(pool));
+    const ids: string[] = [];
+    // What V8 says about a page that is not JSON: it quotes the page.
+    const bad = "Unexpected token '<', \"<p>\u0000 \ud83d\" is not valid JSON";
+    try {
+      const run = await repository.startSearchRun({ query: `unstorable ${randomUUID()}`, metadata: { note: bad } });
+      ids.push(run.id);
+      const finished = await repository.finishSearchRun(run.id, {
+        resultCount: 1,
+        metadata: { feed_errors: [{ source_id: "s", error: bad }] },
+      });
+      assert.equal(finished.status, "completed");
+      assert.deepEqual(finished.metadata, {
+        feed_errors: [{ source_id: "s", error: "Unexpected token '<', \"<p> \ufffd\" is not valid JSON" }],
+      });
+
+      const failing = await repository.startSearchRun({ query: `unstorable ${randomUUID()}` });
+      ids.push(failing.id);
+      assert.equal((await repository.failSearchRun(failing.id, new Error(bad))).status, "failed");
+    } finally {
+      await pool.query("delete from public.search_runs where id = any($1::uuid[])", [ids]);
+      await pool.end();
+    }
+  },
+);

@@ -8,6 +8,7 @@ import { Inject, Injectable, Module } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import type { Pool, QueryResult } from "pg";
 
+import { storable } from "../../src/database/storable-text.js";
 import { PG_POOL } from "../../src/database/database.tokens.js";
 import { createDrizzleDatabase } from "../../src/database/drizzle-client.js";
 import { ResearchIngestionRepository } from "../../src/database/repositories/research-ingestion-repository.js";
@@ -78,6 +79,14 @@ const articleTopicRow: ArticleTopicDatabaseRow = {
   assignment_source: "ai",
   assigned_model: "tagger-1",
 };
+
+test("text for the database loses only what PostgreSQL refuses", () => {
+  const at = new Date(canonicalTimestamp);
+  assert.deepEqual(
+    storable({ "k\u0000": ["a\u0000b", "cut \ud83d", "whole \u{1F600}", "Привет\n"], n: 1, none: null, at }),
+    { k: ["ab", "cut \ufffd", "whole \u{1F600}", "Привет\n"], n: 1, none: null, at },
+  );
+});
 
 test("research row mappers preserve snake_case DTOs, ISO UTC timestamps, nulls, and numeric strings", () => {
   const run = mapSearchRunRow(searchRunRow);
