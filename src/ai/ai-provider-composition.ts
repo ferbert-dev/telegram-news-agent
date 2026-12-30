@@ -87,6 +87,7 @@ const FALLBACK_PROVIDER_DEADLINE_MS = 60_000;
 export const DEFAULT_OPERATION_DEADLINES_MS: Readonly<Record<string, number>> = {
   editorial_enrichment: 180_000,
   editorial_enrichment_retry: 180_000,
+  editorial_enrichment_refine: 180_000,
   editorial_draft: 120_000,
 };
 
@@ -480,7 +481,16 @@ export function createFallbackAiProvider(
     event: "ai_provider_failed", operation, provider: provider.name, error_code: classifyProviderError(error),
   }));
 
-  const execute = async (operation: AiProviderOperation, input: Record<string, unknown>) => {
+  // `askLast` names a provider to try only after all others, for a caller that
+  // wants another model's answer.
+  const execute = async (
+    operation: AiProviderOperation,
+    { askLast, ...input }: Record<string, unknown>,
+  ) => {
+    // `sort` is stable, so the others keep their configured order.
+    const ordered = [...available].sort(
+      (left, right) => Number(left.name === askLast) - Number(right.name === askLast),
+    );
     const errors: unknown[] = [];
     const correlationId = typeof input.traceId === "string" ? input.traceId : newAttemptId();
     const parentSignal = isAbortSignal(input.signal) ? input.signal : null;
@@ -492,8 +502,8 @@ export function createFallbackAiProvider(
     // because its delay uses up the deadline; the request has then failed
     // without anyone being told.
     let recoverable: { error: unknown; failure: Omit<AiProviderFailureAlert, "continuation"> } | null = null;
-    for (let providerIndex = 0; providerIndex < available.length; providerIndex += 1) {
-      const provider = available[providerIndex];
+    for (let providerIndex = 0; providerIndex < ordered.length; providerIndex += 1) {
+      const provider = ordered[providerIndex];
       if (!provider) continue;
       if (!provider[operation]) continue;
       if (isThrottleOpen(provider.name)) {
@@ -551,7 +561,7 @@ export function createFallbackAiProvider(
               || controller.signal.aborted
               || now().getTime() >= deadlineAtMs
             );
-            const hasNextProvider = !haltCascade && available
+            const hasNextProvider = !haltCascade && ordered
               .slice(providerIndex + 1)
               .some((candidate) => Boolean(candidate[operation]) && !isThrottleOpen(candidate.name));
             const continuation = canRetry

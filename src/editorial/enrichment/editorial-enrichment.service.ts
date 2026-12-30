@@ -20,6 +20,12 @@ import { EDITORIAL_ENRICHMENT_LIMITS } from "./editorial-enrichment.tokens.js";
  */
 const MAX_LENGTH_MISS = 0.5;
 
+const USAGE_OPERATIONS = [
+  "editorial_enrichment",
+  "editorial_enrichment_retry",
+  "editorial_enrichment_refine",
+] as const;
+
 type CompletedOutcome = Extract<EditorialEnrichmentOutcome, { status: "completed" }>;
 
 /** What the saved draft may hold (`TelegramDraft` in `telegram-draft.schema.ts`). */
@@ -171,10 +177,10 @@ export class EditorialEnrichmentService {
     let lastDiagnostic = "no attempt was made";
     let attempts = 0;
 
-    // Two attempts at most, and the second only for the two failures a model
-    // can actually correct from feedback: too close to the baseline, or too
-    // short. Both mean it had everything it needed and played it safe. Every
-    // other failure -- a bad schema, an ungrounded citation -- repeats, and
+    // A second attempt only for what a model can correct from feedback: too
+    // close to the baseline, or out of range. A third, by the owner's decision,
+    // only when the second is out of range too, and it goes to another model:
+    // the first one has just shown that it does not count. Every other failure -- a bad schema, an ungrounded citation -- repeats, and
     // paying for it twice buys nothing.
     let retryFeedback = "";
     // The previous attempt, handed back for editing.
@@ -186,9 +192,11 @@ export class EditorialEnrichmentService {
     // model is told what to cut rather than asked to try again and hope.
     let previousAttempt: EnrichedArticle | null = null;
     // The best attempt whose only fault is its length. It ships when no attempt
-    // lands in range: on 2026-12-30 both were too long, and the channel got the
+    // lands in range: on 2026-12-30 the retry was too long, and the channel got the
     // baseline, a summary of about a hundred words, instead of the finished article.
     let missed: { miss: number; outcome: CompletedOutcome } | null = null;
+    /** Who wrote the latest attempt. */
+    let writer: string | null = null;
     const targetWords = Math.round((this.limits.minWords + this.limits.maxWords) / 2);
     const baselineWords = proseWordCount(
       withSourceBlock(
@@ -197,8 +205,10 @@ export class EditorialEnrichmentService {
         languageCode,
       ),
     );
-    for (let attempt = 1; attempt <= 2; attempt += 1) {
-      if (attempt === 2 && !retryFeedback) break;
+    for (let attempt = 1; attempt <= USAGE_OPERATIONS.length; attempt += 1) {
+      if (attempt > 1 && !retryFeedback) break;
+      // Rewriting from scratch is asked for once.
+      if (attempt === 3 && !previousAttempt) break;
       attempts = attempt;
       let generated;
       try {
@@ -230,8 +240,8 @@ export class EditorialEnrichmentService {
           zodSchema: EnrichmentResponse,
           jsonSchema: RESPONSE_JSON_SCHEMA,
           schemaName: "telegram_editorial_enrichment",
-          usageOperation:
-            attempt === 1 ? "editorial_enrichment" : "editorial_enrichment_retry",
+          usageOperation: USAGE_OPERATIONS[attempt - 1] as string,
+          ...(attempt === 3 && writer ? { askLast: writer } : {}),
         });
       } catch (error) {
         lastDiagnostic = `provider_failed: ${message(error)}`;
@@ -239,6 +249,7 @@ export class EditorialEnrichmentService {
         continue;
       }
 
+      writer = generated?.provider ?? null;
       const parsed = EnrichmentResponse.safeParse(generated?.value);
       if (!parsed.success) {
         lastDiagnostic = `schema_rejected: ${parsed.error.issues[0]?.message ?? "unknown"}`;

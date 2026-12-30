@@ -210,8 +210,8 @@ which `inspect-production` shows in its log tail:
   (`provider_failed`, `not_grounded`, `too_short`, …). With `enriched`,
   `too_long`, `too_short` or `too_many_sentences` means that no attempt was
   within the length limits and the closest one shipped. `reviewer_notes` hold
-  the count, and when the first attempt shipped, `retry_diagnostic` says why the
-  retry did not: its own length, or a failure such as `provider_failed`. An
+  the count, and when an earlier attempt shipped, `retry_diagnostic` says why the
+  last one did not: its own length, or a failure such as `provider_failed`. An
   attempt no longer than the baseline, or more than half a limit out of range,
   does not ship.
 
