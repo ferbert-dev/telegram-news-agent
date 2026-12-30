@@ -919,13 +919,15 @@ jobs:
           }
           const byOp = await client.query(
             `select operation, provider, status, count(*)::int as n,
-                    round(avg(latency_ms))::int as avg_ms, max(started_at) as last_at
+                    round(avg(latency_ms))::int as avg_ms, max(latency_ms)::int as max_ms,
+                    round(avg(output_tokens))::int as avg_output, max(output_tokens)::int as max_output,
+                    max(started_at) as last_at
                from public.ai_provider_attempts
               where started_at > now() - interval '24 hours'
               group by operation, provider, status
               order by n desc limit 20`);
           for (const r of byOp.rows) {
-            console.log(`AiByOperation operation=${r.operation} provider=${r.provider} status=${r.status} count=${r.n} avg_latency_ms=${r.avg_ms ?? "n/a"} last=${r.last_at?.toISOString?.() ?? r.last_at}`);
+            console.log(`AiByOperation operation=${r.operation} provider=${r.provider} status=${r.status} count=${r.n} avg_latency_ms=${r.avg_ms ?? "n/a"} max_latency_ms=${r.max_ms ?? "n/a"} avg_output=${r.avg_output ?? "n/a"} max_output=${r.max_output ?? "n/a"} last=${r.last_at?.toISOString?.() ?? r.last_at}`);
           }
           if (!byOp.rows.length) console.log("AiByOperation (nothing in the last 24 hours)");
           const agg = await client.query(
