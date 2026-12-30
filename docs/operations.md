@@ -207,7 +207,10 @@ which `inspect-production` shows in its log tail:
 - `editorial_pass`: `selected_version` is `enriched` or `baseline`, and
   `diagnostic` names why the baseline shipped -- `unverified_story` when
   corroboration did not reach two strong publishers, or the failure kind
-  (`provider_failed`, `not_grounded`, `too_short`, …).
+  (`provider_failed`, `not_grounded`, `too_short`, …). With `enriched`,
+  `too_long`, `too_short` or `too_many_sentences` means that no attempt was
+  within the length limits and the closest one shipped; `reviewer_notes` hold
+  the count. An attempt no longer than the baseline does not ship.
 
 When corroboration is configured and the draft's `reviewer_notes` are a JSON
 object, the same summary is stored there under `evidence_corroboration`, next

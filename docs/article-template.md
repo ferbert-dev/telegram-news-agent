@@ -64,9 +64,11 @@ already grounded, already the right shape, and already carries the detail the
 searches paid for — over a word count. Only one failure is worth rewriting from
 scratch: a draft too close to the baseline, where rewriting is the point.
 
-A floor on its own would also make articles shorter, not longer: a refused
-enrichment falls back to the baseline, which runs to about a hundred words —
-shorter than anything the floor would have rejected.
+When the second attempt misses the range too, **the closer of the two ships**,
+as long as it is longer than the baseline. Refusing it would make posts shorter,
+not longer: the baseline runs to about a hundred words. That happened on
+2026-12-30, when both attempts were too long and the channel got a bare summary
+instead of the finished article.
 
 The floor is checked on the **rebuilt** body, not on what the model returned:
 stripping the URLs it wrote into the prose removes words, and the rebuilt body

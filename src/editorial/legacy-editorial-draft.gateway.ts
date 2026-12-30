@@ -597,7 +597,7 @@ export class LegacyEditorialDraftGateway implements EditorialDraftGateway {
         state: request.state,
         status: "completed",
         selected_version: "enriched",
-        diagnostic: null,
+        diagnostic: outcome.lengthDiagnostic,
         reader_angle: outcome.readerAngle,
         evidence_map: outcome.evidenceMap,
         similarity: outcome.similarity,
