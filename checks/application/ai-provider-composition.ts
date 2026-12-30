@@ -431,12 +431,14 @@ test("a long operation gets its own deadline, not the default one", async () => 
   await composed.generateStructured({ usageOperation: "editorial_enrichment" });
   await composed.generateStructured({ usageOperation: "editorial_enrichment_retry" });
   await composed.generateStructured({ usageOperation: "editorial_draft" });
+  await composed.generateStructured({ usageOperation: "editorial_enrichment_refine" });
   await composed.generateStructured({ usageOperation: "feed_candidate_curation" });
 
   assert.equal(deadlines[0], 180_000, "enrichment gets the doubled long deadline");
   assert.equal(deadlines[1], 180_000, "enrichment retry gets the doubled long deadline");
   assert.equal(deadlines[2], 120_000, "editorial drafting gets the doubled draft deadline");
-  assert.equal(deadlines[3], 60_000, "everything else gets the doubled default");
+  assert.equal(deadlines[3], 180_000, "the third request gets the long deadline too");
+  assert.equal(deadlines[4], 60_000, "everything else gets the doubled default");
 });
 
 test("OpenAI curation gets one 120s provider window while Gemini keeps 60s", async () => {
@@ -476,4 +478,28 @@ test("OpenAI curation gets one 120s provider window while Gemini keeps 60s", asy
     [120_000, 110_000, 100_000, 60_000],
     "all OpenAI retries share the 120s provider deadline; Gemini starts a fresh 60s window",
   );
+});
+
+test("a provider named in askLast is tried only after the others", async () => {
+  const asked: string[] = [];
+  let geminiFails = false;
+  const provider = (name: string) => ({
+    name,
+    model: "m",
+    async generateStructured(input: Record<string, unknown>) {
+      assert.equal("askLast" in input, false, "the adapters never see it");
+      asked.push(name);
+      if (name === "gemini" && geminiFails) throw new Error("invalid answer");
+      return { provider: name, value: {}, usageEvents: [] };
+    },
+  });
+  const composed = createFallbackAiProvider(
+    [provider("openai"), provider("gemini")] as never,
+    { log: { warn() {} } },
+  );
+  await composed.generateStructured({});
+  await composed.generateStructured({ askLast: "openai" });
+  geminiFails = true;
+  await composed.generateStructured({ askLast: "openai" });
+  assert.deepEqual(asked, ["openai", "gemini", "gemini", "openai"]);
 });

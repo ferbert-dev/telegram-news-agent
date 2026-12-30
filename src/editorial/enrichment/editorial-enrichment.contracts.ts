@@ -32,12 +32,12 @@ export type EnrichmentLimits = {
 };
 
 export const DEFAULT_ENRICHMENT_LIMITS: EnrichmentLimits = {
-  // 185 to 220 is the owner's range: a target with one corrective retry.
+  // 185 to 220 is the owner's range: a target with a corrective retry.
   //
   // Refusing an article over a bound would make posts SHORTER, not longer: the
   // baseline that ships instead runs to about a hundred words. So a draft out of
-  // range is told its own word count and asked again, and when the second one
-  // misses too, the closer of the two ships if it is not far out.
+  // range is told its own word count and asked again, then another model is
+  // asked, and when that misses too, the closest one ships if it is not far out.
   minWords: 185,
   maxWords: 220,
   // High enough for short sentences: 200 words in 16 sentences is about 12
@@ -94,7 +94,7 @@ export type EditorialEnrichmentOutcome =
        * a bound out of range is better for the reader than the baseline.
        */
       lengthDiagnostic: string | null;
-      /** Why the retry did not ship, when the first attempt did although out of range. */
+      /** Why the last attempt did not ship, when an earlier one did although out of range. */
       retryDiagnostic: string | null;
     }
   | {
@@ -116,6 +116,8 @@ export type EnrichmentGenerationPort = {
     jsonSchema: unknown;
     schemaName: string;
     usageOperation: string;
+    /** The provider to try only after all others. */
+    askLast?: string;
   }): Promise<{
     value?: unknown;
     provider?: string | null;

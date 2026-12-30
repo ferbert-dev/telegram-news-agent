@@ -17,11 +17,13 @@ function articleText(): string {
   return [HEADLINE, ...Array(4).fill(paragraph)].join("\n\n");
 }
 
+type Call = { usageOperation: string; askLast?: string };
+
 async function enrich(
   sources: string[],
   claimSources: string[],
-  { firstText, secondText, baselineText = HEADLINE, inputs = [] }: {
-    firstText?: string; secondText?: string | Error; baselineText?: string; inputs?: unknown[];
+  { firstText, secondText, thirdText, baselineText = HEADLINE, inputs = [], calls = [] }: {
+    firstText?: string; secondText?: string | Error; thirdText?: string | Error; calls?: Call[]; baselineText?: string; inputs?: unknown[];
   } = {},
 ) {
   const claims = claimSources.map((sourceUrl, index) => ({
@@ -43,10 +45,11 @@ async function enrich(
     evidence: sources.map((url) => ({ url, text: "t" })) as never,
     languageCode: "en",
     generator: {
-      generateStructured: async ({ input }) => {
-        const text = (inputs.push(input) === 1 ? firstText : secondText) ?? articleText();
+      generateStructured: async ({ input, usageOperation, askLast }) => {
+        calls.push({ usageOperation, askLast });
+        const text = [firstText, secondText, thirdText][inputs.push(input) - 1] ?? articleText();
         if (text instanceof Error) throw text;
-        return { value: {
+        return { provider: "openai", value: {
           readerAngle: "angle",
           draft: {
             headline: HEADLINE,
@@ -107,19 +110,20 @@ test("a retry over length sees the source of every claim", async () => {
 /** A headline of seven words and this many sentences of twelve. */
 const sentences = (count: number) => `${HEADLINE}\n\n${Array(count).fill(SENTENCE).join(" ")}`;
 
-test("when both attempts are too long, the closer one ships instead of the baseline", async () => {
-  for (const [firstText, secondText] of [
-    [sentences(22), sentences(19)],
-    [sentences(19), sentences(22)],
+test("when every attempt is too long, the closest one ships instead of the baseline", async () => {
+  for (const [firstText, secondText, thirdText] of [
+    [sentences(22), sentences(21), sentences(19)],
+    [sentences(21), sentences(19), sentences(22)],
+    [sentences(19), sentences(21), sentences(22)],
   ]) {
     const inputs: unknown[] = [];
-    const outcome = await enrich([PRIMARY], [PRIMARY], { firstText, secondText, inputs });
+    const outcome = await enrich([PRIMARY], [PRIMARY], { firstText, secondText, thirdText, inputs });
     assert.equal(outcome.status, "completed", JSON.stringify(outcome));
     if (outcome.status !== "completed") return;
-    assert.equal(inputs.length, 2);
-    assert.equal(outcome.attempts, 2);
+    assert.equal(inputs.length, 3);
+    assert.equal(outcome.attempts, 3);
     assert.equal(outcome.lengthDiagnostic, "too_long: 235 words, maximum 220");
-    assert.equal(outcome.retryDiagnostic, firstText === sentences(19) ? "too_long: 271 words, maximum 220" : null);
+    assert.equal(outcome.retryDiagnostic, thirdText === sentences(19) ? null : "too_long: 271 words, maximum 220");
     assert.ok(outcome.draft.telegramText.startsWith(sentences(19)));
     assert.deepEqual(outcome.draft.sourceUrls, [PRIMARY]);
   }
@@ -134,7 +138,9 @@ test("an article in range carries no length diagnostic", async () => {
 });
 
 test("a short article ships only when it is longer than the baseline", async () => {
-  const short = { firstText: sentences(3), secondText: sentences(10) };
+  const short = {
+    firstText: sentences(3), secondText: sentences(10), thirdText: sentences(10),
+  };
   const longer = await enrich([PRIMARY], [PRIMARY], { ...short, baselineText: sentences(7) });
   assert.equal(longer.status, "completed", JSON.stringify(longer));
   if (longer.status === "completed") {
@@ -160,16 +166,16 @@ test("an article over both ceilings is judged by the worse miss", async () => {
   /** Word count close to the limit, but far too many sentences. */
   const choppy = `${HEADLINE}\n\n${Array(31).fill("It rained there all day again now.").join(" ")}`;
   const closer = `${HEADLINE}\n\n${Array(23).fill("It rained there all day long again now.").join(" ")}`;
-  const outcome = await enrich([PRIMARY], [PRIMARY], { firstText: choppy, secondText: closer });
+  const outcome = await enrich([PRIMARY], [PRIMARY], { firstText: choppy, secondText: closer, thirdText: choppy });
   assert.equal(outcome.status, "completed", JSON.stringify(outcome));
   if (outcome.status !== "completed") return;
   assert.equal(outcome.lengthDiagnostic, "too_many_sentences: 23, maximum 22");
-  assert.equal(outcome.retryDiagnostic, null);
+  assert.equal(outcome.retryDiagnostic, "too_many_sentences: 31, maximum 22");
 });
 
 test("an article more than half a limit too long does not ship", async () => {
   const at = (count: number) => enrich([PRIMARY], [PRIMARY], {
-    firstText: sentences(count), secondText: sentences(count),
+    firstText: sentences(count), secondText: sentences(count), thirdText: sentences(count),
   });
   assert.equal((await at(26)).status, "completed"); // 319 words
   assert.equal((await at(27)).status, "failed"); // 331 words
@@ -178,9 +184,38 @@ test("an article more than half a limit too long does not ship", async () => {
 test("a refusal names the bound that was missed most", async () => {
   const choppy = `${HEADLINE}\n\n${Array(34).fill("It rained there all day again.").join(" ")}`;
   const long = `${choppy.slice(0, -1)} and then it rained there all night too, friends.`; // 221 words
-  const outcome = await enrich([PRIMARY], [PRIMARY], { firstText: long, secondText: long });
+  const outcome = await enrich([PRIMARY], [PRIMARY], { firstText: long, secondText: long, thirdText: long });
   assert.equal(outcome.status, "failed");
   if (outcome.status === "failed") {
     assert.equal(outcome.diagnostic, "too_many_sentences: 34, maximum 22");
   }
+});
+
+test("after two misses another model is asked to edit the latest attempt", async () => {
+  const calls: Call[] = [];
+  const inputs: unknown[] = [];
+  const outcome = await enrich([PRIMARY], [PRIMARY], {
+    firstText: sentences(22), secondText: sentences(19), calls, inputs,
+  });
+  assert.equal(outcome.status, "completed", JSON.stringify(outcome));
+  if (outcome.status !== "completed") return;
+  assert.equal(outcome.lengthDiagnostic, null);
+  assert.equal(outcome.attempts, 3);
+  assert.deepEqual(calls, [
+    { usageOperation: "editorial_enrichment", askLast: undefined },
+    { usageOperation: "editorial_enrichment_retry", askLast: undefined },
+    { usageOperation: "editorial_enrichment_refine", askLast: "openai" },
+  ]);
+  const { previousAttempt } = inputs[2] as { previousAttempt: { telegramText: string } };
+  assert.ok(previousAttempt.telegramText.startsWith(sentences(19)));
+});
+
+test("a third request that fails leaves the closest attempt", async () => {
+  const outcome = await enrich([PRIMARY], [PRIMARY], {
+    firstText: sentences(22), secondText: sentences(19), thirdText: new Error("quota"),
+  });
+  assert.equal(outcome.status, "completed", JSON.stringify(outcome));
+  if (outcome.status !== "completed") return;
+  assert.equal(outcome.lengthDiagnostic, "too_long: 235 words, maximum 220");
+  assert.equal(outcome.retryDiagnostic, "provider_failed: quota");
 });
