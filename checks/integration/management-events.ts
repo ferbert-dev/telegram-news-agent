@@ -26,7 +26,7 @@ test(
       kind: "error" as const,
       source: "integration_check",
       code: "expected_failure",
-      message: "redacted message",
+      message: "redacted\u0000 message",
       stack: "Error\n    at check (src/checks/integration.ts:1:1)",
     };
 

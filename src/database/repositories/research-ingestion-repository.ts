@@ -26,6 +26,7 @@ import {
   type ArticleTopicDatabaseRow,
 } from "../../research/research-row-mappers.js";
 import { DRIZZLE_DB, PG_POOL } from "../database.tokens.js";
+import { storable } from "../storable-text.js";
 import type { DrizzleDatabase } from "../drizzle-client.js";
 import {
   articleTopics,
@@ -114,7 +115,7 @@ export class ResearchIngestionRepository
         .values({
           query,
           sourceId,
-          metadata,
+          metadata: storable(metadata),
           status: "running",
         })
         .returning(searchRunSelection),
@@ -133,7 +134,7 @@ export class ResearchIngestionRepository
           status: "completed",
           resultCount,
           finishedAt: timestamp(),
-          metadata,
+          metadata: storable(metadata),
         })
         .where(and(eq(searchRuns.id, id), eq(searchRuns.status, "running")))
         .returning(searchRunSelection),
@@ -147,7 +148,7 @@ export class ResearchIngestionRepository
         .update(searchRuns)
         .set({
           status: "failed",
-          error: error instanceof Error ? error.message : String(error),
+          error: storable(error instanceof Error ? error.message : String(error)),
           finishedAt: timestamp(),
         })
         .where(and(eq(searchRuns.id, id), eq(searchRuns.status, "running")))
@@ -202,7 +203,7 @@ export class ResearchIngestionRepository
 
   async saveRawContent({
     article_id,
-    content,
+    content: rawContent,
     content_type,
     language_code,
     fetched_at,
@@ -210,6 +211,7 @@ export class ResearchIngestionRepository
     content_hash,
     metadata,
   }: SaveRawContentInput): Promise<RawContentRow> {
+    const content = storable(rawContent);
     const values: typeof rawContents.$inferInsert = {
       articleId: article_id,
       content,
@@ -235,8 +237,8 @@ export class ResearchIngestionRepository
       updates.extractor = extractor;
     }
     if (metadata !== undefined) {
-      values.metadata = metadata;
-      updates.metadata = metadata;
+      values.metadata = storable(metadata);
+      updates.metadata = values.metadata;
     }
 
     const rows = await this.operation("Save raw content", () =>
@@ -271,8 +273,8 @@ export class ResearchIngestionRepository
     if (changes.canonical_url !== undefined) {
       updates.canonicalUrl = changes.canonical_url;
     }
-    if (changes.title !== undefined) updates.title = changes.title;
-    if (changes.author !== undefined) updates.author = changes.author;
+    if (changes.title !== undefined) updates.title = storable(changes.title);
+    if (changes.author !== undefined) updates.author = storable(changes.author);
     if (changes.published_at !== undefined) {
       updates.publishedAt =
         changes.published_at === null
@@ -282,7 +284,7 @@ export class ResearchIngestionRepository
     if (changes.content_hash !== undefined) {
       updates.contentHash = changes.content_hash;
     }
-    if (changes.metadata !== undefined) updates.metadata = changes.metadata;
+    if (changes.metadata !== undefined) updates.metadata = storable(changes.metadata);
 
     const operation = `Transition article ${from} -> ${to}`;
     const rows = await this.operation(operation, () =>

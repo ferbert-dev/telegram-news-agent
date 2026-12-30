@@ -7,6 +7,7 @@ import type {
   RecordManagementEventResult,
 } from "../../operations/operations.interfaces.js";
 import { DRIZZLE_DB, PG_POOL } from "../database.tokens.js";
+import { storable } from "../storable-text.js";
 import type { DrizzleDatabase } from "../drizzle-client.js";
 import { RepositorySupport, toIsoTimestamp } from "./repository-support.js";
 
@@ -85,8 +86,8 @@ export class ManagementEventsRepository
           input.kind,
           input.source,
           input.code,
-          input.message,
-          input.stack,
+          storable(input.message),
+          storable(input.stack),
         ],
       );
       const row = this.one(rows, "Record management event");

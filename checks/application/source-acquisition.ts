@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import test from "node:test";
 import { Test } from "@nestjs/testing";
 
+import { storable } from "../../src/database/storable-text.js";
 import { SourceAcquisitionGateway } from "../../src/research/source-acquisition.gateway.js";
 import { PinnedSourceHttpTransport } from "../../src/research/source-acquisition.http.js";
 import { SourceAcquisitionModule } from "../../src/research/source-acquisition.module.js";
@@ -43,6 +44,18 @@ test("typed acquisition preserves feed normalization and blocks hostile redirect
   const rebinding = service({ transport:{ async fetchPinned(_url:URL,_init:RequestInit,addresses:unknown[]){pinned.push(addresses);return new Response(RSS,{status:200});} } });
   await rebinding.value.fetchFeed("https://publisher.test/feed.xml");
   assert.deepEqual(pinned, [[{ address:"93.184.216.34", family:4 }]]);
+});
+
+test("the error of a broken feed can quote half an emoji, and is stored without it", async () => {
+  const broken = `<?xml version="1.0"?><rss><channel><item><title>${"\u{1F600}".repeat(40)}<a ${"\u{1F600}".repeat(41)}`;
+  const messages: string[] = [];
+  for (const xml of [broken, broken.replace("<a ", "<ab ")]) {
+    const { value } = service({ transport: { async fetchPinned() { return new Response(xml, { status: 200 }); } } });
+    await value.fetchFeed("https://publisher.test/feed.xml").catch((error: Error) => messages.push(error.message));
+  }
+  assert.equal(messages.length, 2);
+  assert.ok(messages.some((message) => /\p{Surrogate}/u.test(message)), messages.join("\n"));
+  for (const message of messages) assert.doesNotMatch(storable(message), /\p{Surrogate}/u);
 });
 
 test("native source transport connects to the validated address without a second DNS lookup", async (context) => {

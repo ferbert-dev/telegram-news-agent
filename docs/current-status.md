@@ -1,26 +1,26 @@
 # Current Status
 
 Last verified: **2026-12-30**, from a read-only
-[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52717014736) at 09:01 UTC, right after the v2.2.33 deploy.
+[production inspection](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52821561711) at 19:17 UTC.
 
 ## Production
 
 | Item | Verified state |
 | --- | --- |
-| Release | **v2.2.33** at [`6f78ea3`](https://github.com/ferbert-dev/telegram-news-agent/commit/6f78ea3), deployed 2026-12-30 |
-| Image | `ghcr.io/ferbert-dev/telegram-news-agent:v2.2.33` |
+| Release | **v2.2.34** at [`f8f082a`](https://github.com/ferbert-dev/telegram-news-agent/commit/f8f082a), deployed 2026-12-30 |
+| Image | `ghcr.io/ferbert-dev/telegram-news-agent:v2.2.34` |
 | Runtime | NestJS — `dist/composition/runtime-entry.js`, workers `telegram-polling`, `news-scheduler`, `telegram-news-jobs`, `runtime-health` |
 | Rollback | An earlier release through the `rollback-production` operation, see [releases](releases.md#rolling-back). Legacy `src/telegram-bot.js` also ships in the same image, unstarted — see the [runbook](nestjs-cutover-runbook.md) |
-| Container | Running, 0 restarts, not OOM-killed, started 2026-12-30 09:00 UTC |
+| Container | Running, 0 restarts, not OOM-killed, started 2026-12-30 11:41 UTC |
 | Release gate | Healthy |
 | Watchdog | Runs on the server every 15 minutes since v2.2.2. A [workflow check](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51558246831) at 09:43 UTC found the bot healthy and the timer's own run 2 minutes old. GitHub's schedule starts only a few runs a day, see [watchdog](watchdog.md) |
 | Telegram | Bot answers, polling mode, no webhook, 0 pending updates, channel reachable |
-| Channel | Automatic approval, a run every 12 hours, night pause 22:00–08:00 Europe/Madrid. Last scheduled run, on v2.2.32, 2026-12-30 07:04 UTC: published, but the short baseline (`too_long` in the [inspection of that morning](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52707151360)), which v2.2.33 repairs. The run before it, 2026-12-29, published the full, enriched article (same inspection) |
+| Channel | Automatic approval, a run every 12 hours, night pause 22:00–08:00 Europe/Madrid. Last scheduled run, on v2.2.34, 2026-12-30 19:04 UTC: **published nothing** ([#333](https://github.com/ferbert-dev/telegram-news-agent/issues/333)). A story was chosen, then saving the result of the search failed. The probable cause, not confirmed, is a character PostgreSQL refuses; v2.2.35, not released yet, removes such characters and makes the inspection name the cause. The run before it, 07:04 UTC on v2.2.32, published the short baseline |
 | Database | PostgreSQL 17, 42 ordered migrations; v2.2.11 added one, a column right that lets `service_role` save the same AI usage event twice |
 | AI | OpenAI, Gemini and Exa keys present. OpenAI drafts and enrichment succeed; choosing among feed candidates succeeded in the first run on v2.1.1 (#197) |
 
-No scheduled run has happened on v2.2.33 yet; the next one is due 2026-12-30
-19:04 UTC. `/panel`, new in v2.2.0, was not tried by hand in the production chat when this was checked, and neither was `/settings` after its move to
+No scheduled run has published on v2.2.34 yet; the next one is due 2026-12-31
+07:05 UTC. `/panel`, new in v2.2.0, was not tried by hand in the production chat when this was checked, and neither was `/settings` after its move to
 TypeScript in v2.2.6, `/stats` after its move in v2.2.8, `/status` after its
 move in v2.2.14, or `/labs` after its move in v2.2.17.
 
@@ -40,10 +40,13 @@ the short baseline: after two misses another model is asked to edit it (#325),
 and then the closest attempt ships, up to 330 words (#324). The trial on the
 integration stage published an enriched article that fitted at once, so the third
 request and an article out of range are covered by tests only.
-For v2.2.34: the third request goes to `gpt-5.2` instead of Gemini, and an
+Since v2.2.34 the third request goes to `gpt-5.2` instead of Gemini, and an
 article gets up to five Exa searches instead of three. `gpt-5.4` stays the main
 model: GPT-6 models, tried on the integration stage on 2026-12-30, are not in
-the owner's free daily allowance.
+the owner's free daily allowance. `gpt-5.4` writes the article at `xhigh` effort with
+up to 480 seconds. Two trials on the stage, [one](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52737439985)
+and [two](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52742301616), published enriched articles; the first writing
+call took 277 and 172 seconds.
 Refusing a draft with an invented source is covered by tests only. The editorial pass checks the
 word count itself, not through this validator. Also covered by tests only: sending an article back for being too close to its baseline, from
 v2.2.28; the searches for news, feeds and facts of the Exa
@@ -58,8 +61,8 @@ The ban on war as a main subject was tried on the integration stage on
 2026-12-25 and can be switched on in `/settings`
 ([result](https://github.com/ferbert-dev/telegram-news-agent/issues/235)). It is off in production.
 
-Release evidence: [CI on the release commit](https://github.com/ferbert-dev/telegram-news-agent/commit/6f78ea3b019c5f930ffefe3d20878cb83b6aad1e/checks),
-[release and deploy](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52716560906).
+Release evidence: [CI on the release commit](https://github.com/ferbert-dev/telegram-news-agent/commit/f8f082a433e3b7d0a432118a4ced959cff62f965/checks),
+[release and deploy](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/52742484771).
 
 ## Known issues
 
