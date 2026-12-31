@@ -13,7 +13,7 @@ Last verified: **2026-12-31**, from a read-only
 | Rollback | An earlier release through the `rollback-production` operation, see [releases](releases.md#rolling-back). Legacy `src/telegram-bot.js` also ships in the same image, unstarted — see the [runbook](nestjs-cutover-runbook.md) |
 | Container | Running, 0 restarts, not OOM-killed, started 2026-12-30 19:58 UTC |
 | Release gate | Healthy |
-| Watchdog | Runs on the server every 15 minutes since v2.2.2. A [workflow check](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51558246831) at 09:43 UTC found the bot healthy and the timer's own run 2 minutes old. GitHub's schedule starts only a few runs a day, see [watchdog](watchdog.md) |
+| Watchdog | Runs on the server every 15 minutes since v2.2.2. A [workflow check](https://github.com/ferbert-dev/telegram-news-agent/actions/runs/51558246831) on 2026-12-24 at 09:43 UTC found the bot healthy and the timer's own run 2 minutes old. GitHub's schedule starts only a few runs a day, see [watchdog](watchdog.md) |
 | Telegram | Bot answers, polling mode, no webhook, 0 pending updates, channel reachable |
 | Channel | Automatic approval, a run every 12 hours, night pause 22:00–08:00 Europe/Madrid. Last scheduled run, on v2.2.35, 2026-12-31 07:05 UTC: published the full, enriched article, written in one request of 270 seconds. The run before it, 2026-12-30 19:04 UTC on v2.2.34, **published nothing** ([#333](https://github.com/ferbert-dev/telegram-news-agent/issues/333)) |
 | Database | PostgreSQL 17, 42 ordered migrations; v2.2.11 added one, a column right that lets `service_role` save the same AI usage event twice |
@@ -22,7 +22,8 @@ Last verified: **2026-12-31**, from a read-only
 The run that published nothing had chosen its story, then PostgreSQL refused to
 save the result of the search: `unsupported Unicode escape sequence`. The ten
 latest failed searches, back to 2026-10-27, all ended this way. Since v2.2.35
-(#334) such characters are removed before saving, and the inspection prints the
+(#334) the characters PostgreSQL refuses, NUL and half of an emoji, are removed or
+replaced before saving, and the inspection prints the
 step and the kind of a failed search. `/panel`, new in v2.2.0, was not tried by hand in the production chat when this was checked, and neither was `/settings` after its move to
 TypeScript in v2.2.6, `/stats` after its move in v2.2.8, `/status` after its
 move in v2.2.14, or `/labs` after its move in v2.2.17.
@@ -91,10 +92,9 @@ deploy. The pilot's criteria and results are in
 
 ## Next
 
-1. Read the first posts written by v2.1.2 and judge whether the wording is
-   simple enough.
-2. Re-check the extraction-failure runs above.
-3. Only then, on an explicit decision, retire the legacy runtime —
+1. Read the first posts written at `xhigh` effort (from 2026-12-31) and judge
+   whether they are better.
+2. Only then, on an explicit decision, retire the legacy runtime —
    [ticket 0006](../tickets/0006-retire-legacy-runtime.md). Typed code
    imports no legacy module any more. Still to do before a deletion: the
    operator commands that run one, and a rollback that means the previous
